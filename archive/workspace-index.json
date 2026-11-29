@@ -1,0 +1,620 @@
+{
+  "source": "f35d5c02ff66e625a9071830b960f24f0384ea89",
+  "release": "v0.30.1",
+  "branches": {
+    "ci-breaking-metrics": "d0b5fce30d71f0eca262402924f93fefe9967f11",
+    "claude/hardening": "084bf089a66b3d9f6224fef063349c525d9bb90e",
+    "contract/1.0.0.0-union": "4ba8431868d32930449c262677e86e74304ea812",
+    "docs/after-0.30.1": "2f8d43fb9664f0cd6973e183e9cf9817ba1e25f7",
+    "docs/release-0.28.0-status": "6d7455e4913df51aee7359a652e25e4114aada3e",
+    "feat/net11-opsis-280-ui6-compat": "c51abf6e732e398b97fb69c4a5b5f9d1d227eb62",
+    "feat/p0-opsis-28-coordinated-host-20261124": "4d97e291317cec28ec9fd925efd9b0d97117eade",
+    "feat/p1-news-widget-studio-20261124": "a05ffa34736ca93275ae4247d29e0e11a9ad6ca2",
+    "feat/p1-opsis-integration-live-video-20261123": "56c32d6fe8fc1045a56ef8d7252fab599dc7a55f",
+    "feat/0.29.0-news-intelligence": "4bf9758bdd0520518c74baafac2d700b3c0fec6b",
+    "feat/0.30.0-intelligence": "effb9f16c280f073440a5af6df4022a786b4c53a",
+    "final-0.28.0-net11": "d0ea4f416e88f91bbcc58912863287448c920980",
+    "fix/installer-e2e-audit-notes": "867d41a500128c81e17346472b7c04249c25e31b",
+    "fix/030-pass16-shutdown": "655b8b55938d918c1a4ce6571e8a1048f33de637",
+    "fix/030-quality-opsis3-r28": "b1b722108ed9db10d08c1f17914f9de7b3237fad",
+    "improve/ticker-ux-visuals": "d14e26184fc7de35dee3cab61cbe03b59a8a68b8",
+    "main": "f35d5c02ff66e625a9071830b960f24f0384ea89",
+    "p0/stability-feed-contract-ui-audit-20261123": "98a8280e26490cf4d116960d632d071e4eeaec22",
+    "release/p2-v0.28.0-20261123": "3e7cdb1be9298af72420891e414ee101894b141f",
+    "release/p3-v0.28.0-contract1-20261123": "48114b6c14fdee40d7cfeb7372122f9ebaa768d9",
+    "release/plugin-dll-1.0.0.0-opsis-280": "ccb56d8fb55ab4df4e4f67668a06d65c0f35e757",
+    "release/v0.28.0-p2-opsis-ui": "4e6a0d0f9d6c3d59481c48f6b6c0a91e36ccbe29",
+    "release/0.30.1": "cc083644649e1ee7bada2bfa7c4e1800429599a4",
+    "release/030-claude-final-gate": "a967987d8c46dc3c1c0b79d523ae419cae0ca6e2",
+    "staged/030-pass18-breaking-demand": "2f2616ce4280be150a0605799e2670ea5b3334dc"
+  },
+  "tags": {
+    "refs/tags/v0.10.0": "d5f42f13c8c78eb69729c9dfba73fa19211af46b",
+    "refs/tags/v0.10.1": "3d34ab519034f608e3209f0b8493a7a8a9994a1f",
+    "refs/tags/v0.10.2": "5cd483a6d24c9c92375540efd3e0c0aebfb9eaf1",
+    "refs/tags/v0.12.5": "5a849b2a3bba49c1b443210c1296c070917bd9b7",
+    "refs/tags/v0.12.8": "db8a4c1463b8710552f79a4785711be0f4a6ea9a",
+    "refs/tags/v0.13.0": "e758bc98797bc87f38faa77753e2e6ae7112dd0f",
+    "refs/tags/v0.13.1": "ad1849355c129b0b733e7c7be7c22d96087ef262",
+    "refs/tags/v0.13.2": "dca357b52df99ec0f957e3a1aa6ee39c1c7d58bc",
+    "refs/tags/v0.13.5": "5df4599c2ecf9f25026e5b743eb084c59053743a",
+    "refs/tags/v0.13.8": "4b49d45ba410f3bcfe19889866fd3acc277c76d3",
+    "refs/tags/v0.14.0": "a3e321d9a85aaa455439d1b07ae4d3e4e46df688",
+    "refs/tags/v0.14.1": "23d6207d1c7fbf1b4605d764d869b4c1fe80b64f",
+    "refs/tags/v0.14.2": "96b196e04b0a7124266d1c3e4d0c10c031e95315",
+    "refs/tags/v0.14.3": "9a4016042aab77e50eda3421b01f8b3a279a8d6d",
+    "refs/tags/v0.14.4": "dc643b60b0402c9b68d76e1b42cfd7552369a116",
+    "refs/tags/v0.14.5": "8eab781be08d4a8db566dbb5f1b43487fbe680a7",
+    "refs/tags/v0.14.6": "bcd3674e40ee62997c3ba9aaa9b10ffc5def3045",
+    "refs/tags/v0.14.7": "dcdf1d75b335a08611c08280cdc85a83a2c871f8",
+    "refs/tags/v0.15.0": "8f67b3af2320dfa446a254dc65598dcfcef2e86d",
+    "refs/tags/v0.16.0": "5649c22e89a6c1661c55580172f174be7e8d9950",
+    "refs/tags/v0.17.0": "985730d294d05e692eef108087dcbd9b25422f13",
+    "refs/tags/v0.18.0": "a3fe2e03d736dba71153de21278cd2b1d88cd49a",
+    "refs/tags/v0.18.5": "e21f4025abd79e63bafad2829c8077acbf333ab7",
+    "refs/tags/v0.18.6": "9adbc796208af247fb6d1bfcaf30b8f37ea1bb75",
+    "refs/tags/v0.18.7": "f3ccb5536533d3acc9f343cbe8107c5934337a54",
+    "refs/tags/v0.18.8": "a5d358d55d93dfbbeb55673278a8168444e26d51",
+    "refs/tags/v0.19.0": "245a85331a8597dace43a5e25b9409b49fec30fc",
+    "refs/tags/v0.19.2": "f77a336d491f2034736950d8eb716ec449d1bc67",
+    "refs/tags/v0.20.0": "d0b5fce30d71f0eca262402924f93fefe9967f11",
+    "refs/tags/v0.20.1": "f5813df179b5b2f304a59a77d537a81e31a1737d",
+    "refs/tags/v0.20.2": "912b5d38e40d25cfd6573eec4b08b59bd87dc98b",
+    "refs/tags/v0.20.3": "2ed7a194f57f860d227a98b86753656e4f3a77ac",
+    "refs/tags/v0.21.0": "e2123bf94ffb024b87c4a56aed7d4ae5208a4494",
+    "refs/tags/v0.22.1": "de49af072cfd27564a5f3cfed50f00bb7a4c4c06",
+    "refs/tags/v0.22.2": "3cee6e511ec45c455a78ce86bdbbe8f847057484",
+    "refs/tags/v0.24.0": "f7c91bc303ad24eadac51c5e88be982498b93543",
+    "refs/tags/v0.24.1": "2e8446d2d18807e5c441824c6b7162462cda49ab",
+    "refs/tags/v0.28.0": "65fb7a81ee60c78ece7020513027e1e6099aa287",
+    "refs/tags/v0.28.1": "78154a62c9f741e22556f1008094e7595a672c50",
+    "refs/tags/v0.30.0": "a9fe14d7e1b937449b718c569645f851ab813e6d",
+    "refs/tags/v0.30.1": "5ce613e39df4528039f875be51460a599b3e8bec",
+    "refs/tags/v0.8.0": "b46c34599c3530690d5c956d95436dc117fc207a",
+    "refs/tags/v0.8.1": "6957335107ffea063f730c72daf8a3b1ca624201",
+    "refs/tags/v0.9.0": "be900567e4c9b876f82082cc25c3b85c74f1eaff",
+    "refs/tags/v0.9.1": "bbd7bedd0de26d0078d1c299c4c780023823aeea"
+  },
+  "files": 458,
+  "trackedBytes": 11967203,
+  "assets": [
+    {
+      "path": "docs/img/icon-live-states.png",
+      "gitBlob": "2b4da8e46c5e18535f7d0f78113acd160d7134b1",
+      "bytes": 221407
+    },
+    {
+      "path": "docs/img/icon-wide.png",
+      "gitBlob": "8639ed321c5b9b402ee12fbc64413e2f457dfb6d",
+      "bytes": 59175
+    },
+    {
+      "path": "docs/img/icon.png",
+      "gitBlob": "d4130ae76eb57006e07edc66744db050e3bb7298",
+      "bytes": 54747
+    },
+    {
+      "path": "docs/img/social-preview.png",
+      "gitBlob": "e82e40937cc5176d820f75559db7f9910eeb9b71",
+      "bytes": 68592
+    },
+    {
+      "path": "docs/product-snapshots/hazards/snapshot-hazard-bar.png",
+      "gitBlob": "85589c374f4acdea78b0a12eb30dfc14ee95d2b6",
+      "bytes": 26955
+    },
+    {
+      "path": "docs/product-snapshots/hazards/snapshot-hazard-icons.png",
+      "gitBlob": "d2d09bc5b21042021736af0efe5bf40daa14525c",
+      "bytes": 39793
+    },
+    {
+      "path": "docs/product-snapshots/hazards/snapshot-live-icon.png",
+      "gitBlob": "2b4da8e46c5e18535f7d0f78113acd160d7134b1",
+      "bytes": 221407
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-00.png",
+      "gitBlob": "8224cc6275db7141affc0722937947079be1b66d",
+      "bytes": 55769
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-01.png",
+      "gitBlob": "c2ffe50bacb1a1011d63840e44a2dd1a83c3cc1d",
+      "bytes": 64807
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-02.png",
+      "gitBlob": "1136098e71ef14b1b22253f190e69efe0dc66af9",
+      "bytes": 68316
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-03.png",
+      "gitBlob": "69a4065e4f04c9d0e717db675640cd280d9db73b",
+      "bytes": 66652
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-04.png",
+      "gitBlob": "32c74d7e3c144e15463f58f050e86f472fb8142f",
+      "bytes": 66551
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-05.png",
+      "gitBlob": "188f7cfa8c26bae1d3c4caeaaa8d35ba8e846666",
+      "bytes": 54346
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-06.png",
+      "gitBlob": "fe2d529fefdb5c5c4bc68bc8eb5afa3a47cc0167",
+      "bytes": 65625
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-07.png",
+      "gitBlob": "d9231495a8376b95eaa77305d4e811a0c679ff88",
+      "bytes": 48310
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-08.png",
+      "gitBlob": "3d13decf52a42c48eb9786436eb384f082e2ecfc",
+      "bytes": 47734
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-09.png",
+      "gitBlob": "472c78363d56d21655735e0eb9cc949fef59e53f",
+      "bytes": 43208
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-10.png",
+      "gitBlob": "7e91ceb69db2297d0b0d3adf4a125e0adafa6a3c",
+      "bytes": 36676
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-11.png",
+      "gitBlob": "f3941f191cc5f14d58a71b3dc920110f70178a58",
+      "bytes": 77244
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-12.png",
+      "gitBlob": "03c43238aaf216916bf353b3433c1b793caf8e7d",
+      "bytes": 83073
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-13.png",
+      "gitBlob": "388a280ba13209a49e82adbc3def2adaa3126014",
+      "bytes": 84890
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-14.png",
+      "gitBlob": "20907aaaf698a45b895fce1a09349fcb4545d14c",
+      "bytes": 58447
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-15.png",
+      "gitBlob": "e1a3714b156328c390db59586db053acc6cb2713",
+      "bytes": 33797
+    },
+    {
+      "path": "docs/product-snapshots/settings-full-height/tab-16.png",
+      "gitBlob": "9abc4fa1fb4f51e9f9ab07ffc49b365d6186bcf9",
+      "bytes": 34588
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-00.png",
+      "gitBlob": "73b68f3060e55cb2c3338576276c452a07dae763",
+      "bytes": 13965
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-01.png",
+      "gitBlob": "93b120b7b85df1c484140ff1b2fbf584db6ed479",
+      "bytes": 13533
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-02.png",
+      "gitBlob": "949f63b76d4882a2def79ede081b9630e3c4ecb0",
+      "bytes": 26428
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-03.png",
+      "gitBlob": "6cd406327f1e9458e71b92c7c035f673a66b62c2",
+      "bytes": 19102
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-04.png",
+      "gitBlob": "b99049729077c07b7658c5776eb6ee909bbccf56",
+      "bytes": 28808
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-05.png",
+      "gitBlob": "6b48353c8b759e402853deaf781798c1a1e4769e",
+      "bytes": 23754
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-06.png",
+      "gitBlob": "deff9a0a9a24094eaf9d4976923248310f88d6e7",
+      "bytes": 12564
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-07.png",
+      "gitBlob": "5318d93910080d229343354edd3797819c108b12",
+      "bytes": 32611
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-08.png",
+      "gitBlob": "587c7220a3c87ca8bfac140dcd7a048f010c1985",
+      "bytes": 14688
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-09.png",
+      "gitBlob": "038d100ead0711b28e7899734943a2771cd3d58a",
+      "bytes": 13661
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-10.png",
+      "gitBlob": "6111ca918c264d29a286c779e0e5af4513fa2dc0",
+      "bytes": 13657
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-11.png",
+      "gitBlob": "4bc4c806d4422ff1ab7ea38fb610ad9697780966",
+      "bytes": 51236
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-analytics/analytics-12.png",
+      "gitBlob": "7aa8786a484687315f91885340fc742ec999bb7b",
+      "bytes": 14855
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-bar/snapshot-bar.png",
+      "gitBlob": "53f0ccd12429d5cfae64f17d46ac4964bb099e09",
+      "bytes": 131595
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-minimise/snapshot-minimise.png",
+      "gitBlob": "ec62c2598ac2c9e8d0fc87e202589983e036883e",
+      "bytes": 156003
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-portfolio/snapshot-portfolio.png",
+      "gitBlob": "05a85b437252dc84d7696f995da2d3bc30d74757",
+      "bytes": 20060
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-suite/snapshot-suite.png",
+      "gitBlob": "b63734095dc5c6343f83819b4fda1674f14b899a",
+      "bytes": 81083
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-welcome/welcome1.png",
+      "gitBlob": "0279973cfacd1e852e964ea752590380c7dfbdca",
+      "bytes": 25088
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-welcome/welcome2.png",
+      "gitBlob": "a84b4493c9f9c55354900f648191367580a14987",
+      "bytes": 25779
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-welcome/welcome3.png",
+      "gitBlob": "c499acd17f5c2e295566875d10f403e2119eb13f",
+      "bytes": 26574
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-welcome/welcome4.png",
+      "gitBlob": "02320e444b4253b590a0af48d9efd639c74182f6",
+      "bytes": 25105
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-welcome/welcome5.png",
+      "gitBlob": "49096ed629236896994cbebb083a32eec960b86c",
+      "bytes": 24917
+    },
+    {
+      "path": "docs/product-snapshots/snapshot-welcome/welcome6.png",
+      "gitBlob": "bbd7c0ed548a5ca289f00bb9192eb93a1de874f0",
+      "bytes": 26945
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab0.png",
+      "gitBlob": "001e442e4a44d0c4b647d33acb9aa599b8e502ba",
+      "bytes": 60947
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab1.png",
+      "gitBlob": "08df1bf21e6a140fc3c5ea78a73cc9c6a7caf5f5",
+      "bytes": 69974
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab10.png",
+      "gitBlob": "65abe774aa475dfb11deba7d9a94cbaf09624f68",
+      "bytes": 43898
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab11.png",
+      "gitBlob": "8e3ce8d136aac0bb258a196462d943ce265d4a2c",
+      "bytes": 83512
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab12.png",
+      "gitBlob": "7b9fa5021479ed9cf55d2042e5089b9371ce2b1a",
+      "bytes": 88413
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab13.png",
+      "gitBlob": "f6078efe19feb084e3453c46cdbdee3059927728",
+      "bytes": 92527
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab14.png",
+      "gitBlob": "d0d324243605c006703acb6ec9a729ae180f2486",
+      "bytes": 66419
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab15.png",
+      "gitBlob": "ee75136d85b30b5f6bffb01b29b32d8c736c5cce",
+      "bytes": 40003
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab16.png",
+      "gitBlob": "2f5d6b40d787365b9f815b3c5d46c2483ee64951",
+      "bytes": 40557
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab2.png",
+      "gitBlob": "2d5582cf9153db50e94c229cc126e5eef3c870e1",
+      "bytes": 73254
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab3.png",
+      "gitBlob": "566d90d95149b3b6719dcd0e6481149dc580ec63",
+      "bytes": 71664
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab4.png",
+      "gitBlob": "e5dce82c09d73b23af93aae6f43c39f575610f52",
+      "bytes": 71848
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab5.png",
+      "gitBlob": "5c9ac7eaf8872dd2849189561e489397af3b3de6",
+      "bytes": 59417
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab6.png",
+      "gitBlob": "5a0f8b2f3e19df8d2ab1c948fcaf4bb3cf1d4233",
+      "bytes": 71603
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab7.png",
+      "gitBlob": "9e35f3980c629759dc7a5c2d1bd50b79bfe5d10e",
+      "bytes": 54388
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab8.png",
+      "gitBlob": "be6038d7f9e68ed4895906a102cd0f399bd7290b",
+      "bytes": 54352
+    },
+    {
+      "path": "docs/product-snapshots/snapshot/tab9.png",
+      "gitBlob": "dce1c60b28b0e7689996846031932cdc51fb2525",
+      "bytes": 50241
+    },
+    {
+      "path": "docs/screenshots/bar-hazards-weather.png",
+      "gitBlob": "dddd53475cc1705aa48d0aee2bcc9cb8c60c5bb7",
+      "bytes": 95798
+    },
+    {
+      "path": "docs/screenshots/bar-news-1.png",
+      "gitBlob": "7363adc6cc27cb30fa6d47f76fe905d9ada25d7b",
+      "bytes": 35212
+    },
+    {
+      "path": "docs/screenshots/bar-news-2.png",
+      "gitBlob": "2d4a64cc6eb6cf9260d064f071d2c5896631baa3",
+      "bytes": 31931
+    },
+    {
+      "path": "docs/screenshots/el/dark/02-bars.png",
+      "gitBlob": "d4fd97d91c5e7058a9f30dc33aef7ccb1cdd01fc",
+      "bytes": 66990
+    },
+    {
+      "path": "docs/screenshots/el/dark/03-look.png",
+      "gitBlob": "5e4a070884a5f651dbf53d410877b8fe828d9095",
+      "bytes": 68652
+    },
+    {
+      "path": "docs/screenshots/el/dark/06-markets.png",
+      "gitBlob": "c979f57f7d483d07a50fbc63354db5b71a2710bf",
+      "bytes": 73870
+    },
+    {
+      "path": "docs/screenshots/el/dark/09-analysis-candles.png",
+      "gitBlob": "d4fa99a75c2e06fb1a93129edb64fdebca195dfb",
+      "bytes": 35730
+    },
+    {
+      "path": "docs/screenshots/el/dark/10-weather-search.png",
+      "gitBlob": "3707919ad91050d5097acd8ebed380d66255c9fa",
+      "bytes": 94613
+    },
+    {
+      "path": "docs/screenshots/el/dark/11-disasters.png",
+      "gitBlob": "528b97413788e41ee473f7ead37fa4b4a5872342",
+      "bytes": 55853
+    },
+    {
+      "path": "docs/screenshots/el/light/05-news.png",
+      "gitBlob": "29806c96236e2f9cd3fc4ae4bc3a12489be76889",
+      "bytes": 60807
+    },
+    {
+      "path": "docs/screenshots/el/light/07-weather.png",
+      "gitBlob": "894387477fc4dfd4eb0417612f7209c2eb38f75a",
+      "bytes": 59498
+    },
+    {
+      "path": "docs/screenshots/en/dark/02-bars.png",
+      "gitBlob": "5b56f3a5f8b39098e8d4626065f270b1d87d353a",
+      "bytes": 62203
+    },
+    {
+      "path": "docs/screenshots/en/dark/03-look.png",
+      "gitBlob": "6935a69be14c1a37e7cc9ca06aebf810d3733245",
+      "bytes": 64554
+    },
+    {
+      "path": "docs/screenshots/en/dark/06-markets.png",
+      "gitBlob": "b907e2fd09be132818924d1387ef0cf30ad7c564",
+      "bytes": 66291
+    },
+    {
+      "path": "docs/screenshots/en/light/05-news.png",
+      "gitBlob": "16fcc6cc0db107c12c1911e9105443428c96ccea",
+      "bytes": 56155
+    },
+    {
+      "path": "docs/screenshots/en/light/07-weather.png",
+      "gitBlob": "4acfe6afd17deb23c06db923669e5ed4ca73e163",
+      "bytes": 55191
+    },
+    {
+      "path": "docs/screenshots/en/light/09-analysis-candles.png",
+      "gitBlob": "8dd5ac498db6fbfff7ebbbaf8bf606df9a53867a",
+      "bytes": 33981
+    },
+    {
+      "path": "docs/screenshots/en/light/10-weather-search.png",
+      "gitBlob": "21ac0a9e0212414601b233d3b50d7ce65255d217",
+      "bytes": 90553
+    },
+    {
+      "path": "docs/screenshots/en/light/11-disasters.png",
+      "gitBlob": "c10b1843b916fd221f0875ba11171025a8f264df",
+      "bytes": 51351
+    },
+    {
+      "path": "docs/screenshots/welcome/family-el.png",
+      "gitBlob": "aadea428c3b979ff527c39011705693066e71b38",
+      "bytes": 83327
+    },
+    {
+      "path": "docs/screenshots/welcome/family-en.png",
+      "gitBlob": "8968147f0ec9de51cc900caf6e0b28464027b2ef",
+      "bytes": 61279
+    },
+    {
+      "path": "docs/screenshots/welcome/welcome-el-1.png",
+      "gitBlob": "60fed92bbebfb248961fe007ccfd197af66ec650",
+      "bytes": 23872
+    },
+    {
+      "path": "docs/screenshots/welcome/welcome-en-1.png",
+      "gitBlob": "71e6d74190f7f80ece582495ea04d17d03c0f677",
+      "bytes": 21256
+    },
+    {
+      "path": "installer/wizard/dark-large-100.bmp",
+      "gitBlob": "4f4a46a5e6e96bbadaf55772a5d56dcc27d6ac48",
+      "bytes": 154542
+    },
+    {
+      "path": "installer/wizard/dark-large-125.bmp",
+      "gitBlob": "ef76563a2d744872d0e6eed1115b1980c507612e",
+      "bytes": 222390
+    },
+    {
+      "path": "installer/wizard/dark-large-150.bmp",
+      "gitBlob": "f45d9dd30156b69e6ee08407bd542e5c1928b41c",
+      "bytes": 339714
+    },
+    {
+      "path": "installer/wizard/dark-large-200.bmp",
+      "gitBlob": "a3b746b398867b62e56b279b470eebf702a9c504",
+      "bytes": 594390
+    },
+    {
+      "path": "installer/wizard/large-100.bmp",
+      "gitBlob": "22d00c3928acbeb48387552cc684321ca85d1442",
+      "bytes": 154542
+    },
+    {
+      "path": "installer/wizard/large-125.bmp",
+      "gitBlob": "6d52bf6dd0b0173ef69df6f978691eea09475ae7",
+      "bytes": 222390
+    },
+    {
+      "path": "installer/wizard/large-150.bmp",
+      "gitBlob": "ad6a89d3c483e1a2bcf0b4d80299f597e3a763bb",
+      "bytes": 339714
+    },
+    {
+      "path": "installer/wizard/large-200.bmp",
+      "gitBlob": "b5229dc29c3c499de8b753db105eb91ded03f9d7",
+      "bytes": 594390
+    },
+    {
+      "path": "installer/wizard/small-100.png",
+      "gitBlob": "ec9da345ff540a9318bf1ebab43e5e367dc310d6",
+      "bytes": 4744
+    },
+    {
+      "path": "installer/wizard/small-125.png",
+      "gitBlob": "1b498455570433756ba78349f60c474a764ca06c",
+      "bytes": 5692
+    },
+    {
+      "path": "installer/wizard/small-150.png",
+      "gitBlob": "ffe5a46110d7ea9426a3e276b81dd54d7061a058",
+      "bytes": 7256
+    },
+    {
+      "path": "installer/wizard/small-200.png",
+      "gitBlob": "63de1cbe1233a50a910448bba04858ae35333101",
+      "bytes": 10306
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Suite/icons/gearwin.png",
+      "gitBlob": "d5eab0801f1713dedd6650643a312c3baa160f12",
+      "bytes": 18274
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Suite/icons/kombos.png",
+      "gitBlob": "468390e0f6a168e488e0eb047697988b6641e7da",
+      "bytes": 12425
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Suite/icons/mediasuite.png",
+      "gitBlob": "88763f8bf850126be42a3e6ab542b5f0b10fe561",
+      "bytes": 6159
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Suite/icons/newscrawler.png",
+      "gitBlob": "ddec7fc11f60697457bef0d7ae4f33f12ac90a22",
+      "bytes": 23897
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Suite/icons/opsis.png",
+      "gitBlob": "25882d62fadd69e5672a10ccaeb2635e23e0096b",
+      "bytes": 14704
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/Assets/app.ico",
+      "gitBlob": "5f837188189f4690009458b054f62859ae88528a",
+      "bytes": 48044
+    }
+  ],
+  "duplicateAssetPaths": [
+    [
+      "docs/img/icon-live-states.png",
+      "docs/product-snapshots/hazards/snapshot-live-icon.png"
+    ]
+  ],
+  "priorAudit": {
+    "run": 46108370596,
+    "artifact": 15248418311,
+    "sha256": "7d1724da954c2d67b0f0d9ffe302d08d7379d7b8d00f7b6ae513598285b925c7",
+    "size": 9280,
+    "files": 13
+  }
+}
