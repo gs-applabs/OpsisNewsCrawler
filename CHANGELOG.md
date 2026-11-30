@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2 — staged C: eliminate repeated back-test history scans
+
+Existing Technical.Rsi and Backtest were checked: RSI recalculated every prior close on every simulated day; SMA wrapped the same history in an allocated SliceView each step. Share one Wilder implementation for single RSI and one-pass RSI series, preserve warmup and per-prefix rounding, use existing SMA endOffset and no slice allocation; no change to next-day trade execution or MACD. Three deterministic prefix parity cases and future-price independence; runtime tests pending. Stage B push had not started when C was added; prior A and PR installer remain independent. No release.
+
+
 ### GIGA PASS 2 — staged B: batch read commits and resource profiling
 
 Preflight exact GIGA2A eb01241: existing ReadStore writes synchronously on each item and TickerHost calls it repeatedly per breaking event. Added MarkReadMany, used for both alert acknowledgement and seen markers, preserving immediate atomic commit and old retention semantics; empty batches do not write. One persistence regression. Defer installed WebView2 detection to the visible Dependencies page and guard stale install UI continuations. Extend existing CI-only resource probe and workflow with startup sidecar, peak/median metrics and opt-in multi-profile soak. No new production timer or scheduler; no performance gain claimed until measured. Full lazy settings, hosted startup timing, exact extended tests, #14 archive policy and proxy/WebView2 compatibility remain open. No release.

@@ -159,9 +159,21 @@ public static class Technical
     }
 
     /// <summary>Relative Strength Index (Wilder, 14 days). Null when there are fewer than period + 1 closes.</summary>
-    public static double? Rsi(IReadOnlyList<decimal> closes, int period = 14)
+    public static double? Rsi(IReadOnlyList<decimal> closes, int period = 14) =>
+        RsiCore(closes, period, null);
+
+    /// <summary>One Wilder pass, with exactly the same per-prefix rounding as Rsi.
+    /// Missing warmup entries are null; no future close is used for any index.</summary>
+    public static double?[] RsiSeries(IReadOnlyList<decimal> closes, int period = 14)
     {
-        if (closes.Count < period + 1) return null;
+        var result = new double?[closes.Count];
+        RsiCore(closes, period, result);
+        return result;
+    }
+
+    private static double? RsiCore(IReadOnlyList<decimal> closes, int period, double?[]? output)
+    {
+        if (period <= 0 || closes.Count <= period) return null;
         double gain = 0, loss = 0;
         for (var i = 1; i <= period; i++)
         {
@@ -170,15 +182,19 @@ public static class Technical
         }
         gain /= period;
         loss /= period;
+        if (output is not null) output[period] = RsiValue(gain, loss);
         for (var i = period + 1; i < closes.Count; i++)
         {
             var d = (double)(closes[i] - closes[i - 1]);
             gain = (gain * (period - 1) + Math.Max(d, 0)) / period;
             loss = (loss * (period - 1) + Math.Max(-d, 0)) / period;
+            if (output is not null) output[i] = RsiValue(gain, loss);
         }
-        if (loss == 0) return gain == 0 ? 50 : 100;
-        return Math.Round(100 - 100 / (1 + gain / loss), 1);
+        return RsiValue(gain, loss);
     }
+
+    private static double RsiValue(double gain, double loss) =>
+        loss == 0 ? gain == 0 ? 50 : 100 : Math.Round(100 - 100 / (1 + gain / loss), 1);
 
     public static double? Sma(IReadOnlyList<decimal> closes, int period, int endOffset = 0)
     {

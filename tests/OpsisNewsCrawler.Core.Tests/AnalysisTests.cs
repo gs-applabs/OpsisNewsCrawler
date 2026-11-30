@@ -187,4 +187,20 @@ public class MacdAndMoodTests
         Assert.Equal(store.Candles("X").Count, store.CandleCount("X"));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(14)]
+    [InlineData(50)]
+    public void RsiSeriesMatchesEveryOriginalPrefix(int period)
+    {
+        var prices = Enumerable.Range(0, 400).Select(i => 100m + (decimal)Math.Sin(i / 4.0) * 17 + i / 10m).ToArray();
+        var rsi = Technical.RsiSeries(prices, period);
+        Assert.Equal(prices.Length, rsi.Length);
+        for (var i = 0; i < prices.Length; i++)
+            Assert.Equal(Technical.Rsi(prices.Take(i + 1).ToArray(), period), rsi[i]);
+        var changedFuture = prices.ToArray();
+        changedFuture[^1] *= 2;
+        Assert.Equal(rsi.Take(rsi.Length - 1), Technical.RsiSeries(changedFuture, period).Take(rsi.Length - 1));
+    }
+
 }
