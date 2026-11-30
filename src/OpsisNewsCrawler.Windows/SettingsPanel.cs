@@ -255,7 +255,7 @@ public sealed partial class SettingsPanel : UserControl
         };
         Build();
         overviewTimer.Tick += (_, _) => RefreshOverview();
-        if (Visible && IsHandleCreated) { previewTimer.Start(); overviewTimer.Start(); }
+        UpdatePageTimers();
     }
 
     protected override void OnVisibleChanged(EventArgs e)
@@ -264,9 +264,7 @@ public sealed partial class SettingsPanel : UserControl
         if (IsDisposed || Disposing) return;
         if (Visible)
         {
-            previewTimer.Start();
-            overviewTimer.Start();
-            if (sourceStatus is { IsDisposed: false }) sourceTimer.Start();
+            UpdatePageTimers();
         }
         else
         {
@@ -301,6 +299,23 @@ public sealed partial class SettingsPanel : UserControl
             Loc.Changed -= OnLanguageChanged;
         }
         base.Dispose(disposing);
+    }
+
+    internal (bool Preview, bool Overview, bool Markets) ActivePageTimers =>
+        (previewTimer.Enabled, overviewTimer.Enabled, sourceTimer.Enabled);
+
+    private bool PageVisible(string id) =>
+        Visible && built && tabs is { IsDisposed: false } && pageIds.TryGetValue(id, out var index) && tabs.SelectedIndex == index;
+
+    private void UpdatePageTimers()
+    {
+        if (IsDisposed || Disposing || !built || tabs is null || tabs.IsDisposed) return;
+        previewTimer.Enabled = Visible && previewPages.Contains(tabs.SelectedIndex);
+        overviewTimer.Enabled = PageVisible("general");
+        sourceTimer.Enabled = PageVisible("markets");
+        if (overviewTimer.Enabled) RefreshOverview();
+        if (sourceTimer.Enabled) UpdateSourceStatus(this, EventArgs.Empty);
+        UpdatePreview();
     }
 
     private void RefreshOverview()
@@ -373,6 +388,7 @@ public sealed partial class SettingsPanel : UserControl
     private void Rebuild()
     {
         CancelManualRequests(updateUi: false);
+        previewTimer.Stop(); overviewTimer.Stop(); sourceTimer.Stop();
         RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
         var selectedTab = built ? CurrentLeaf() : 0;
         var aboutSection = selectedAboutSection;
@@ -444,7 +460,7 @@ public sealed partial class SettingsPanel : UserControl
                 CancelGeoRequest();
             if (pageIds.TryGetValue("sources", out var sources) && tabs.SelectedIndex != sources)
                 CancelSourceRequest();
-            UpdatePreview();
+            UpdatePageTimers();
         };
         Controls.Add(tabs);
         Controls.Add(bar);
@@ -457,6 +473,7 @@ public sealed partial class SettingsPanel : UserControl
         Theme.Apply(this);
         loading = false;
         hasUnsavedChanges = false;
+        UpdatePageTimers();
     }
 
     /// <summary>A group heading of the navigation rail with its pages; every page is one of the Build... pages.</summary>

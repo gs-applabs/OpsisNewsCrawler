@@ -201,6 +201,22 @@ public sealed class QuoteStore
         }
     }
 
+    /// <summary>Count the same union as Candles without constructing a sorted snapshot.</summary>
+    public int CandleCount(string code)
+    {
+        lock (gate)
+        {
+            days.TryGetValue(code, out var closes);
+            candles.TryGetValue(code, out var cs);
+            if (closes is null) return cs?.Count ?? 0;
+            if (cs is null) return closes.Count;
+            var count = cs.Count;
+            foreach (var day in closes.Keys)
+                if (!cs.ContainsKey(day)) count++;
+            return count;
+        }
+    }
+
     /// <summary>The day (yyyyMMdd) history was last asked for from an optional history source, or null.</summary>
     public string? BackfillDay(string code) { lock (gate) return backfill.GetValueOrDefault(code); }
 

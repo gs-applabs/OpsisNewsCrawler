@@ -51,6 +51,7 @@ internal sealed class AnalysisForm : Form
     private readonly UiRequestSlot askRequest = new();
     private bool conversationContainsSharedData;
     private bool analysisReleased;
+    private int quoteUpdatePosted;
 
     public AnalysisForm(TickerHost host)
     {
@@ -75,7 +76,7 @@ internal sealed class AnalysisForm : Form
         AcceptButton = sendButton;   // Enter sends the question
 
         LoadItems();
-        nav.SelectedIndexChanged += (_, _) => Refill();
+        nav.SelectedIndexChanged += (_, _) => { if (nav.SelectedIndex != 4) { LoadItems(); Refill(); } };
         host.QuotesUpdated += OnQuotes;
         FormClosed += (_, _) => ReleaseAnalysis();
         KeyPreview = true;
@@ -108,17 +109,20 @@ internal sealed class AnalysisForm : Form
 
     private void OnQuotes()
     {
-        if (analysisReleased || IsDisposed || Disposing || !IsHandleCreated) return;
+        if (analysisReleased || IsDisposed || Disposing || !IsHandleCreated ||
+            Interlocked.Exchange(ref quoteUpdatePosted, 1) != 0) return;
         try
         {
             BeginInvoke(new Action(() =>
             {
-                if (analysisReleased || IsDisposed || Disposing) return;
-                LoadItems();
-                Refill();
+                Interlocked.Exchange(ref quoteUpdatePosted, 0);
+                if (analysisReleased || IsDisposed || Disposing || !Visible) return;
+                // The AI page has no live chart; refresh its input only when the user asks.
+                if (nav.SelectedIndex != 4) { LoadItems(); Refill(); }
             }));
         }
-        catch (InvalidOperationException) when (analysisReleased || IsDisposed || Disposing || !IsHandleCreated) { }
+        catch (InvalidOperationException) when (analysisReleased || IsDisposed || Disposing || !IsHandleCreated)
+        { Interlocked.Exchange(ref quoteUpdatePosted, 0); }
     }
 
     // ---- instruments ---------------------------------------------------------------------------------------------
@@ -132,20 +136,24 @@ internal sealed class AnalysisForm : Form
         foreach (var p in host.Config.Portfolio) map[p.StoreKey] = $"{p.Symbol} — {p.DisplayName(greek)}";
         foreach (var code in host.QuoteService.Store.Codes()) map.TryAdd(code, code);
         var store = host.QuoteService.Store;
-        items = map.Select(kv => new Item(kv.Key, kv.Value)).Where(i => store.Candles(i.Code).Count > 0)
-            .OrderByDescending(i => store.Candles(i.Code).Count).ThenBy(i => i.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var next = map.Select(kv => (Item: new Item(kv.Key, kv.Value), Count: store.CandleCount(kv.Key)))
+            .Where(i => i.Count > 0).OrderByDescending(i => i.Count)
+            .ThenBy(i => i.Item.Label, StringComparer.CurrentCultureIgnoreCase).Select(i => i.Item).ToList();
+        if (items.SequenceEqual(next)) return;
+        var previous = items;
+        items = next;
         syncing = true;
-        foreach (var combo in new[] { chartInstrument, btInstrument })
+        try
         {
-            var keep = combo.SelectedIndex >= 0 && combo.SelectedIndex < itemsPrevious.Count ? itemsPrevious[combo.SelectedIndex] : null;
-            var index = keep is null ? 0 : Math.Max(0, items.FindIndex(i => i.Code == keep.Code));
-            combo.SetItems(items.Select(i => i.Label), items.Count == 0 ? -1 : index);
+            foreach (var combo in new[] { chartInstrument, btInstrument })
+            {
+                var keep = combo.SelectedIndex >= 0 && combo.SelectedIndex < previous.Count ? previous[combo.SelectedIndex] : null;
+                var index = keep is null ? 0 : Math.Max(0, items.FindIndex(i => string.Equals(i.Code, keep.Code, StringComparison.OrdinalIgnoreCase)));
+                combo.SetItems(items.Select(i => i.Label), items.Count == 0 ? -1 : index);
+            }
         }
-        itemsPrevious = items;
-        syncing = false;
+        finally { syncing = false; }
     }
-
-    private List<Item> itemsPrevious = new();
 
     private Item? Selected(FlatComboBox combo) => combo.SelectedIndex >= 0 && combo.SelectedIndex < items.Count ? items[combo.SelectedIndex] : null;
 
@@ -188,7 +196,8 @@ internal sealed class AnalysisForm : Form
     private static Control Labelled(string text, Control control)
     {
         var flow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 14, 0) };
-        flow.Controls.Add(new Label { Text = text, AutoSize = false, Width = TextRenderer.MeasureText(text, new Font("Segoe UI", 9.5f)).Width + 12, Height = 32, TextAlign = ContentAlignment.MiddleLeft });
+        using var font = new Font("Segoe UI", 9.5f);
+        flow.Controls.Add(new Label { Text = text, AutoSize = false, Width = TextRenderer.MeasureText(text, font).Width + 12, Height = 32, TextAlign = ContentAlignment.MiddleLeft });
         flow.Controls.Add(control);
         return flow;
     }
@@ -318,7 +327,8 @@ internal sealed class AnalysisForm : Form
         var store = host.QuoteService.Store;
         var series = items.Select(i => (IReadOnlyList<decimal>)store.Candles(i.Code).Select(c => c.Close).ToList()).ToList();
         var result = FearGreed.Compute(series);
-        fgRows.Controls.Clear();
+        // Clear does not dispose WinForms children; release the old controls before rebuilding.
+        foreach (Control old in fgRows.Controls.Cast<Control>().ToArray()) old.Dispose();
         if (result.Score is { } score && result.Level is { } level)
             gauge.SetValue(score, Loc.T("fg.level." + (int)level));
         else
@@ -559,6 +569,7 @@ internal sealed class AnalysisForm : Form
         try
         {
             var share = host.Config.AiShareData;
+            if (share) LoadItems();
             conversationContainsSharedData |= share;
             var system = AiAssistant.SystemPrompt(Loc.IsGreek, share ? DataBlock() : null);
             // Keep complete user/assistant turns; do not start a bounded request with an orphaned assistant reply.

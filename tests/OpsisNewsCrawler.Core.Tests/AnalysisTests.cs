@@ -173,4 +173,18 @@ public class MacdAndMoodTests
         Assert.Equal(2, moods[0].Headlines);
         Assert.Equal(0, moods[0].Average, 6);   // one good, one bad
     }
+    [Fact]
+    public void CandleCountMatchesMergedSnapshotIncludingOverlappingDays()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "quotes.json");
+        var store = new QuoteStore(path);
+        Assert.Equal(0, store.CandleCount("missing"));
+        store.Record("X", "20261125", 10m);
+        store.Record("X", "20261126", 12m);
+        store.RecordCandle("X", "20261126", 10, 13, 9, 12);
+        store.RecordCandle("X", "20261127", 12, 14, 11, 13);
+        Assert.Equal(3, store.CandleCount("X"));
+        Assert.Equal(store.Candles("X").Count, store.CandleCount("X"));
+    }
+
 }

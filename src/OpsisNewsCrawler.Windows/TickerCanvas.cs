@@ -106,6 +106,7 @@ internal sealed class TickerCanvas : Control
     private Font titleFont = new("Segoe UI", 10f, FontStyle.Regular);
     private Font sourceFont = new("Segoe UI", 10f, FontStyle.Bold);
     private Font badgeFont = new("Segoe UI", 7.5f, FontStyle.Bold);
+    private Font? toastFont, alertTextFont, liveButtonFont;
     private float fontScale = 1f;
 
     private string fontFamilyName = "Segoe UI";
@@ -705,11 +706,11 @@ internal sealed class TickerCanvas : Control
             if (toastText is not null && Environment.TickCount64 < toastUntil) DrawToast(g);
         }
 
-        if (edgeFade && !editHint && IsScrollable() && solidFill is null) ApplyEdgeFade(buffer);
+        if (edgeFade && !editHint && IsScrollable() && solidFill is null) ApplyEdgeFade(frame);
 
         if (OutlineRadius > 0)
         {
-            using var g3 = Graphics.FromImage(buffer);
+            using var g3 = Graphics.FromImage(frame);
             g3.SmoothingMode = SmoothingMode.AntiAlias;
             using var outline = RoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), OutlineRadius);
             using var outlinePen = new Pen(Color.FromArgb(120, titleColor), 1.2f);
@@ -718,7 +719,7 @@ internal sealed class TickerCanvas : Control
 
         if (divider)
         {
-            using var g2 = Graphics.FromImage(buffer);
+            using var g2 = Graphics.FromImage(frame);
             using var pen = new Pen(Color.FromArgb(110, titleColor), 1f);
             g2.DrawLine(pen, Width - 1, 8, Width - 1, Height - 8);
         }
@@ -737,7 +738,7 @@ internal sealed class TickerCanvas : Control
 
     private void DrawToast(Graphics g)
     {
-        using var font = new Font("Segoe UI Semibold", 10f);
+        var font = toastFont ??= new Font("Segoe UI Semibold", 10f);
         var size = g.MeasureString(toastText!, font);
         var rect = new RectangleF((Width - size.Width) / 2f - 14, (Height - size.Height) / 2f - 3, size.Width + 28, size.Height + 6);
         using var path = RoundedRect(Rectangle.Round(rect), 8);
@@ -806,7 +807,7 @@ internal sealed class TickerCanvas : Control
         textAlpha = Math.Clamp(textAlpha, 0, 1);
         if (textAlpha > 0)
         {
-            using var font = new Font("Segoe UI", 15f, FontStyle.Bold);
+            var font = alertTextFont ??= new Font("Segoe UI", 15f, FontStyle.Bold);
             using var brush = new SolidBrush(Color.FromArgb((int)(255 * textAlpha), Color.White));
             using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.DrawString(UpperNoAccents(Loc.T("breaking.title") + "  ·  " + Loc.T("breaking.now")), font, brush, new RectangleF(0, 0, Width, Height), center);
@@ -825,7 +826,7 @@ internal sealed class TickerCanvas : Control
         using (var dot = new SolidBrush(Color.FromArgb((int)(255 * pulse), 200, 20, 20)))
             g.FillEllipse(dot, r.X + 12, r.Y + r.Height / 2f - 5, 10, 10);
 
-        using var font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        var font = liveButtonFont ??= new Font("Segoe UI", 9f, FontStyle.Bold);
         using var text = new SolidBrush(Color.FromArgb(185, 20, 20));
         using var left = new StringFormat { LineAlignment = StringAlignment.Center };
         g.DrawString(UpperNoAccents(Loc.T("live.button")), font, text, new RectangleF(r.X + 28, r.Y, r.Width - 30, r.Height), left);
@@ -1005,7 +1006,9 @@ internal sealed class TickerCanvas : Control
         {
             // Copy row by row, only the width of the region: the last row of the bitmap has no bytes after it.
             var rowBytes = area.Width * 4;
-            var row = new byte[rowBytes];
+            var row = System.Buffers.ArrayPool<byte>.Shared.Rent(rowBytes);
+            try
+            {
             for (var y = 0; y < area.Height; y++)
             {
                 var rowPtr = IntPtr.Add(data.Scan0, y * data.Stride);
@@ -1021,6 +1024,8 @@ internal sealed class TickerCanvas : Control
                 }
                 Marshal.Copy(row, 0, rowPtr, rowBytes);
             }
+            }
+            finally { System.Buffers.ArrayPool<byte>.Shared.Return(row); }
         }
         finally
         {
@@ -1049,6 +1054,9 @@ internal sealed class TickerCanvas : Control
             titleFont.Dispose();
             sourceFont.Dispose();
             badgeFont.Dispose();
+            toastFont?.Dispose();
+            alertTextFont?.Dispose();
+            liveButtonFont?.Dispose();
             buffer?.Dispose();
             alertIcon?.Dispose();
         }

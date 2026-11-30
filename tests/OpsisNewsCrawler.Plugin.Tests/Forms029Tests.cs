@@ -182,4 +182,34 @@ public sealed class Forms029Tests
         Assert.True(task.IsCompletedSuccessfully);
     }
 
+    [Fact]
+    public void SettingsTimersFollowVisibleSelectedPage() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-page-timers-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { HistoryFromYahoo = false, BarsEnabled = false, CheckForUpdates = false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var panel = new SettingsPanel(host, false);
+            using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0), ClientSize = new System.Drawing.Size(1100, 700) };
+            form.Controls.Add(panel);
+            form.Show();
+            Assert.True(panel.SelectPage("general"));
+            Assert.Equal((false, true, false), panel.ActivePageTimers);
+            Assert.True(panel.SelectPage("position"));
+            Assert.Equal((true, false, false), panel.ActivePageTimers);
+            Assert.True(panel.SelectPage("markets"));
+            Assert.Equal((false, false, true), panel.ActivePageTimers);
+            Assert.True(panel.SelectPage("weather"));
+            Assert.Equal((false, false, false), panel.ActivePageTimers);
+            panel.Hide();
+            Assert.Equal((false, false, false), panel.ActivePageTimers);
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
 }

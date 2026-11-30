@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2 — staged A: demand-gated page timers and analytics rendering
+
+Preflight exact staged 20aa4df: existing SettingsPanel timers, AnalysisForm, CandleChart, QuoteStore and TickerCanvas are sole owners. Tasks 18/19 partial: existing preview/overview/market-health timers run only on visible matching pages; no full lazy-page reconstruction yet (settings save/dirty tracking traverses controls). Tasks 20/21: unchanged chart data avoids invalidation, existing SMA/Bollinger/MACD computations reused per candle snapshot, no duplicate indicator engine; QuoteStore.CandleCount avoids constructing history twice per instrument; unchanged combo lists retained, posted quote events coalesced and AI page does not refresh on quotes. Tasks 22/24 partial: lazy per-canvas overlay fonts, pooled edge-fade rows, dispose removed fear/greed controls and temporary fonts. Existing write coalescing remains unchanged (#23 requires profile). Two targeted tests for merged candle count and actual page timers. Measurements #25/26, full lazy settings, history archive #14, proxy/WebView2 and remaining 27–60 open. GIGA1 E PR checks running; isolate these changes on staged branch, no release.
+
+
 ### GIGA PASS 1 — staged lifecycle regression F
 
 Preflight: E integrates the existing PortfolioForm.Dispose; its Windows/ABI/installer/soak runs remain independent. Found AnalysisForm direct Dispose did not cancel AI or unsubscribe QuotesUpdated, and pending replies could survive an external key replacement. One idempotent release path, guarded posted quote updates, late-response key check; no new service. Geo additions now allow reselecting existing custom places at the configured capacity, deduplicate chosen IDs and resolve names only for genuinely new locations. Two offline Windows STA regressions drive real forms with injected completed tasks: leave weather page with pending search; revoke sharing, discard late reply, start fresh context and directly dispose. Staged for validation after E, no release.
