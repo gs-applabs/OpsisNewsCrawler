@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2D — staged: selected-page history and archive search preparation
+
+GIGA1 E final all four workflows passed, installer 9/9. GIGA2C exact Windows run 46400121051 passed 763 Core +85 Plugin=848, zero warnings/errors; fast-forwarded PR20 to 9828bd8 (new exact gates pending). Preflight: the existing history preview called plugin GetItems during LoadFromConfig on hidden pages, retry timer remained active when navigating away, and ReadLater rebuilt hidden rows. Gate history preview/retry and read-later rendering on selected visible pages, retain feed metadata/options and checked saved URLs; no new timers. Reuse existing NewsSearch ranking in NewsArchive with lazy normalized document snapshot invalidated by edits/prune/clear. This is a prepared text cache, not a full inverted index; substring semantics remain. Added archive edit/clear and real plugin preview demand regressions. Staged separately from running PR gates. Remaining full lazy construction, host startup measurement, multi-tier soak, inactive quote archival/migration, proxy/WebView2 and all unclosed 27–60. No release.
+
+
 ### GIGA PASS 2 — staged C: eliminate repeated back-test history scans
 
 Existing Technical.Rsi and Backtest were checked: RSI recalculated every prior close on every simulated day; SMA wrapped the same history in an allocated SliceView each step. Share one Wilder implementation for single RSI and one-pass RSI series, preserve warmup and per-prefix rounding, use existing SMA endOffset and no slice allocation; no change to next-day trade execution or MACD. Three deterministic prefix parity cases and future-price independence; runtime tests pending. Stage B push had not started when C was added; prior A and PR installer remain independent. No release.

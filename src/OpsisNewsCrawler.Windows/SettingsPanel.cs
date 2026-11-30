@@ -273,6 +273,8 @@ public sealed partial class SettingsPanel : UserControl
             previewTimer.Stop();
             overviewTimer.Stop();
             sourceTimer.Stop();
+            historyRetry.Stop();
+            historyPageActive = readLaterPageActive = false;
             dependenciesChecked = false;
         }
     }
@@ -309,6 +311,8 @@ public sealed partial class SettingsPanel : UserControl
         Visible && built && tabs is { IsDisposed: false } && pageIds.TryGetValue(id, out var index) && tabs.SelectedIndex == index;
 
     private bool dependenciesChecked;
+    private bool historyPageActive;
+    private bool readLaterPageActive;
 
     private void UpdatePageTimers()
     {
@@ -318,6 +322,21 @@ public sealed partial class SettingsPanel : UserControl
         sourceTimer.Enabled = PageVisible("markets");
         if (overviewTimer.Enabled) RefreshOverview();
         if (sourceTimer.Enabled) UpdateSourceStatus(this, EventArgs.Empty);
+        var historyVisible = PageVisible("historyFeed");
+        if (historyVisible && !historyPageActive)
+        {
+            historyPageActive = true;
+            historyRetries = 0;
+            RefreshHistoryFeeds();
+        }
+        else if (!historyVisible)
+        {
+            historyPageActive = false;
+            historyRetry.Stop();
+        }
+        var laterVisible = PageVisible("readLater");
+        if (laterVisible && !readLaterPageActive) RefreshReadLater();
+        readLaterPageActive = laterVisible;
         if (PageVisible("dependencies") && !dependenciesChecked)
         {
             RefreshDependencies();
@@ -397,7 +416,8 @@ public sealed partial class SettingsPanel : UserControl
     private void Rebuild()
     {
         CancelManualRequests(updateUi: false);
-        previewTimer.Stop(); overviewTimer.Stop(); sourceTimer.Stop();
+        previewTimer.Stop(); overviewTimer.Stop(); sourceTimer.Stop(); historyRetry.Stop();
+        historyPageActive = readLaterPageActive = false;
         dependenciesChecked = false;
         RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
         var selectedTab = built ? CurrentLeaf() : 0;
@@ -415,6 +435,7 @@ public sealed partial class SettingsPanel : UserControl
     private void Build()
     {
         loading = true;
+        built = false;
         watchLists.Clear();
         transientControls.Clear();
         tabs = new FlatNav { Dock = DockStyle.Fill };

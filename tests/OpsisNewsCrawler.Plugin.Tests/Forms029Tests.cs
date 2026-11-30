@@ -212,4 +212,50 @@ public sealed class Forms029Tests
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     });
 
+    [Fact]
+    public void HistoryPreviewDoesNotCallPluginUntilPageSelected() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-history-demand-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var key = "test-demand-" + Guid.NewGuid().ToString("N");
+        int calls = 0;
+        try
+        {
+            OpsisNewsCrawler.Plugin.Abstractions.PluginFeeds.Register(
+                new OpsisNewsCrawler.Plugin.Abstractions.PluginFeed(key, "Test", "Test", () =>
+                {
+                    calls++;
+                    return new[] { new OpsisNewsCrawler.Plugin.Abstractions.PluginFeedItem("Test line", null) };
+                }));
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { HistoryFromYahoo = false, BarsEnabled = false, CheckForUpdates = false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var panel = new SettingsPanel(host, false);
+            using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0), ClientSize = new System.Drawing.Size(1100, 700) };
+            form.Controls.Add(panel);
+            form.Show();
+            panel.SelectPage("general");
+            Application.DoEvents();
+            Assert.Equal(0, calls);
+            panel.SelectPage("historyFeed");
+            object Field(string name) => typeof(SettingsPanel).GetField(name,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)!;
+            var feeds = (List<OpsisNewsCrawler.Plugin.Abstractions.PluginFeed>)Field("historyFeeds");
+            var list = Field("historyList");
+            list.GetType().GetProperty("SelectedIndex")!.SetValue(list, feeds.FindIndex(f => f.Key == key));
+            Assert.True(calls > 0);
+            panel.SelectPage("general");
+            var before = calls;
+            panel.LoadFromConfig();
+            Assert.Equal(before, calls);
+            form.Close();
+        }
+        finally
+        {
+            OpsisNewsCrawler.Plugin.Abstractions.PluginFeeds.Unregister(key);
+            try { Directory.Delete(dir, true); } catch (IOException) { }
+        }
+    });
+
 }

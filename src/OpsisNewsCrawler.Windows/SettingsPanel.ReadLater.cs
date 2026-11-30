@@ -37,7 +37,8 @@ public sealed partial class SettingsPanel
         {
             for (var i = 0; i < laterShown.Count; i++) laterList.SetChecked(i, true);
         };
-        RefreshReadLater();
+        // Populate only on demand; saved articles remain available in the existing store.
+        laterShown = new();
         return page;
     }
 
@@ -46,18 +47,25 @@ public sealed partial class SettingsPanel
 
     private void OnReadLaterChanged()
     {
-        if (IsDisposed) return;
-        if (InvokeRequired) BeginInvoke(new Action(RefreshReadLater));
+        if (IsDisposed || Disposing || !IsHandleCreated) return;
+        if (InvokeRequired)
+        {
+            try { BeginInvoke(new Action(RefreshReadLater)); }
+            catch (InvalidOperationException) when (IsDisposed || Disposing || !IsHandleCreated) { }
+        }
         else RefreshReadLater();
     }
 
     private void RefreshReadLater()
     {
-        if (laterList is null || laterList.IsDisposed) return;
-        laterShown = host.ReadLater.Items.ToList();
+        if (IsDisposed || Disposing || !PageVisible("readLater") || laterList is null || laterList.IsDisposed) return;
+        var next = host.ReadLater.Items.ToList();
+        if (laterShown.SequenceEqual(next) && !string.IsNullOrEmpty(laterStatus.Text)) return;
+        var checkedUrls = CheckedLater().Select(a => a.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        laterShown = next;
         laterList.ClearRows();
         foreach (var a in laterShown)
-            laterList.AddRow($"{a.Source}  —  {a.Title}", false);
+            laterList.AddRow($"{a.Source}  —  {a.Title}", checkedUrls.Contains(a.Url));
         laterStatus.Text = laterShown.Count == 0 ? L("msg.readLaterEmpty") : Loc.T("fmt.readLaterCount", laterShown.Count);
     }
 
