@@ -133,6 +133,26 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task CalendarUpdateRemovesOnlyExplicitSourceCancellations()
+    {
+        const string active="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T133000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        const string cancelled="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var bls=Assert.Single((await EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(active))).Events);
+        var eu=Assert.Single((await EconomicCalendar.FetchUpdateAsync(true,handler:new CalendarFixtureHandler(active))).Events);
+        var manual=new EconomicEvent("manual","Manual","GR",bls.StartsAt,"User");
+        var absent=bls with {Id="bls-ics-other"};
+        var update=await EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(cancelled));
+        Assert.Empty(update.Events);
+        Assert.Contains(bls.Id,update.CancelledIds);
+        var result=EconomicCalendar.ApplyUpdate(new[]{bls,eu,manual,absent},update);
+        Assert.DoesNotContain(result,e=>e.Id==bls.Id);
+        Assert.Contains(result,e=>e.Id==eu.Id);
+        Assert.Contains(result,e=>e.Id==manual.Id);
+        Assert.Contains(result,e=>e.Id==absent.Id);
+        Assert.Empty(EconomicCalendar.ImportIcs(cancelled));
+    }
+
+    [Fact]
     public async Task EurostatCalendarPreservesDateWithoutInventingTime()
     {
         const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:Inflation\r\nDTSTART;VALUE=DATE:20261201\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
