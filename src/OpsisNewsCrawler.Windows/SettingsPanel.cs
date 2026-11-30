@@ -324,6 +324,7 @@ public sealed partial class SettingsPanel : UserControl
         if (overviewTimer.Enabled) RefreshOverview();
         if (sourceTimer.Enabled) UpdateSourceStatus(this, EventArgs.Empty);
         if (PageVisible("weather")) EnsureWorldBrowser();
+        if (PageVisible("sources")) EnsureWorldFeeds();
         var historyVisible = PageVisible("historyFeed");
         if (historyVisible && !historyPageActive)
         {
@@ -439,6 +440,7 @@ public sealed partial class SettingsPanel : UserControl
         loading = true;
         built = false;
         watchLists.Clear();
+        yahooPresetButtons.Clear();
         transientControls.Clear();
         tabs = new FlatNav { Dock = DockStyle.Fill };
         tabs.Badge = new AnimatedAppIcon(() => !MinimiseAnimation.Simple);   // always moving: the tray option is for the tray icon only
@@ -2281,10 +2283,22 @@ public sealed partial class SettingsPanel : UserControl
 
     // ---- source handlers -------------------------------------------------------------------
 
+    private bool worldFeedsLoaded;
+    internal bool WorldFeedsLoaded => worldFeedsLoaded;
+
+    private void EnsureWorldFeeds()
+    {
+        if (worldFeedsLoaded || worldFeedContinent is null || worldFeedContinent.IsDisposed) return;
+        worldFeedContinent.SetItems(WorldPlaces.Continents.Select(c => c.DisplayName), 0);
+        worldFeedsLoaded = true;
+        FillWorldFeedCountries();
+    }
+
     private string WorldFeedContinentKey() => WorldPlaces.Continents.ElementAtOrDefault(Math.Max(0, worldFeedContinent.SelectedIndex))?.Key ?? "europe";
 
     private void FillWorldFeedCountries()
     {
+        if (!worldFeedsLoaded) return;
         worldFeedCountry.SetItems(WorldFeeds.Countries(WorldFeedContinentKey()).Select(c => c.Name), 0);
         FillWorldFeeds();
     }
@@ -2293,6 +2307,7 @@ public sealed partial class SettingsPanel : UserControl
 
     private void FillWorldFeeds()
     {
+        if (!worldFeedsLoaded) return;
         var countries = WorldFeeds.Countries(WorldFeedContinentKey());
         var country = countries.ElementAtOrDefault(Math.Max(0, worldFeedCountry.SelectedIndex));
         shownWorldFeeds = country.Code is null ? Array.Empty<WorldFeed>() : WorldFeeds.Of(WorldFeedContinentKey(), country.Code);

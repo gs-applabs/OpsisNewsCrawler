@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2G — complete demand gating of shared world catalogue
+
+Exact staged 100025fd preflight: Sources still eagerly accessed WorldPlaces.Continents and parsed WorldFeeds even when Weather was deferred. Reuse existing page visibility hook to initialize source-country/feed picker only on first visible Sources selection, reset on rebuild and guard preinitialization selection events. Existing real WorldPagesTests now checks that neither browser populates on General, only Weather populates on Weather, and Sources populates on Sources, retaining original add/remove/persistence and deduplication assertions. Clear stale Yahoo preset button references during existing settings rebuild; no second mechanism. GIGA2F CI and pinned host certification still pending at implementation; no performance claim without measurement. Full lazy construction of all settings pages and hosted startup comparison remain open. No merge or release.
+
+
 ### GIGA PASS 2F — weather selection regression and market catalog cache
 
 Frozen GIGA1K 101558a: Windows 46410528136 776 Core +101 Plugin=877, installer 46410528212 all 9 jobs passed, ABI 46410528226 passed, all-tier soak 46410722369 three 30-minute active + two-minute idle jobs passed. Active CPU Low/Balanced/High .61/.73/1.61%, private delta +12.98/+14.60/+10.96 MiB; idle CPU .02/.05/.04%, GDI unchanged and no idle SafeFile writes. Separate real host gate 46409953816 built Opsis and passed Crawler tests but failed two Chronikologio UI tests at e100ed1 before actual host launch: 900x620 search/date overlap and light panel in dark theme. Retain external blocker; do not waive tests. GIGA2E push 46410679023 failed existing WorldPagesTests because it manipulated unselected Weather controls. Navigate to Weather and Sources explicitly; preserve all add/remove/persistence assertions. Existing market catalog now retains parsed snapshot per settings session and refreshes it on explicit market selection/refresh, avoiding repeated JSON reads during filter/repaint. No new scheduler or service. Exact GIGA2F validation pending; no merge or release.
