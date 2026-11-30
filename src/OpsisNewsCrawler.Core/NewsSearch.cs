@@ -11,13 +11,19 @@ public static class NewsSearch
 {
     public const int MaxResults = 300;
 
-    public static IReadOnlyList<NewsItem> Find(IEnumerable<NewsItem> news, NewsQuery query)
+    internal const int MaxScannedNews = 5000;
+
+    public static IReadOnlyList<NewsItem> Find(IEnumerable<NewsItem> news, NewsQuery query) =>
+        FindBounded(news, query, MaxResults);
+
+    // Analytics must count the bounded matching population, not just the first display page.
+    internal static IReadOnlyList<NewsItem> FindBounded(IEnumerable<NewsItem> news, NewsQuery query, int limit)
     {
         ArgumentNullException.ThrowIfNull(news);
         ArgumentNullException.ThrowIfNull(query);
         var terms = Terms(query.Text);
         var scored = new List<(NewsItem Item, int Score)>();
-        foreach (var item in news.Where(n => n.Kind == NewsItemKind.News).Take(5000))
+        foreach (var item in news.Where(n => n.Kind == NewsItemKind.News).Take(MaxScannedNews))
         {
             if (query.From is { } from && item.PublishedAt < from) continue;
             if (query.To is { } to && item.PublishedAt > to) continue;
@@ -44,7 +50,7 @@ public static class NewsSearch
             var matched = TopicMatcher.Find(ranked.ToList(), new[] { topic }).Select(m => m.Item).ToHashSet();
             ranked = ranked.Where(matched.Contains);
         }
-        return ranked.Take(MaxResults).ToArray();
+        return ranked.Take(Math.Clamp(limit, 1, MaxScannedNews)).ToArray();
     }
 
     private static string NormalizeText(string text) => Breaking.Normalize(text).ToLowerInvariant();
