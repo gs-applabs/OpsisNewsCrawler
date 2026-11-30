@@ -125,7 +125,15 @@ public sealed class QuoteStore
             if (!File.Exists(this.path)) return;
             var data = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, decimal>>>(File.ReadAllText(this.path));
             if (data is null) return;
-            foreach (var (code, perDay) in data) days[code] = new SortedDictionary<string, decimal>(perDay, StringComparer.Ordinal);
+            foreach (var (code, perDay) in data)
+            {
+                if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
+                var series = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+                foreach (var (day, close) in perDay.Where(p => !string.IsNullOrWhiteSpace(p.Key) && p.Value > 0)
+                    .OrderBy(p => p.Key, StringComparer.Ordinal).TakeLast(130))
+                    series[day] = close;
+                if (series.Count > 0) days[code] = series;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -220,7 +228,8 @@ public sealed class QuoteStore
         try
         {
             if (File.Exists(backfillPath))
-                foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(backfillPath)) ?? new()) backfill[k] = v;
+                foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(backfillPath)) ?? new())
+                    if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v)) backfill[k] = v;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -232,10 +241,13 @@ public sealed class QuoteStore
             if (data is null) return;
             foreach (var (code, perDay) in data)
             {
+                if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
                 var cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
-                foreach (var (day, v) in perDay)
-                    if (v.Length >= 5) cs[day] = new Candle(day, v[0], v[1], v[2], v[3], v[4] != 0);
-                candles[code] = cs;
+                foreach (var (day, v) in perDay.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    if (!string.IsNullOrWhiteSpace(day) && v is { Length: >= 5 } && v[0] > 0 && v[1] > 0 && v[2] > 0 && v[3] > 0)
+                        cs[day] = new Candle(day, v[0], v[1], v[2], v[3], v[4] != 0);
+                while (cs.Count > 400) cs.Remove(cs.Keys.First());
+                if (cs.Count > 0) candles[code] = cs;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

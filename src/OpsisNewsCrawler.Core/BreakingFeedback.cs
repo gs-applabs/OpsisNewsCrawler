@@ -37,7 +37,7 @@ public sealed class BreakingFeedback
     }
 
     /// <summary>The weight taken off a source that was rejected before (0 to -20).</summary>
-    public int SourceDelta(string publisher) => SourceRejections.TryGetValue(publisher, out var n) ? -Math.Min(MaxDelta, n * PerRejection) : 0;
+    public int SourceDelta(string publisher) => SourceRejections.TryGetValue(publisher, out var n) ? -Math.Min(MaxDelta / PerRejection, Math.Max(0, n)) * PerRejection : 0;
 
     public void Reject(NewsItem item)
     {
@@ -46,7 +46,7 @@ public sealed class BreakingFeedback
         if (key.Length > 0 && !RejectedStories.Contains(key)) RejectedStories.Add(key);
         if (RejectedStories.Count > 300) RejectedStories.RemoveAt(0);
         var publisher = BreakingEngine.Publisher(item);
-        if (publisher.Length > 0) SourceRejections[publisher] = SourceRejections.GetValueOrDefault(publisher) + 1;
+        if (publisher.Length > 0) SourceRejections[publisher] = Math.Min(MaxDelta / PerRejection - 1, Math.Max(0, SourceRejections.GetValueOrDefault(publisher))) + 1;
     }
 
     public void MuteSource(NewsItem item)
@@ -78,7 +78,17 @@ public sealed class BreakingFeedback
         {
             path ??= DefaultPath;
             if (!File.Exists(path)) return new BreakingFeedback();
-            return JsonSerializer.Deserialize<BreakingFeedback>(File.ReadAllText(path)) ?? new BreakingFeedback();
+            var feedback = JsonSerializer.Deserialize<BreakingFeedback>(File.ReadAllText(path)) ?? new BreakingFeedback();
+            static List<string> Clean(List<string>? entries) => (entries ?? new()).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            feedback.MutedSources = Clean(feedback.MutedSources);
+            feedback.MutedTopics = Clean(feedback.MutedTopics);
+            feedback.RejectedStories = Clean(feedback.RejectedStories).TakeLast(300).ToList();
+            var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (source, count) in feedback.SourceRejections ?? new())
+                if (!string.IsNullOrWhiteSpace(source))
+                    counts[source] = Math.Max(counts.GetValueOrDefault(source), Math.Clamp(count, 0, MaxDelta / PerRejection));
+            feedback.SourceRejections = counts;
+            return feedback;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return new BreakingFeedback(); }
     }
@@ -89,7 +99,7 @@ public sealed class BreakingFeedback
         {
             path ??= DefaultPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            SafeFile.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

@@ -125,6 +125,7 @@ public sealed class ReadStoreLimitTests
             var many = Enumerable.Range(0, ReadStore.MaxEntries + 200).ToDictionary(i => "https://n.example/" + i, i => DateTimeOffset.UtcNow.AddMinutes(-i));
             File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(many));
             var store = new ReadStore(path);
+            Assert.True(store.Count <= ReadStore.MaxEntries);
             store.MarkRead("https://n.example/new");
             Assert.True(store.Count <= ReadStore.MaxEntries);
             Assert.True(store.IsRead("https://n.example/new"));

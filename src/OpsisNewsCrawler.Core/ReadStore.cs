@@ -14,6 +14,7 @@ public sealed class ReadStore
 
     private readonly string path;
     private readonly Dictionary<string, DateTimeOffset> read = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset nextPrune = DateTimeOffset.MinValue;
 
     public static string DefaultPath => Path.Combine(
         CrawlerDataPaths.Root, "read.json");
@@ -24,14 +25,17 @@ public sealed class ReadStore
         Load();
     }
 
-    public int Count => read.Count;
+    public int Count { get { PruneIfDue(DateTimeOffset.UtcNow); return read.Count; } }
 
-    public bool IsRead(string? url) => !string.IsNullOrEmpty(url) && read.ContainsKey(url);
+    public bool IsRead(string? url) => !string.IsNullOrEmpty(url) &&
+        read.TryGetValue(url, out var when) && when >= DateTimeOffset.UtcNow - Retention;
 
     public void MarkRead(string? url)
     {
         if (string.IsNullOrEmpty(url)) return;
-        read[url] = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        PruneIfDue(now);
+        read[url] = now;
         if (read.Count > MaxEntries) Trim();
         Save();
     }
@@ -48,6 +52,14 @@ public sealed class ReadStore
         foreach (var key in read.OrderBy(p => p.Value).Take(read.Count - MaxEntries * 9 / 10).Select(p => p.Key).ToList()) read.Remove(key);
     }
 
+    // No new timer: clean on existing user activity and never report expired entries as read.
+    private void PruneIfDue(DateTimeOffset now)
+    {
+        if (now < nextPrune) return;
+        nextPrune = now.AddHours(1);
+        foreach (var key in read.Where(p => p.Value < now - Retention).Select(p => p.Key).ToList()) read.Remove(key);
+    }
+
     private void Load()
     {
         try
@@ -57,7 +69,8 @@ public sealed class ReadStore
             if (data is null) return;
             var cutoff = DateTimeOffset.UtcNow - Retention;
             foreach (var (url, when) in data)
-                if (when >= cutoff) read[url] = when;
+                if (!string.IsNullOrWhiteSpace(url) && when >= cutoff) read[url] = when;
+            if (read.Count > MaxEntries) Trim();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

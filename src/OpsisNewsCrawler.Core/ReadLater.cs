@@ -53,7 +53,10 @@ public sealed class ReadLaterStore
         {
             if (!File.Exists(path)) return;
             items = JsonSerializer.Deserialize<List<SavedArticle>>(File.ReadAllText(path)) ?? new();
-            items = items.Where(i => !string.IsNullOrEmpty(i.Url)).Take(MaxItems).ToList();
+            items = items.Where(i => i is not null && !string.IsNullOrWhiteSpace(i.Url))
+                .Select(i => i with { Title = i.Title ?? "", Source = i.Source ?? "" })
+                .GroupBy(i => i.Url, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(i => i.SavedAt).First())
+                .OrderByDescending(i => i.SavedAt).Take(MaxItems).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

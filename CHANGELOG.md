@@ -1,5 +1,10 @@
 # Changelog
 
+### 0.31.0 development — GIGA PASS 1 (part A: data correctness and recovery)
+
+Base current main `f35d5c02`, published v0.30.1 (`b6cb8697`): 831 tests, installer 9/9, release scan green. Existing code verified before changes; no new provider, cache or scheduler. Audit tasks 1/2/3/11/15 addressed in code: MarketMetrics accepts the actual compact QuoteStore date and ISO legacy dates, null/invalid history entries no longer crash valid stores, ReadLater and feedback sanitize nulls, read cap applies on load, feedback uses SafeFile and clamps rejection arithmetic. Tasks 12/13/16/17 partially addressed: demand-time read expiry, existing archive byte cap enforced during read, guarded first-run marker and nullable frame-buffer fix. Actual Windows verification pending; no claim that all 17 items or 0.31.0 are complete. Remaining P0/P1: UI cancellation and AI consent/lifetime, DNS connection policy, catalog/RSS/FX, full storage bounds and retention/recovery, warnings audit. All audit items 18–60 and prior outstanding physical/host gates remain open unless proven otherwise. No version bump or release.
+
+
 ## 0.30.0 — candidate maintenance (2026-11-27)
 
 - Reorganized settings and fixed independent taskbar background material selection, primary/secondary appearance routing, visibility recovery, and repeated compositor updates. Added real HWND and UI action regression checks.

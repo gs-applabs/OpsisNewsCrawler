@@ -506,7 +506,10 @@ public sealed class AppConfig
         try
         {
             if (!File.Exists(file)) return;
-            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            var marker = BoundedLocalFile.Read(file, 64 * 1024);
+            if (marker is null) return;
+            using var doc = JsonDocument.Parse(marker);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
             // An existing config is authoritative, even if an old setup marker survived.
             if (config.IsFirstRun && doc.RootElement.TryGetProperty("Language", out var lang) &&
                 lang.ValueKind == JsonValueKind.String && lang.GetString() is { Length: > 0 } code)

@@ -113,9 +113,10 @@ public sealed class NewsArchive
     {
         try
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length > 32 * 1024 * 1024) return;
-            var data = JsonSerializer.Deserialize<File_>(File.ReadAllText(path));
+            if (!File.Exists(path)) return;
+            var bytes = BoundedLocalFile.Read(path, 32 * 1024 * 1024);
+            if (bytes is null) return;
+            var data = JsonSerializer.Deserialize<File_>(bytes);
             if (data is null) return;
             foreach (var s in (data.Stories ?? new()).Where(s => s is not null && !string.IsNullOrEmpty(s.Url) && !string.IsNullOrEmpty(s.Title)).Take(MaxItems))
                 stories[s.Url] = s;

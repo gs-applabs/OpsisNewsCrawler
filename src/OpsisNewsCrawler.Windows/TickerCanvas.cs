@@ -686,7 +686,8 @@ internal sealed class TickerCanvas : Control
         var partial = !resized && dirty is { } region && region.Width > 0 && region.Height > 0 &&
                       region.Width * 2 < Width && !edgeFade && OutlineRadius == 0 && !divider;
 
-        using (var g = Graphics.FromImage(buffer))
+        var frame = buffer ?? throw new InvalidOperationException("Frame buffer was not initialized.");
+        using (var g = Graphics.FromImage(frame))
         {
             if (partial)
             {
