@@ -186,9 +186,9 @@ public sealed class AnalyticsForm : Form
                 case View.Calendar:
                     var wanted = category.SelectedIndex switch { 1 => "results", 2 => "dividend-ex", 3 => "dividend-pay", 4 => "macro", _ => null };
                     foreach (var e in EconomicCalendar.Select(host.Config.EconomicEvents, DateTimeOffset.Now, 90, 0, null, category: wanted))
-                        Add(e.Title, $"{e.StartsAt.ToLocalTime():dd/MM/yyyy HH:mm} · {e.Country} · {e.Source}" + (e.Period is { } per ? " · " + per : "") +
+                        Add(e.Title, $"{EconomicCalendar.DisplayDate(e,Loc.IsGreek)} · {e.Country} · {e.Source}" + (e.Period is { } per ? " · " + per : "") +
                             $" · A {e.Actual ?? "—"} / F {e.Forecast ?? "—"} / P {e.Previous ?? "—"}" + (e.Unit is { } u ? " " + u : "") + (e.Revised is { } r ? T(" · αναθεώρηση ", " · revised ") + r : ""), e.Url);
-                    note.Text = T("Εισαγωγές JSON/ICS ή ενημέρωση BLS κατόπιν επιλογής, όχι ζωντανές τιμές.", "JSON/ICS imports or on-demand BLS schedule; not live values.");
+                    note.Text = T("Εισαγωγές JSON/ICS ή ενημέρωση BLS/Eurostat κατόπιν επιλογής, όχι ζωντανές τιμές.", "JSON/ICS imports or on-demand BLS/Eurostat schedule; not live values.");
                     break;
                 case View.Search:
                     if (!host.Config.ArchiveNews) note.Text = T("Το αρχείο είναι κλειστό: εμφανίζονται μόνο οι τρέχουσες ειδήσεις.", "The archive is off: only the current news are searched.");

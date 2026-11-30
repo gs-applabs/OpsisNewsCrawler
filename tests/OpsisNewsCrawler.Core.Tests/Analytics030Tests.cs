@@ -133,6 +133,25 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task EurostatCalendarPreservesDateWithoutInventingTime()
+    {
+        const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:Inflation\r\nDTSTART;VALUE=DATE:20261201\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var handler=new CalendarFixtureHandler(ics);
+        var item=Assert.Single(await EconomicCalendar.FetchEurostatScheduleAsync(handler:handler));
+        Assert.Equal(EconomicCalendar.EurostatScheduleUrl,handler.RequestUrl);
+        Assert.Equal("EU",item.Country);
+        Assert.Equal(new DateOnly(2026,12,1),item.ScheduledDate!.Value);
+        Assert.Contains("Time unknown",EconomicCalendar.DisplayDate(item,false));
+        var now=new DateTimeOffset(2026,12,1,18,0,0,TimeSpan.Zero);
+        Assert.Single(EconomicCalendar.Upcoming(new[]{item},now));
+        Assert.Empty(EconomicCalendar.Select(new[]{item},now,7,0,null,past:true));
+        var exported=EconomicCalendar.ExportIcs(new[]{item});
+        Assert.Contains("DTSTART;VALUE=DATE:20261201",exported);
+        Assert.Equal(item.ScheduledDate,Assert.Single(EconomicCalendar.ImportIcs(exported,allowDateOnly:true)).ScheduledDate);
+        Assert.NotEqual(item.Id,Assert.Single(EconomicCalendar.ImportIcs(ics,allowDateOnly:true)).Id);
+    }
+
+    [Fact]
     public async Task OfficialCalendarFetchUsesFixedEndpointAndPreservesManualEntries()
     {
         const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T133000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";

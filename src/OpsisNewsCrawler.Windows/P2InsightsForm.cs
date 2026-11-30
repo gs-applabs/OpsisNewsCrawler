@@ -16,6 +16,7 @@ public sealed class P2InsightsForm : Form
     private readonly DateTimePicker digestDate = new() { Format=DateTimePickerFormat.Short, Width=125 };
     private readonly FlatButton importCalendar = new();
     private readonly FlatButton onlineCalendar = new();
+    private readonly FlatButton eurostatCalendar = new();
     private CancellationTokenSource? calendarDownload;
     private readonly FlatComboBox calendarRange = new() { Width=180 };
     private readonly FlatComboBox calendarImpact = new() { Width=180 };
@@ -85,7 +86,10 @@ public sealed class P2InsightsForm : Form
         importCalendar.Text=Loc.IsGreek?"Εισαγωγή ημερολογίου":"Import calendar";
         importCalendar.Click+=(_,_)=>ImportCalendar();
         onlineCalendar.Text=Loc.IsGreek?"Ενημέρωση BLS (ΗΠΑ)":"Update BLS (US)";
-        onlineCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync();
+        onlineCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(false);
+        eurostatCalendar.Text=Loc.IsGreek?"Ενημέρωση Eurostat (ΕΕ)":"Update Eurostat (EU)";
+        eurostatCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(true);
+        eurostatCalendar.Visible=false;
         onlineCalendar.Visible=false;
         calendarRange.SetItems(Loc.IsGreek ? new[]{ "Επόμενες 7 ημέρες", "Επόμενες 30 ημέρες", "Επόμενες 90 ημέρες", "Προηγούμενες 30 ημέρες" }
             : new[]{ "Next 7 days", "Next 30 days", "Next 90 days", "Previous 30 days" },2);
@@ -96,7 +100,7 @@ public sealed class P2InsightsForm : Form
         calendarCountry.SelectedIndexChanged+=(_,_)=>{if(!updatingCountries)Reload();};
         relatedCalendarNews.Text=Loc.IsGreek?"Συναφείς ειδήσεις":"Related headlines";
         relatedCalendarNews.Click+=(_,_)=>ShowRelatedCalendarNews();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar})
         {control.Visible=false;bar.Controls.Add(control);}
         exportCalendar.Text="ICS";
         exportCalendar.Click+=(_,_)=>ExportCalendar();
@@ -151,7 +155,7 @@ public sealed class P2InsightsForm : Form
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar})
             control.Visible=views.SelectedIndex==4;
         clusterFilter.Visible=views.SelectedIndex==1;
         evidence.Enabled=views.SelectedIndex==1;
@@ -192,7 +196,7 @@ public sealed class P2InsightsForm : Form
                 RefreshCalendarCountries();
                 displayedEvents.AddRange(SelectedCalendarEvents());
                 foreach(var entry in displayedEvents)
-                    visible.Add((entry.Title,$"{entry.StartsAt.ToLocalTime():dd/MM/yyyy HH:mm} · {entry.Country} · {entry.Source} · {entry.Impact}/3 · A: {entry.Actual??"—"} / F: {entry.Forecast??"—"} / P: {entry.Previous??"—"}",entry.Url));
+                    visible.Add((entry.Title,$"{EconomicCalendar.DisplayDate(entry,Loc.IsGreek)} · {entry.Country} · {entry.Source} · {entry.Impact}/3 · A: {entry.Actual??"—"} / F: {entry.Forecast??"—"} / P: {entry.Previous??"—"}",entry.Url));
                 break;
             case 3:
                 foreach(var group in host.Config.PortfolioTransactions.GroupBy(x=>(Instrument:(x.InstrumentKey??"").Trim().ToUpperInvariant(), Currency:(x.Currency??"").Trim().ToUpperInvariant())).Take(100))
@@ -435,7 +439,7 @@ public sealed class P2InsightsForm : Form
             using var reader=new StreamReader(new MemoryStream(bytes,writable:false));
             var content=reader.ReadToEnd();
             var imported=Path.GetExtension(open.FileName).Equals(".ics",StringComparison.OrdinalIgnoreCase)
-                ? EconomicCalendar.ImportIcs(content) : EconomicCalendar.ImportJson(content);
+                ? EconomicCalendar.ImportIcs(content,allowDateOnly:true) : EconomicCalendar.ImportJson(content);
             var existing=host.Config.EconomicEvents;
             // Duplicates are replaced by stable ID; imported data never triggers automatic downloads.
             host.Config.EconomicEvents=EconomicCalendar.Merge(existing,imported);
@@ -448,31 +452,32 @@ public sealed class P2InsightsForm : Form
         }
     }
 
-    private async Task UpdateOnlineCalendarAsync()
+    private async Task UpdateOnlineCalendarAsync(bool eurostat)
     {
         if(calendarDownload is not null || IsDisposed || views.SelectedIndex!=4)return;
         using var request=new CancellationTokenSource();
         calendarDownload=request;
-        onlineCalendar.Enabled=false;
-        summary.Text=Loc.IsGreek?"Λήψη επίσημου ημερολογίου BLS…":"Downloading official BLS schedule…";
+        onlineCalendar.Enabled=eurostatCalendar.Enabled=false;
+        var provider=eurostat?"Eurostat":"BLS";
+        summary.Text=Loc.IsGreek?$"Λήψη ημερολογίου {provider}…":$"Downloading {provider} schedule…";
         try
         {
-            var events=await EconomicCalendar.FetchBlsScheduleAsync(request.Token);
+            var events=eurostat?await EconomicCalendar.FetchEurostatScheduleAsync(request.Token):await EconomicCalendar.FetchBlsScheduleAsync(request.Token);
             if(request.IsCancellationRequested || IsDisposed || Disposing || views.SelectedIndex!=4)return;
             host.Config.EconomicEvents=EconomicCalendar.Merge(host.Config.EconomicEvents,events);
             host.SaveConfig();Reload();
-            summary.Text=Loc.IsGreek?$"BLS: {events.Count} προγραμματισμένες ανακοινώσεις":$"BLS: {events.Count} scheduled releases";
+            summary.Text=Loc.IsGreek?$"{provider}: {events.Count} προγραμματισμένες ανακοινώσεις":$"{provider}: {events.Count} scheduled releases";
         }
         catch(OperationCanceledException) when(request.IsCancellationRequested) { }
         catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
         {
             if(!IsDisposed && !Disposing && views.SelectedIndex==4 && !request.IsCancellationRequested)
-                summary.Text=Loc.IsGreek?"Η λήψη BLS απέτυχε. Το υπάρχον ημερολόγιο διατηρήθηκε.":"BLS download failed. Existing calendar retained.";
+                summary.Text=Loc.IsGreek?$"Η λήψη {provider} απέτυχε. Το υπάρχον ημερολόγιο διατηρήθηκε.":$"{provider} download failed. Existing calendar retained.";
         }
         finally
         {
             calendarDownload=null;
-            if(!IsDisposed && !Disposing)onlineCalendar.Enabled=true;
+            if(!IsDisposed && !Disposing)onlineCalendar.Enabled=eurostatCalendar.Enabled=true;
         }
     }
 
