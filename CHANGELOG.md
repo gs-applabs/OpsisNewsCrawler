@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 1J — close remaining bounded local import paths
+
+Cross-check default-branch File.ReadAllText callers against exact staged source: the two remaining production call sites were the economic calendar import (stat/read race) and update-result seen marker. Reuse BoundedLocalFile for actual 1 MB calendar byte bound and 4 KiB marker, SafeFile for marker commit. Existing user import/error handling unchanged; no new storage engine. Exact final candidate validation required.
+
+
 ### GIGA PASS 1I — final candidate verification fixtures
 
 Prior exact GIGA3B Windows 46404744945 passed 769 Core +86 Plugin=855, 0 warnings/errors; GIGA2C PR20 all four workflows passed including 9/9 installer jobs. Add real loopback proxy transport fixture (explicit local RSS goes through configured proxy; public remote-resolved target refused before connection), simulated interrupted active-file commits and invalid existing cold snapshot recovery; no weakening of network boundary or removal of user history. Document storage path, backup/downgrade implications and intentionally unsupported public remote-DNS proxy routing. All 17 original GIGA1 items now have code addressing their scoped implementation; exact new candidate Windows/installer/ABI/soak and real WebView2/enterprise environment acceptance still open. No version bump, main merge or release.
