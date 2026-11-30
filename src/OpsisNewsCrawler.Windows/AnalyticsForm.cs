@@ -18,6 +18,7 @@ public sealed class AnalyticsForm : Form
     private readonly FlatText box = new() { Width = 240 };
     private readonly FlatText benchmark = new() { Width = 180 };
     private readonly FlatComboBox category = new() { Width = 190 };
+    private readonly FlatComboBox calendarPeriod = new() { Width = 200 };
     private readonly CheckBox archive = new() { AutoSize = true, Margin = new Padding(8, 8, 8, 0) };
     private readonly ListView lines = new() { Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly Panel canvas = new() { Dock = DockStyle.Fill, Visible = false, AutoScroll = true };
@@ -58,11 +59,15 @@ public sealed class AnalyticsForm : Form
         benchmark.AccessibleName = T("Δείκτης σύγκρισης (κωδικός τιμής)", "Benchmark (price code)");
         category.SetItems(new[] { T("Όλα", "All"), T("Αποτελέσματα", "Results"), T("Μέρισμα (αποκοπή)", "Dividend (ex-date)"), T("Μέρισμα (πληρωμή)", "Dividend (payment)"), T("Μακροοικονομικά", "Macro") }, 0);
         category.SelectedIndexChanged += (_, _) => Reload();
+        calendarPeriod.SetItems(new[] { T("Επόμενες 90 ημέρες", "Next 90 days"), T("Προηγούμενες 30 ημέρες", "Previous 30 days"),
+            T("Προηγούμενες 90 ημέρες", "Previous 90 days") }, 0);
+        calendarPeriod.AccessibleName = T("Περίοδος οικονομικού ημερολογίου", "Economic calendar period");
+        calendarPeriod.SelectedIndexChanged += (_, _) => Reload();
         archive.Text = T("Τοπικό αρχείο ειδήσεων (30 ημέρες, έως 5.000)", "Local news archive (30 days, up to 5,000)");
         archive.Checked = host.Config.ArchiveNews;
         archive.CheckedChanged += (_, _) => SetArchive(archive.Checked);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(10, 8, 8, 0), WrapContents = true };
-        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, archive });
+        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive });
         lines.Columns.Add(T("Στοιχείο", "Item"), 520);
         lines.Columns.Add(T("Στοιχεία", "Figures"), 460);
         lines.AccessibleName = T("Αποτελέσματα ανάλυσης", "Analytics results");
@@ -120,7 +125,7 @@ public sealed class AnalyticsForm : Form
         var view = (View)Math.Max(0, views.SelectedIndex);
         box.Visible = view is View.Trend or View.Search or View.NearMoves;
         benchmark.Visible = view == View.Risk;
-        category.Visible = view == View.Calendar;
+        category.Visible = calendarPeriod.Visible = view == View.Calendar;
         archive.Visible = view is View.Search or View.Changes;
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
         var picture = view is View.Places or View.Relations or View.Trend;      // a drawing above the list of evidence
@@ -185,10 +190,18 @@ public sealed class AnalyticsForm : Form
                 case View.NearMoves: FillNearMoves(news); break;
                 case View.Calendar:
                     var wanted = category.SelectedIndex switch { 1 => "results", 2 => "dividend-ex", 3 => "dividend-pay", 4 => "macro", _ => null };
-                    foreach (var e in EconomicCalendar.Select(host.Config.EconomicEvents, DateTimeOffset.Now, 90, 0, null, category: wanted))
+                    var past = calendarPeriod.SelectedIndex > 0;
+                    var days = calendarPeriod.SelectedIndex == 1 ? 30 : 90;
+                    foreach (var e in EconomicCalendar.Select(host.Config.EconomicEvents, DateTimeOffset.Now, days, 0, null, past: past, category: wanted))
+                    {
+                        var (forecastDelta, previousDelta) = past ? EconomicCalendar.ReleaseDeltas(e) : (null, null);
+                        var differences = (forecastDelta is { } fd ? T($" · Δ πρόβλεψης {fd:+0.####;-0.####;0} {e.Unit}", $" · Δ forecast {fd:+0.####;-0.####;0} {e.Unit}") : "")
+                            + (previousDelta is { } pd ? T($" · Δ προηγ. {pd:+0.####;-0.####;0} {e.Unit}", $" · Δ previous {pd:+0.####;-0.####;0} {e.Unit}") : "");
                         Add(e.Title, $"{EconomicCalendar.DisplayDate(e,Loc.IsGreek)} · {e.Country} · {e.Source}" + (e.Period is { } per ? " · " + per : "") +
-                            $" · A {e.Actual ?? "—"} / F {e.Forecast ?? "—"} / P {e.Previous ?? "—"}" + (e.Unit is { } u ? " " + u : "") + (e.Revised is { } r ? T(" · αναθεώρηση ", " · revised ") + r : ""), e.Url);
-                    note.Text = T("Εισαγωγές JSON/ICS ή ενημέρωση BLS/Eurostat κατόπιν επιλογής, όχι ζωντανές τιμές.", "JSON/ICS imports or on-demand BLS/Eurostat schedule; not live values.");
+                            $" · A {e.Actual ?? "—"} / F {e.Forecast ?? "—"} / P {e.Previous ?? "—"}" + (e.Unit is { } u ? " " + u : "") + (e.Revised is { } r ? T(" · αναθεώρηση ", " · revised ") + r : "") + differences, e.Url);
+                    }
+                    note.Text = T("JSON/ICS ή πρόγραμμα BLS/Eurostat. Αποκλίσεις = πραγματική τιμή μείον πρόβλεψη/προηγούμενη, μόνο από αριθμητικά στοιχεία με δηλωμένη μονάδα. Όχι ζωντανές τιμές.",
+                        "JSON/ICS or BLS/Eurostat schedules. Deltas = actual minus forecast/previous, only from numeric fields with an explicit unit. Not live values.");
                     break;
                 case View.Search:
                     if (!host.Config.ArchiveNews) note.Text = T("Το αρχείο είναι κλειστό: εμφανίζονται μόνο οι τρέχουσες ειδήσεις.", "The archive is off: only the current news are searched.");
