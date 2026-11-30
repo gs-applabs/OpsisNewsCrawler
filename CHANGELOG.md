@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 1G — inactive quote history archival (staged)
+
+Task 14: existing QuoteStore remains owner; cold per-instrument snapshots in quotes-cache.json.archive, merged and read back before removing active entries. Protect all configured watchlist entries including disabled, portfolio, alerts, transaction keys; unknown ledger layout defers archival. Only history older than 400 days, at most 16 instruments per UTC day on existing demanded quote refresh, no new timer. Keep cold copies after reactivation; active entries override matching dates, original history limits remain, archive snapshots retain older raw rows across archival cycles. Corrupt/unwritable archive never replaces active history. Cold data remains available through existing Codes/History/Candles/BackfillDay and restores on write. Two migration/failure regressions. Policy thresholds are conservative defaults; exact Windows validation and crash/partial-commit regression still required. No release or main merge.
+
+
 ### GIGA PASS 3B — staged: consistent RSS fallback and real recovery tests
 
 GIGA3A exact push 46403451607 passed 766 Core +86 Plugin=852, 0 warnings/errors, no whole-file duplicates or repeated 12-line windows. Existing RssNewsProvider returned no stories on first HTTP/parse failure but returned its prior snapshot on subsequent cooldown calls. Reuse last successful snapshot immediately, retain failure/LastOk/retry metadata, keep final age filter; never mark a failed download successful. Lock state commits/conditional headers and reject cancellation before applying results. Unknown dates (MinValue sentinel) no longer trigger quiet-source backoff. Existing retry engine now accepts an internal TimeProvider seam for same-instance deterministic tests (429/503/500, age filtering, recovery and undated source); public constructor remains unchanged. No new provider or periodic timer. Actual GIGA3B Windows validation pending. Existing PR20 installer GIGA2C still running; no promotion until reviewed. Remaining tasks retain previous status; no release.

@@ -98,7 +98,7 @@ public sealed class QuoteInstrument
 public readonly record struct Candle(string Day, decimal Open, decimal High, decimal Low, decimal Close, bool Exact);
 
 /// <summary>Remembers the last price of each instrument per day, to know the previous close (the sources give no history).</summary>
-public sealed class QuoteStore
+public sealed partial class QuoteStore
 {
     private readonly string path;
     private readonly Dictionary<string, SortedDictionary<string, decimal>> days = new(StringComparer.OrdinalIgnoreCase);
@@ -151,6 +151,7 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!days.TryGetValue(code, out var perDay)) days[code] = perDay = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
             if (!perDay.TryGetValue(day, out var previousPrice) || previousPrice != price)
             { perDay[day] = price; daysDirty = true; }
@@ -172,6 +173,7 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!candles.TryGetValue(code, out var cs)) candles[code] = cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
             var next = new Candle(day, open, high, low, close, true);
             if (!cs.TryGetValue(day, out var existing) || existing != next)
@@ -186,7 +188,8 @@ public sealed class QuoteStore
         lock (gate)
         {
             var result = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
-            if (days.TryGetValue(code, out var closes))
+            var (closes, cs) = ReadSeries(code);
+            if (closes is not null)
             {
                 decimal? prev = null;
                 foreach (var (day, close) in closes)
@@ -196,7 +199,7 @@ public sealed class QuoteStore
                     prev = close;
                 }
             }
-            if (candles.TryGetValue(code, out var cs)) foreach (var (day, c) in cs) result[day] = c;
+            if (cs is not null) foreach (var (day, c) in cs) result[day] = c;
             return result.Values.ToList();
         }
     }
@@ -206,8 +209,8 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
-            days.TryGetValue(code, out var closes);
-            candles.TryGetValue(code, out var cs);
+            if (!days.ContainsKey(code) && !candles.ContainsKey(code) && coldCounts.TryGetValue(code, out var cachedCount)) return cachedCount;
+            var (closes, cs) = ReadSeries(code);
             if (closes is null) return cs?.Count ?? 0;
             if (cs is null) return closes.Count;
             var count = cs.Count;
@@ -218,13 +221,19 @@ public sealed class QuoteStore
     }
 
     /// <summary>The day (yyyyMMdd) history was last asked for from an optional history source, or null.</summary>
-    public string? BackfillDay(string code) { lock (gate) return backfill.GetValueOrDefault(code); }
+    public string? BackfillDay(string code)
+    {
+        lock (gate) return backfill.GetValueOrDefault(code) ?? ReadCold(code)?.Backfill;
+    }
 
     public void MarkBackfill(string code, string day)
     {
         lock (gate)
+        {
+            RestoreColdForWrite(code);
             if (!backfill.TryGetValue(code, out var old) || old != day)
             { backfill[code] = day; backfillDirty = true; }
+        }
     }
 
     /// <summary>Adds days from a history source: exact candles from the trade file are kept, other days are added or replaced; closes are added where missing.</summary>
@@ -232,6 +241,7 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!candles.TryGetValue(code, out var cs)) candles[code] = cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
             if (!days.TryGetValue(code, out var closes)) days[code] = closes = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
             foreach (var c in incoming)
@@ -282,13 +292,13 @@ public sealed class QuoteStore
     /// <summary>The stored closing prices of an instrument, oldest first (up to about 130 days, kept as the program runs).</summary>
     public IReadOnlyList<decimal> History(string code)
     {
-        lock (gate) return days.TryGetValue(code, out var perDay) ? perDay.Values.ToList() : new List<decimal>();
+        lock (gate) return ReadSeries(code).Closes?.Values.ToList() ?? new List<decimal>();
     }
 
     /// <summary>The codes of every instrument that has stored prices.</summary>
     public IReadOnlyList<string> Codes()
     {
-        lock (gate) return days.Keys.Concat(candles.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        lock (gate) return days.Keys.Concat(candles.Keys).Concat(ColdCodes()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Last price of the latest day before <paramref name="day"/>, or null.</summary>
@@ -296,7 +306,8 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
-            if (!days.TryGetValue(code, out var perDay)) return null;
+            var perDay = ReadSeries(code).Closes;
+            if (perDay is null) return null;
             var before = perDay.Keys.Where(k => string.CompareOrdinal(k, day) < 0).LastOrDefault();
             return before is null ? null : perDay[before];
         }
