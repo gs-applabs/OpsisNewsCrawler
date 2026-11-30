@@ -1,0 +1,29 @@
+name: Economic calendar live acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/economic-calendar-acceptance.yml'
+      - 'tests/OpsisNewsCrawler.Core.Tests/EconomicCalendarLiveAcceptanceTests.cs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provider-acceptance:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      OPSIS_CALENDAR_LIVE_ACCEPTANCE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Fetch and parse real BLS and Eurostat responses
+        run: dotnet test tests/OpsisNewsCrawler.Core.Tests/OpsisNewsCrawler.Core.Tests.csproj --configuration Release --filter FullyQualifiedName~EconomicCalendarLiveAcceptanceTests --logger "console;verbosity=detailed" --logger "trx;LogFileName=calendar-live.trx"
+      - name: Upload provider acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calendar-live-acceptance
+          path: tests/OpsisNewsCrawler.Core.Tests/TestResults/calendar-live.trx
+          if-no-files-found: warn
