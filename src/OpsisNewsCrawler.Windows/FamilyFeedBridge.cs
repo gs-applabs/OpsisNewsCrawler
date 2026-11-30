@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Globalization;
 using OpsisNewsCrawler.Plugin.Abstractions;
 
 namespace OpsisNewsCrawler.Windows;
@@ -21,6 +22,7 @@ public static class FamilyFeedBridge
     private static string lastSignature = "";
     private static string lastStamp = "";
     private static bool lastHadData;
+    private static DateOnly? lastDay;
 
     private static string Stamp(string path, DateOnly day)
     {
@@ -47,20 +49,33 @@ public static class FamilyFeedBridge
             var current = PluginFeeds.Find(FeedKey);
             if (current is not null && !ReferenceEquals(current, ours))
             {
-                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false;   // a plugin in this process provides the flow: leave it alone
+                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null;   // a plugin in this process provides the flow: leave it alone
                 return false;
             }
             // The registry may have been cleared independently of this bridge.
             if (current is null && ours is not null)
             {
-                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false;
+                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null;
             }
             var day = today ?? DateOnly.FromDateTime(DateTime.Now);
             var path = Path.Combine(folder ?? DefaultFolder, FileName);
             // Unchanged file on the same day and nothing to change in the registry: no read at all.
             var stamp = Stamp(path, day);
             if (stamp == lastStamp && (ours is not null) == lastHadData) return false;
-            var data = Read(path, day);
+            Parsed? data;
+            try { data = Read(path, day); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A writer may be atomically replacing the file or a scanner may briefly lock it.
+                // Retry on the existing timer, but never display yesterday's cached lines.
+                lastStamp = "";
+                if (ours is null || lastDay == day) return false;
+                if (PluginFeeds.FindRich(FeedKey) is null && ReferenceEquals(PluginFeeds.Find(FeedKey), ours))
+                    PluginFeeds.Unregister(FeedKey);
+                ours = null; lastSignature = ""; lastHadData = false;
+                return true;
+            }
+            lastDay = day;
             lastStamp = stamp; lastHadData = data is not null;
             if (data is null)
             {
@@ -85,7 +100,7 @@ public static class FamilyFeedBridge
         lock (Gate)
         {
             if (ours is not null && PluginFeeds.FindRich(FeedKey) is null && ReferenceEquals(PluginFeeds.Find(FeedKey), ours)) PluginFeeds.Unregister(FeedKey);
-            ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false;
+            ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null;
         }
     }
 
@@ -105,7 +120,7 @@ public static class FamilyFeedBridge
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var schemaVersion) || schemaVersion != 1) return null;
             if (!root.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String || key.GetString() != FeedKey) return null;
             if (!root.TryGetProperty("days", out var days) || days.ValueKind != JsonValueKind.Array) return null;
-            var wanted = day.ToString("yyyy-MM-dd");
+            var wanted = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             foreach (var d in days.EnumerateArray().Take(31))
             {
                 if (d.ValueKind != JsonValueKind.Object || !d.TryGetProperty("date", out var date) || date.ValueKind != JsonValueKind.String || date.GetString() != wanted) continue;
@@ -122,7 +137,9 @@ public static class FamilyFeedBridge
             }
             return null;   // no entry for today: the file is old, nothing is shown
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
             return null;
         }
