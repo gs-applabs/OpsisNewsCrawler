@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2I — demand-gate market rows and batch bulk selection rendering
+
+GIGA2H exact Windows 46421486983 passed 776 Core +103 Plugin=879, zero warnings/errors and duplicate groups. Preflight: BuildMarkets eagerly populated the Yahoo list and LoadFromConfig rebuilt the stock catalogue even on unrelated pages; bulk selection recomputed the entire catalog/status after each item. Use existing selected-page visibility hook for first stock and Yahoo row preparation, defer hidden config-driven stock invalidation until return, avoid hidden explicit catalogue disk reads, keep existing search cancellation and disabled status. Bulk selection updates each entry but refreshes display once. Extend real SettingsTimersFollowVisibleSelectedPage regression with demand/load/re-entry assertions. No new service, timer or storage. Editable settings controls remain eager for save and search parity. Exact candidate tests pending; no merge or release.
+
+
 ### GIGA PASS 2H — demand-load information text after repository backup
 
 Pre-development backup verified at `backup/031-giga2-20261130` = 4f9f36f, archive index 09844b0 (33 branch tips, 45 tags; existing cumulative bundle workflow 46421191756). GIGA2G Windows CI 46417282491 success. Existing About section navigation/control tree stays intact; help/license/history text is prepared only for the selected visible section, including direct History/License navigation without first generating Instructions. Release owned text font on disposal; clear pending factories on rebuild. Added actual WinForms demand regression. No new service or timer; full lazy construction of all editable pages and measured hosted startup comparison remain open. No main merge or release.

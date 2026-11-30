@@ -322,7 +322,12 @@ public sealed partial class SettingsPanel : UserControl
         overviewTimer.Enabled = PageVisible("general");
         sourceTimer.Enabled = PageVisible("markets");
         if (overviewTimer.Enabled) RefreshOverview();
-        if (sourceTimer.Enabled) UpdateSourceStatus(this, EventArgs.Empty);
+        if (sourceTimer.Enabled)
+        {
+            if (!marketRowsPrepared) ShowStocks();
+            if (!yahooCataloguePrepared) ShowYahooCatalogue();
+            UpdateSourceStatus(this, EventArgs.Empty);
+        }
         if (PageVisible("weather")) EnsureWorldBrowser();
         if (PageVisible("sources")) EnsureWorldFeeds();
         if (PageVisible("help")) EnsureAboutText();
@@ -1184,7 +1189,7 @@ public sealed partial class SettingsPanel : UserControl
 
     private async void LoadCatalog(bool force)
     {
-        if (IsDisposed || Disposing) return;
+        if (IsDisposed || Disposing || loading || !PageVisible("markets")) return;
         CancelCatalog();
         var mic = SelectedMic;
         var cached = EuronextCatalog.LoadCached(mic);
@@ -1226,9 +1231,18 @@ public sealed partial class SettingsPanel : UserControl
         }
     }
 
+    private bool marketRowsPrepared, yahooCataloguePrepared;
+    internal (bool Stocks, bool Yahoo) PreparedMarketLists => (marketRowsPrepared, yahooCataloguePrepared);
+
     private void ShowStocks()
     {
-        if (stockList is null) return;
+        if (stockList is null || stockList.IsDisposed) return;
+        if (!PageVisible("markets"))
+        {
+            marketRowsPrepared = false;
+            return;
+        }
+        marketRowsPrepared = true;
         var mic = SelectedMic;
         var term = stockSearch.Value.Trim();
         var all = CatalogFor(mic);
@@ -1255,11 +1269,11 @@ public sealed partial class SettingsPanel : UserControl
     /// <summary>Ticks or unticks every share that is listed right now (the search filter applies).</summary>
     private void SetAllVisibleStocks(bool isChecked)
     {
-        for (var i = 0; i < visibleStocks.Count; i++) ToggleStock(i, isChecked);
+        for (var i = 0; i < visibleStocks.Count; i++) ToggleStock(i, isChecked, updateStatus: false);
         ShowStocks();
     }
 
-    private void ToggleStock(int index, bool isChecked)
+    private void ToggleStock(int index, bool isChecked, bool updateStatus = true)
     {
         if (index < 0 || index >= visibleStocks.Count) return;
         var inst = visibleStocks[index];
@@ -1275,7 +1289,7 @@ public sealed partial class SettingsPanel : UserControl
             if (isDefault) existing.Enabled = false;
             else workWatch.Remove(existing); // the watch list only keeps what is shown
         }
-        UpdateStockStatus(CatalogFor(SelectedMic).Count);
+        if (updateStatus) UpdateStockStatus(CatalogFor(SelectedMic).Count);
     }
 
     private string selectedAboutSection = "instructions";
@@ -1790,12 +1804,18 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (yahooHitList is null || yahooHitList.IsDisposed) return;
         CancelYahooSearch();
+        if (!PageVisible("markets"))
+        {
+            yahooCataloguePrepared = false;
+            return;
+        }
+        yahooCataloguePrepared = true;
         var groupKey = yahooGroup.SelectedIndex > 0 && yahooGroup.SelectedIndex <= YahooPresets.All.Count ? YahooPresets.All[yahooGroup.SelectedIndex - 1].Key : null;
         var items = YahooPresets.Filter(groupKey, yahooSearch.Value);
         yahooHits = items.Select(x => new YahooHit(x.Item.Symbol, Loc.IsGreek ? x.Item.NameEl : x.Item.NameEn, L("yahoo.group." + x.GroupKey), "")).ToList();
         yahooHitList.ClearRows();
         foreach (var h in yahooHits) yahooHitList.AddRow($"{h.Symbol}  —  {h.Name}   ({h.Type})", false);
-        yahooStatus.Text = yahooHits.Count == 0 ? L("yahoo.none") : L("yahoo.localHint");
+        yahooStatus.Text = !yahooHistory.Checked ? L("yahoo.off") : yahooHits.Count == 0 ? L("yahoo.none") : L("yahoo.localHint");
     }
 
     private void CancelManualRequests(bool updateUi = true)

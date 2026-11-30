@@ -11,6 +11,7 @@ public sealed partial class SettingsPanel
 
     private Control BuildMarkets()
     {
+        marketRowsPrepared = yahooCataloguePrepared = false;
         var page = NewPage(out var flow);
         var openPortfolio = new FlatButton { Text = L("btn.openPortfolio") };
         openPortfolio.SetPrimary(true);
@@ -68,7 +69,7 @@ public sealed partial class SettingsPanel
         yahooCatalog = catalog;
         yahooSearch.TextValueChanged += (_, _) => ShowYahooCatalogue();
         yahooGroup.SelectedIndexChanged += (_, _) => ShowYahooCatalogue();
-        ShowYahooCatalogue();
+        // Render catalogue rows only when the Markets page is selected.
         yahooSearchButton.Click += async (_, _) => await RunYahooSearchAsync();
         yahooAddButton.Click += (_, _) =>
             AddYahoo(Enumerable.Range(0, yahooHits.Count).Where(i => yahooHitList.GetChecked(i)).Select(i => (yahooHits[i].Symbol, yahooHits[i].Name, yahooHits[i].Name)));
