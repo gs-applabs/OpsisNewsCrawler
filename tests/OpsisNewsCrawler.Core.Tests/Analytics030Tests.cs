@@ -133,6 +133,36 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task OfficialCalendarFetchUsesFixedEndpointAndPreservesManualEntries()
+    {
+        const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T133000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var handler=new CalendarFixtureHandler(ics);
+        var incoming=await EconomicCalendar.FetchBlsScheduleAsync(handler:handler);
+        Assert.Equal(EconomicCalendar.BlsScheduleUrl,handler.RequestUrl);
+        var item=Assert.Single(incoming);
+        Assert.StartsWith("bls-ics-",item.Id);
+        Assert.Equal("US",item.Country);
+        var manual=new EconomicEvent("manual","Manual","GR",item.StartsAt,"User");
+        var merged=EconomicCalendar.Merge(new[]{manual,item},new[]{item with {Title="Updated CPI"}});
+        Assert.Equal(2,merged.Count);
+        Assert.Contains(merged,e=>e.Id=="manual");
+        Assert.Contains(merged,e=>e.Title=="Updated CPI");
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchBlsScheduleAsync(handler:new CalendarFixtureHandler("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")));
+        await Assert.ThrowsAsync<HttpRequestException>(()=>EconomicCalendar.FetchBlsScheduleAsync(handler:new CalendarFixtureHandler(ics,System.Net.HttpStatusCode.Redirect)));
+    }
+
+    private sealed class CalendarFixtureHandler(string content, System.Net.HttpStatusCode status=System.Net.HttpStatusCode.OK) : HttpMessageHandler
+    {
+        public string? RequestUrl {get;private set;}
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            RequestUrl=request.RequestUri?.AbsoluteUri;
+            return Task.FromResult(new HttpResponseMessage(status){Content=new StringContent(content)});
+        }
+    }
+
+    [Fact]
     public void CalendarIcsImportsTimedEventsAndSkipsUnsupportedEntries()
     {
         var ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
