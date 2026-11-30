@@ -118,7 +118,7 @@ public sealed partial class SettingsPanel
         root.Controls.Add(right);
         page.Controls.Add(root);
 
-        categoryList.SelectedIndexChanged += (_, _) => ShowFeedsOfSelectedCategory();
+        categoryList.SelectedIndexChanged += (_, _) => { CancelSourceRequest(); ShowFeedsOfSelectedCategory(); };
         feedList.ItemChecked += (index, isChecked) =>
         {
             if (SelectedCategory() is { } cat && index < cat.Feeds.Count) cat.Feeds[index].Enabled = isChecked;

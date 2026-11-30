@@ -78,4 +78,20 @@ public sealed class Forms029Tests
         finally { YahooAccess.Enabled = originalEnabled; try { Directory.Delete(dir, true); } catch (IOException) { } }
     });
 
+    [Fact]
+    public void UiRequestSlotCancelsOldGenerationWithoutCompletingNewOne()
+    {
+        var slot = new UiRequestSlot();
+        using var first = slot.Start();
+        Assert.True(slot.IsCurrent(first));
+        using var second = slot.Start();
+        Assert.True(first.IsCancellationRequested);
+        Assert.False(slot.Complete(first));
+        Assert.True(slot.IsCurrent(second));
+        Assert.True(slot.Cancel());
+        Assert.True(second.IsCancellationRequested);
+        Assert.False(slot.Busy);
+        Assert.False(slot.Complete(second));
+    }
+
 }

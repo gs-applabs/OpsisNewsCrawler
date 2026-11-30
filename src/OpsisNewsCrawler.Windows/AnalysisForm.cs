@@ -48,7 +48,7 @@ internal sealed class AnalysisForm : Form
     private FlatComboBox modelBox = null!;
     private Panel keyPanel = null!, askPanel = null!;
     private readonly List<AiMessage> conversation = new();
-    private CancellationTokenSource? askCts;
+    private readonly UiRequestSlot askRequest = new();
 
     public AnalysisForm(TickerHost host)
     {
@@ -78,7 +78,7 @@ internal sealed class AnalysisForm : Form
         FormClosed += (_, _) =>
         {
             host.QuotesUpdated -= OnQuotes;
-            askCts?.Cancel();
+            askRequest.Cancel();
         };
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && !question.ContainsFocus) Close(); };
@@ -374,12 +374,18 @@ internal sealed class AnalysisForm : Form
         {
             host.Config.AiKeyProtected = "";
             host.SaveConfig();
-            conversation.Clear();
-            transcript.Clear();
+            ResetConversation();
             UpdateAiState();
         };
         modelBox.SelectedIndexChanged += (_, _) => { host.Config.AiModel = AiAssistant.Models[Math.Max(0, modelBox.SelectedIndex)]; host.SaveConfig(); };
-        shareData.CheckedChanged += (_, _) => { host.Config.AiShareData = shareData.Checked; host.SaveConfig(); };
+        shareData.CheckedChanged += (_, _) =>
+        {
+            host.Config.AiShareData = shareData.Checked;
+            // Responses may repeat earlier portfolio details. Revoking sharing must remove
+            // the entire previous transcript from subsequent requests, not just the system prompt.
+            if (!shareData.Checked) ResetConversation();
+            host.SaveConfig();
+        };
         sendButton.Click += async (_, _) => await SendAsync();
         page.Controls.Add(transcript);
         page.Controls.Add(askPanel);
@@ -502,34 +508,49 @@ internal sealed class AnalysisForm : Form
         return sb.ToString();
     }
 
-    private async Task SendAsync()
+    private void ResetConversation()
     {
+        askRequest.Cancel();
+        conversation.Clear();
+        transcript.Clear();
+        sendButton.Enabled = true;
+    }
+
+    internal async Task SendAsync(Func<string, string, string, IReadOnlyList<AiMessage>, CancellationToken, Task<string>>? ask = null)
+    {
+        if (IsDisposed || Disposing || askRequest.Busy) return;
         var text = question.Value.Trim();
         var key = SecretStore.Unprotect(host.Config.AiKeyProtected);
         if (text.Length == 0 || key.Length == 0 || !sendButton.Enabled) return;
+        using var lease = askRequest.Start();
+        bool Current() => askRequest.IsCurrent(lease) && !IsDisposed && !Disposing;
         sendButton.Enabled = false;
         question.Value = "";
         Append(Loc.T("ai.you"), text);
-        conversation.Add(new AiMessage("user", text));
+        var message = new AiMessage("user", text);
+        conversation.Add(message);
         Append(Loc.T("ai.assistant"), Loc.T("ai.thinking"));
-        askCts?.Cancel();
-        askCts = new CancellationTokenSource();
         try
         {
             var system = AiAssistant.SystemPrompt(Loc.IsGreek, host.Config.AiShareData ? DataBlock() : null);
-            var answer = await AiAssistant.AskAsync(key, host.Config.AiModel, system, conversation.TakeLast(20).ToList(), askCts.Token);
+            // Keep complete user/assistant turns; do not start a bounded request with an orphaned assistant reply.
+            var history = conversation.TakeLast(19).ToList();
+            var answer = await (ask ?? AiAssistant.AskAsync)(key, host.Config.AiModel, system, history, lease.Token);
+            if (!Current()) return;
             conversation.Add(new AiMessage("assistant", answer));
+            if (conversation.Count > 20) conversation.RemoveRange(0, conversation.Count - 20);
             ReplaceLast(answer);
         }
         catch (AiException ex)
         {
-            conversation.RemoveAt(conversation.Count - 1);   // the question that got no answer
+            if (!Current()) return;
+            if (conversation.Count > 0 && ReferenceEquals(conversation[^1], message)) conversation.RemoveAt(conversation.Count - 1);
             ReplaceLast(Loc.T("ai.error", ex.Message));
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
         finally
         {
-            if (!IsDisposed) sendButton.Enabled = true;
+            if (askRequest.Complete(lease) && !IsDisposed && !Disposing) sendButton.Enabled = true;
         }
     }
 

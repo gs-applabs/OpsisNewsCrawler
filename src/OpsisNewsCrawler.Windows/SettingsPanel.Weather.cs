@@ -54,6 +54,19 @@ public sealed partial class SettingsPanel
         geoFlow.Controls.Add(Note(L("geo.note"), 700));
         geo.Controls.Add(geoFlow);
         flow.Controls.Add(geo);
+        transientControls.Add(geoQuery);
+        transientControls.Add(geoSearchButton);
+        transientControls.Add(geoAddButton);
+        transientControls.Add(geoMyLocationButton);
+        geoQuery.TextValueChanged += (_, _) =>
+        {
+            CancelGeoRequest();
+            geoHits.Clear();
+            geoList.ClearRows();
+            geoStatus.Text = "";
+            geoAddButton.Enabled = false;
+        };
+        geoAddButton.Enabled = false;
         geoSearchButton.Click += async (_, _) => await RunGeoSearchAsync();
         geoAddButton.Click += async (_, _) => await AddGeoPlacesAsync();
         geoCleanupButton.Click += (_, _) => CleanupGeoPlaces();
@@ -226,81 +239,118 @@ public sealed partial class SettingsPanel
 
     // ---- places found by name, postcode or coordinates -------------------------------------------
 
-    private async Task RunGeoSearchAsync()
+    private void SetGeoBusy(bool busy)
     {
+        if (IsDisposed || Disposing || geoSearchButton is not { IsDisposed: false }) return;
+        geoSearchButton.Enabled = !busy;
+        geoMyLocationButton.Enabled = !busy;
+        geoAddButton.Enabled = !busy && geoHits.Count > 0;
+    }
+
+    private void CancelGeoRequest(bool updateUi = true)
+    {
+        if (geoRequest.Cancel() && updateUi && !IsDisposed && !Disposing && geoStatus is { IsDisposed: false })
+        {
+            SetGeoBusy(false);
+            geoStatus.Text = "";
+        }
+    }
+
+    private bool GeoCurrent(CancellationTokenSource lease) =>
+        geoRequest.IsCurrent(lease) && !IsDisposed && !Disposing && Visible;
+
+    internal async Task RunGeoSearchAsync(Func<string, CancellationToken, Task<IReadOnlyList<GeoPlace>>>? search = null)
+    {
+        if (IsDisposed || Disposing || !Visible || geoRequest.Busy) return;
         var query = geoQuery.Value.Trim();
         if (query.Length < 2) return;
-        geoSearchButton.Enabled = false;
+        using var lease = geoRequest.Start();
+        SetGeoBusy(true);
         geoStatus.Text = Loc.T("pk.testing");
         try
         {
-            geoHits = (await GeoSearch.SearchAsync(query, Loc.IsGreek ? "el" : "en", Loc.IsGreek, CancellationToken.None)).ToList();
+            var result = await (search is null
+                ? GeoSearch.SearchAsync(query, Loc.IsGreek ? "el" : "en", Loc.IsGreek, lease.Token)
+                : search(query, lease.Token));
+            if (!GeoCurrent(lease) || !string.Equals(query, geoQuery.Value.Trim(), StringComparison.Ordinal)) return;
+            geoHits = result.ToList();
             geoList.ClearRows();
             foreach (var h in geoHits) geoList.AddRow(h.Label, false);
             geoStatus.Text = geoHits.Count == 0 ? L("geo.none") : Loc.T("geo.found", geoHits.Count);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
         {
-            geoStatus.Text = Loc.T("geo.error", ex.Message);
+            if (GeoCurrent(lease)) geoStatus.Text = Loc.T("geo.error", ex.Message);
         }
-        finally
-        {
-            if (!IsDisposed) geoSearchButton.Enabled = true;
-        }
+        finally { if (geoRequest.Complete(lease)) SetGeoBusy(false); }
     }
 
     private async Task AddGeoPlacesAsync()
     {
+        if (IsDisposed || Disposing || !Visible || geoRequest.Busy) return;
         var chosen = Enumerable.Range(0, geoHits.Count).Where(i => geoList.GetChecked(i)).Select(i => geoHits[i]).ToList();
         if (chosen.Count == 0) return;
-        geoAddButton.Enabled = false;
-        var added = 0;
+        using var lease = geoRequest.Start();
+        SetGeoBusy(true);
+        var greek = Loc.IsGreek;
         try
         {
-            foreach (var place in chosen)
+            // Resolve names first; cancellation must not leave partially applied settings.
+            var additions = new List<GreekCity>();
+            foreach (var place in chosen.Take(Math.Max(0, GreekCities.MaxCustom - workCustom.Count)))
             {
-                if (workCustom.Count >= GreekCities.MaxCustom) break;
-                // The name in the other language of the program, when the place has one (best effort; the name found is used otherwise).
-                var other = place.OpenMeteoId is { } id ? await GeoSearch.NameInAsync(id, Loc.IsGreek ? "en" : "el", CancellationToken.None) : null;
-                var city = Loc.IsGreek ? GeoSearch.ToCity(place, place.Name, other) : GeoSearch.ToCity(place, other, place.Name);
-                if (workCustom.All(c => c.Id != city.Id)) workCustom.Add(city);
-                if (!workCities.Contains(city.Id)) workCities.Add(city.Id);
-                added++;
+                var other = place.OpenMeteoId is { } id ? await GeoSearch.NameInAsync(id, greek ? "en" : "el", lease.Token) : null;
+                if (!GeoCurrent(lease)) return;
+                additions.Add(greek ? GeoSearch.ToCity(place, place.Name, other) : GeoSearch.ToCity(place, other, place.Name));
             }
-            var keep = AlertCityIdSelected();
-            GreekCities.SetCustom(workCustom);
-            ShowCities();
-            FillAlertCities(keep);
-            geoStatus.Text = Loc.T("geo.added", added);
+            if (GeoCurrent(lease)) CommitGeoPlaces(additions);
         }
-        finally
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
         {
-            if (!IsDisposed) geoAddButton.Enabled = true;
+            if (GeoCurrent(lease)) geoStatus.Text = Loc.T("geo.error", ex.Message);
         }
+        finally { if (geoRequest.Complete(lease)) SetGeoBusy(false); }
     }
 
-    /// <summary>Forgets the added places that are not ticked in the list.</summary>
-    /// <summary>Opt-in: asks the Windows Location service once (after a confirmation) and adds the rounded point as a place of the weather list.</summary>
+    private void CommitGeoPlaces(IEnumerable<GreekCity> cities)
+    {
+        var added = 0;
+        foreach (var city in cities)
+        {
+            if (workCustom.All(c => c.Id != city.Id))
+            {
+                if (workCustom.Count >= GreekCities.MaxCustom) continue;
+                workCustom.Add(city);
+            }
+            if (!workCities.Contains(city.Id)) { workCities.Add(city.Id); added++; }
+        }
+        var keep = AlertCityIdSelected();
+        GreekCities.SetCustom(workCustom);
+        ShowCities();
+        FillAlertCities(keep);
+        geoStatus.Text = Loc.T("geo.added", added);
+        if (added > 0) MarkDirty();
+    }
+
+    /// <summary>Opt-in Windows location. OS permission UI may finish after cancellation; its result is discarded.</summary>
     private async Task AddMyLocationAsync()
     {
+        if (geoRequest.Busy || IsDisposed || Disposing || !Visible) return;
         if (MessageBox.Show(FindForm(), L("geo.myloc.consent"), L("geo.myloc"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        geoMyLocationButton.Enabled = false;
+        if (IsDisposed || Disposing || !Visible) return;
+        using var lease = geoRequest.Start();
+        SetGeoBusy(true);
         try
         {
             var here = await DeviceLocation.GetApproximateAsync();
+            if (!GeoCurrent(lease)) return;
             if (here is null) { geoStatus.Text = L("geo.myloc.denied"); return; }
-            if (workCustom.Count >= GreekCities.MaxCustom) return;
             var name = L("geo.myloc.name");
-            var city = GeoSearch.ToCity(new GeoPlace(name, null, null, null, "", here.Value.Lat, here.Value.Lon), name, name);
-            if (workCustom.All(c => c.Id != city.Id)) workCustom.Add(city);
-            if (!workCities.Contains(city.Id)) workCities.Add(city.Id);
-            var keep = AlertCityIdSelected();
-            GreekCities.SetCustom(workCustom);
-            ShowCities();
-            FillAlertCities(keep);
-            geoStatus.Text = Loc.T("geo.added", 1);
+            CommitGeoPlaces(new[] { GeoSearch.ToCity(new GeoPlace(name, null, null, null, "", here.Value.Lat, here.Value.Lon), name, name) });
         }
-        finally { if (!IsDisposed) geoMyLocationButton.Enabled = true; }
+        finally { if (geoRequest.Complete(lease)) SetGeoBusy(false); }
     }
 
     private void CleanupGeoPlaces()

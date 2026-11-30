@@ -70,7 +70,8 @@ public sealed partial class SettingsPanel : UserControl
     private Label yahooStatus = null!;
     private readonly List<FlatButton> yahooPresetButtons = new();
     private List<YahooHit> yahooHits = new();
-    private CancellationTokenSource? yahooSearchLease;
+    private readonly UiRequestSlot yahooSearchLease = new();
+    private readonly UiRequestSlot geoRequest = new(), catalogRequest = new(), sourceRequest = new();
     private Control yahooCatalog = null!;
     private FlatComboBox miniShape = null!;
     private FlatComboBox barShape = null!;
@@ -269,7 +270,7 @@ public sealed partial class SettingsPanel : UserControl
         }
         else
         {
-            CancelYahooSearch();
+            CancelManualRequests();
             FlushPendingChanges();
             previewTimer.Stop();
             overviewTimer.Stop();
@@ -281,7 +282,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (disposing)
         {
-            CancelYahooSearch(updateUi: false);
+            CancelManualRequests(updateUi: false);
             autoApplyTimer.Stop();
             autoApplyTimer.Dispose();
             previewTimer.Stop();
@@ -371,7 +372,7 @@ public sealed partial class SettingsPanel : UserControl
 
     private void Rebuild()
     {
-        CancelYahooSearch(updateUi: false);
+        CancelManualRequests(updateUi: false);
         RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
         var selectedTab = built ? CurrentLeaf() : 0;
         var aboutSection = selectedAboutSection;
@@ -438,7 +439,11 @@ public sealed partial class SettingsPanel : UserControl
         tabs.SelectedIndexChanged += (_, _) =>
         {
             if (pageIds.TryGetValue("markets", out var markets) && tabs.SelectedIndex != markets)
-                CancelYahooSearch();
+            { CancelYahooSearch(); CancelCatalog(); }
+            if (pageIds.TryGetValue("weather", out var weather) && tabs.SelectedIndex != weather)
+                CancelGeoRequest();
+            if (pageIds.TryGetValue("sources", out var sources) && tabs.SelectedIndex != sources)
+                CancelSourceRequest();
             UpdatePreview();
         };
         Controls.Add(tabs);
@@ -1105,8 +1110,19 @@ public sealed partial class SettingsPanel : UserControl
         return map.Values.OrderBy(i => i.DisplayName(Loc.IsGreek), StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    private void CancelCatalog(bool updateUi = true)
+    {
+        if (catalogRequest.Cancel() && updateUi && !IsDisposed && !Disposing && refreshCatalog is { IsDisposed: false })
+        {
+            refreshCatalog.Enabled = true;
+            ShowStocks();
+        }
+    }
+
     private async void LoadCatalog(bool force)
     {
+        if (IsDisposed || Disposing) return;
+        CancelCatalog();
         var mic = SelectedMic;
         var cached = EuronextCatalog.LoadCached(mic);
         if (!force && (cached.Count > 0 || mic == "XATH" && catalogs.ContainsKey(mic)))
@@ -1115,32 +1131,31 @@ public sealed partial class SettingsPanel : UserControl
             ShowStocks();
             return;
         }
-        // Athens has a built-in list of the main shares; the rest is downloaded (names via OpenFIGI, about half a minute).
         ShowStocks();
+        // Programmatic changes/rebuilds and hidden pages must not start a provider request.
+        if (loading || !Visible || !pageIds.TryGetValue("markets", out var markets) || tabs.SelectedIndex != markets) return;
+        using var lease = catalogRequest.Start();
+        bool Current() => catalogRequest.IsCurrent(lease) && !IsDisposed && !Disposing && Visible && SelectedMic == mic;
         stockStatus.Text = L("msg.loadingList");
         refreshCatalog.Enabled = false;
-        var progress = new Progress<string>(p => { if (!IsDisposed && SelectedMic == mic) stockStatus.Text = L("msg.loadingList") + "  " + p; });
-        IReadOnlyList<QuoteInstrument> list;
+        var progress = new Progress<string>(message => { if (Current()) stockStatus.Text = L("msg.loadingList") + "  " + message; });
         try
         {
-            list = await EuronextCatalog.FetchAsync(mic, progress);
-        }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
-        {
-            return;
-        }
-        catch (Exception ex)   // async void: anything else would end the program
-        {
-            Log.Write($"catalog download failed: {ex.GetType().Name}: {ex.Message}");
-            list = Array.Empty<QuoteInstrument>(); // shown as "could not be downloaded"
-        }
-        if (IsDisposed) return;
-        refreshCatalog.Enabled = true;
-        catalogs[mic] = list;
-        if (SelectedMic == mic)
-        {
+            var list = await EuronextCatalog.FetchAsync(mic, progress, lease.Token);
+            if (!Current()) return;
+            catalogs[mic] = list;
             ShowStocks();
             if (list.Count == 0) stockStatus.Text = L("msg.listFailed");
+        }
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Log.Write($"catalog download failed: {ex.GetType().Name}: {ex.Message}");
+            if (Current()) stockStatus.Text = L("msg.listFailed");
+        }
+        finally
+        {
+            if (catalogRequest.Complete(lease) && !IsDisposed && !Disposing) refreshCatalog.Enabled = true;
         }
     }
 
@@ -1300,7 +1315,7 @@ public sealed partial class SettingsPanel : UserControl
 
     public void LoadFromConfig()
     {
-        CancelYahooSearch();
+        CancelManualRequests();
         var was = loading;
         loading = true;
         try
@@ -1682,7 +1697,7 @@ public sealed partial class SettingsPanel : UserControl
         var on = yahooHistory.Checked;
         if (!on) CancelYahooSearch(updateUi: false);
         foreach (var c in new Control[] { yahooSearch, yahooSearchButton, yahooAddButton, yahooRemoveButton, yahooHitList, yahooGroup }.Concat(yahooPresetButtons)) c.Enabled = on;
-        yahooSearchButton.Enabled = on && yahooSearchLease is null;
+        yahooSearchButton.Enabled = on && !yahooSearchLease.Busy;
         if (!on) yahooStatus.Text = L("yahoo.off");
         else if (yahooStatus.Text.Length == 0 || yahooStatus.Text == L("yahoo.off")) yahooStatus.Text = L("yahoo.localHint");
     }
@@ -1700,12 +1715,17 @@ public sealed partial class SettingsPanel : UserControl
         yahooStatus.Text = yahooHits.Count == 0 ? L("yahoo.none") : L("yahoo.localHint");
     }
 
+    private void CancelManualRequests(bool updateUi = true)
+    {
+        CancelYahooSearch(updateUi);
+        CancelGeoRequest(updateUi);
+        CancelCatalog(updateUi);
+        CancelSourceRequest(updateUi);
+    }
+
     private void CancelYahooSearch(bool updateUi = true)
     {
-        var old = yahooSearchLease;
-        yahooSearchLease = null;
-        old?.Cancel(); // the awaiting operation owns disposal
-        if (old is not null && updateUi && !IsDisposed && !Disposing && yahooSearchButton is { IsDisposed: false })
+        if (yahooSearchLease.Cancel() && updateUi && !IsDisposed && !Disposing && yahooSearchButton is { IsDisposed: false })
         {
             yahooSearchButton.Enabled = yahooHistory.Checked;
             yahooStatus.Text = yahooHistory.Checked ? L("yahoo.localHint") : L("yahoo.off");
@@ -1715,15 +1735,14 @@ public sealed partial class SettingsPanel : UserControl
     // Test seam uses the same UI lifecycle without a provider request.
     internal async Task RunYahooSearchAsync(Func<string, CancellationToken, Task<IReadOnlyList<YahooHit>>>? search = null)
     {
-        if (IsDisposed || Disposing || !Visible || !yahooHistory.Checked || yahooSearchLease is not null) return;
+        if (IsDisposed || Disposing || !Visible || !yahooHistory.Checked || yahooSearchLease.Busy) return;
         var query = yahooSearch.Value.Trim();
         if (query.Length < 2) return;
-        using var lease = new CancellationTokenSource();
-        yahooSearchLease = lease;
+        using var lease = yahooSearchLease.Start();
         var token = lease.Token;
         yahooSearchButton.Enabled = false;
         yahooStatus.Text = Loc.T("pk.testing");
-        bool IsCurrent() => ReferenceEquals(yahooSearchLease, lease) && !token.IsCancellationRequested &&
+        bool IsCurrent() => yahooSearchLease.IsCurrent(lease) &&
             !IsDisposed && !Disposing && Visible && yahooHistory.Checked &&
             string.Equals(query, yahooSearch.Value.Trim(), StringComparison.Ordinal);
         try
@@ -1746,9 +1765,8 @@ public sealed partial class SettingsPanel : UserControl
         }
         finally
         {
-            if (ReferenceEquals(yahooSearchLease, lease))
+            if (yahooSearchLease.Complete(lease))
             {
-                yahooSearchLease = null;
                 if (!IsDisposed && !Disposing) yahooSearchButton.Enabled = yahooHistory.Checked;
             }
         }
@@ -2330,17 +2348,27 @@ public sealed partial class SettingsPanel : UserControl
     }
 
     /// <summary>Downloads the selected feed (or every feed of the category) and reports whether it works and how fresh it is.</summary>
-    private bool testingFeeds;
+    private void CancelSourceRequest(bool updateUi = true)
+    {
+        if (sourceRequest.Cancel() && updateUi && !IsDisposed && !Disposing && siteBox is { IsDisposed: false })
+        {
+            siteBox.Enabled = true;
+            discoverStatus.Text = "";
+        }
+    }
+
     private async void TestFeeds(bool selectedOnly)
     {
-        if (testingFeeds) return;
+        if (IsDisposed || Disposing || !Visible || sourceRequest.Busy) return;
         if (SelectedCategory() is not { } cat) return;
         var feeds = selectedOnly
             ? (feedList.SelectedIndex >= 0 && feedList.SelectedIndex < cat.Feeds.Count ? new List<FeedSource> { cat.Feeds[feedList.SelectedIndex] } : new List<FeedSource>())
             : cat.Feeds.ToList();
         if (feeds.Count == 0) return;
-        testingFeeds = true;
+        using var lease = sourceRequest.Start();
         var statusLabel = discoverStatus;
+        bool Current() => sourceRequest.IsCurrent(lease) && !IsDisposed && !Disposing && Visible &&
+            !statusLabel.IsDisposed && ReferenceEquals(statusLabel, discoverStatus) && SelectedCategory()?.Id == cat.Id;
         statusLabel.Text = Loc.T("pk.testing");
         try
         {
@@ -2348,12 +2376,12 @@ public sealed partial class SettingsPanel : UserControl
             using var limit = new SemaphoreSlim(RssNewsProvider.MaxConcurrentPerHost);
             async Task<FeedTestResult> TestOne(FeedSource feed)
             {
-                await limit.WaitAsync();
-                try { return await provider.TestAsync(feed.Url); }
+                await limit.WaitAsync(lease.Token);
+                try { return await provider.TestAsync(feed.Url, lease.Token); }
                 finally { limit.Release(); }
             }
             var results = await Task.WhenAll(feeds.Select(TestOne)).ConfigureAwait(true);
-            if (IsDisposed || statusLabel.IsDisposed || !ReferenceEquals(statusLabel, discoverStatus)) return;
+            if (!Current()) return;
             if (feeds.Count == 1)
             {
                 var r = results[0];
@@ -2367,12 +2395,13 @@ public sealed partial class SettingsPanel : UserControl
                 ? Loc.T("feed.allOk", feeds.Count)
                 : Loc.T("feed.some", feeds.Count - bad.Count, feeds.Count, string.Join(", ", bad));
         }
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
         catch (Exception ex)
         {
             Log.Write($"feed test failed: {ex.GetType().Name}: {ex.Message}");
-            if (!IsDisposed && !statusLabel.IsDisposed) statusLabel.Text = ex is OperationCanceledException or InvalidOperationException ? ex.Message : Loc.T("feed.fail", ex.GetType().Name);
+            if (Current()) statusLabel.Text = Loc.T("feed.fail", ex.GetType().Name);
         }
-        finally { testingFeeds = false; }
+        finally { sourceRequest.Complete(lease); }
     }
 
     private void ImportOpml()
@@ -2423,16 +2452,19 @@ public sealed partial class SettingsPanel : UserControl
     {
         if (SelectedCategory() is not { } cat) return;
         var text = siteBox.Value.Trim();
-        if (text.Length == 0 || !siteBox.Enabled) return;
+        if (text.Length == 0 || !siteBox.Enabled || IsDisposed || Disposing || !Visible || sourceRequest.Busy) return;
+        using var lease = sourceRequest.Start();
         var input = siteBox;
         var statusLabel = discoverStatus;
         var categoryId = cat.Id;
+        bool Current() => sourceRequest.IsCurrent(lease) && !IsDisposed && !Disposing && Visible &&
+            !input.IsDisposed && !statusLabel.IsDisposed && ReferenceEquals(input, siteBox) && SelectedCategory()?.Id == categoryId;
         statusLabel.Text = L("msg.searching");
         input.Enabled = false;
         try
         {
-            var found = await FeedDiscovery.DiscoverAsync(text);
-            if (IsDisposed || input.IsDisposed || !ReferenceEquals(input, siteBox)) return;
+            var found = await FeedDiscovery.DiscoverAsync(text, lease.Token);
+            if (!Current()) return;
             // An auto-save or a category edit may replace the editable list while discovery is running.
             var target = workCategories.FirstOrDefault(c => c.Id == categoryId);
             if (target is null) return;
@@ -2448,15 +2480,15 @@ public sealed partial class SettingsPanel : UserControl
             if (added > 0) MarkDirty();
             siteBox.Value = "";
         }
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            // an async void handler must never let an exception out: it would end the program
             Log.Write($"add feed from site failed: {ex.GetType().Name}: {ex.Message}");
-            if (!IsDisposed && !statusLabel.IsDisposed) statusLabel.Text = L("msg.noRss");
+            if (Current()) statusLabel.Text = L("msg.noRss");
         }
         finally
         {
-            if (!IsDisposed && !input.IsDisposed) input.Enabled = true;
+            if (sourceRequest.Complete(lease) && !IsDisposed && !Disposing && !input.IsDisposed) input.Enabled = true;
         }
     }
 
