@@ -55,13 +55,19 @@ public static class EconomicCalendar
             MaxResponseContentBufferSize = 1_000_000
         };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler/0.30.1");
-        http.DefaultRequestHeaders.Accept.ParseAdd("text/calendar");
+        // Standard content negotiation: some calendar downloads are served as files or plain text.
+        // Never retry access denials, impersonate browsers or bypass provider controls.
+        http.DefaultRequestHeaders.Accept.ParseAdd("text/calendar, application/octet-stream;q=0.9, text/plain;q=0.8, */*;q=0.1");
         using var response = await http.GetAsync(url, deadline.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
         if (bytes.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
         using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-        var update = ParseIcs(reader.ReadToEnd(), source, country, dateOnly);
+        // BLS explicitly publishes in Eastern Time; Eurostat explicitly publishes in Luxembourg time.
+        // Only these fixed provider requests may supply a default for a floating DTSTART.
+        var body = reader.ReadToEnd();
+        var update = ParseIcs(body, source, country, dateOnly,
+            country == "US" ? "America/New_York" : "Europe/Luxembourg", requireEvents: true);
         var entries = update.Events.Select(e => e with { Id = prefix + e.Id, Url = url }).ToArray();
         var cancelled = update.CancelledIds.Select(id => prefix + id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (entries.Length == 0 && cancelled.Count == 0) throw new InvalidDataException("No supported scheduled events returned.");
@@ -134,7 +140,8 @@ public static class EconomicCalendar
     public static IReadOnlyList<EconomicEvent> ImportIcs(string ics, string source = "iCalendar import", string country = "—", bool allowDateOnly = false) =>
         ParseIcs(ics, source, country, allowDateOnly).Events;
 
-    private static EconomicScheduleUpdate ParseIcs(string ics, string source, string country, bool allowDateOnly)
+    private static EconomicScheduleUpdate ParseIcs(string ics, string source, string country, bool allowDateOnly,
+        string? defaultZone = null, bool requireEvents = false)
     {
         ArgumentNullException.ThrowIfNull(ics);
         if (ics.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
@@ -151,6 +158,11 @@ public static class EconomicCalendar
         var stack = new Stack<string>();
         Dictionary<string, (string Header, string Value)>? fields = null;
         var seen = 0;
+        var withUid = 0;
+        var withSummary = 0;
+        var withStart = 0;
+        var recurring = 0;
+        var startFormats = new HashSet<string>(StringComparer.Ordinal);
         var calendar = false;
         foreach (var line in lines)
         {
@@ -182,7 +194,19 @@ public static class EconomicCalendar
                         !fields.ContainsKey("RECURRENCE-ID") && fields.TryGetValue("UID", out var uid) &&
                         !string.IsNullOrWhiteSpace(uid.Value) && uid.Value.Length <= 1024)
                         cancelled.Add(IcsId(uid.Value));
-                    var item = ParseIcsEvent(fields, source, country, allowDateOnly);
+                    if (fields.ContainsKey("UID")) withUid++;
+                    if (fields.ContainsKey("SUMMARY")) withSummary++;
+                    if (fields.ContainsKey("RRULE") || fields.ContainsKey("RDATE") || fields.ContainsKey("RECURRENCE-ID")) recurring++;
+                    if (fields.TryGetValue("DTSTART", out var startField))
+                    {
+                        withStart++;
+                        // Report only shape and safe timezone characters, never titles or arbitrary response content.
+                        var shape = new string(startField.Value.Take(32).Select(c => char.IsAsciiDigit(c) ? 'd' : c is 'T' or 'Z' or '+' or '-' or ':' ? c : '?').ToArray());
+                        var zone = startField.Header.Split(';').FirstOrDefault(p => p.StartsWith("TZID=", StringComparison.OrdinalIgnoreCase));
+                        var safeZone = zone is null ? "none" : new string(zone.Skip(5).Take(80).Where(c => char.IsAsciiLetterOrDigit(c) || c is '/' or '_' or '-' or ' ').ToArray());
+                        if (startFormats.Count < 8) startFormats.Add(shape + "/TZID=" + safeZone);
+                    }
+                    var item = ParseIcsEvent(fields, source, country, allowDateOnly, defaultZone);
                     if (item is not null && IsValid(item)) result[item.Id] = item;
                     fields = null;
                 }
@@ -192,11 +216,14 @@ public static class EconomicCalendar
                 fields.TryAdd(name, (header, value));
         }
         if (!calendar || stack.Count != 0) throw new InvalidDataException("Malformed calendar.");
-        return new EconomicScheduleUpdate(result.Values.Where(e => !cancelled.Contains(e.Id)).OrderBy(e => e.StartsAt).ToArray(), cancelled);
+        var events = result.Values.Where(e => !cancelled.Contains(e.Id)).OrderBy(e => e.StartsAt).ToArray();
+        if (requireEvents && events.Length == 0 && cancelled.Count == 0)
+            throw new InvalidDataException($"No supported scheduled events returned. VEVENT={seen}; UID={withUid}; SUMMARY={withSummary}; DTSTART={withStart}; recurring={recurring}; formats={string.Join(", ", startFormats)}.");
+        return new EconomicScheduleUpdate(events, cancelled);
     }
 
     private static EconomicEvent? ParseIcsEvent(Dictionary<string, (string Header, string Value)> fields,
-        string source, string country, bool allowDateOnly)
+        string source, string country, bool allowDateOnly, string? defaultZone)
     {
         string Get(string name) => fields.TryGetValue(name, out var field) ? field.Value : "";
         if (fields.ContainsKey("RRULE") || fields.ContainsKey("RDATE") || fields.ContainsKey("RECURRENCE-ID") ||
@@ -214,7 +241,7 @@ public static class EconomicCalendar
             scheduledDate = day;
             at = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         }
-        else if (!TryIcsTime(start.Header, start.Value, out at)) return null;
+        else if (!TryIcsTime(start.Header, start.Value, defaultZone, out at)) return null;
         var id = IcsId(uid);
         var url = Get("URL");
         return new EconomicEvent(id, title, country, at, source,
@@ -240,18 +267,24 @@ public static class EconomicCalendar
         return sb.ToString();
     }
 
-    private static bool TryIcsTime(string header, string value, out DateTimeOffset at)
+    private static bool TryIcsTime(string header, string value, string? defaultZone, out DateTimeOffset at)
     {
         at = default;
         if (value.EndsWith("Z", StringComparison.OrdinalIgnoreCase))
             return DateTimeOffset.TryParseExact(value, "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out at);
         var zoneId = header.Split(';').Skip(1).FirstOrDefault(p => p.StartsWith("TZID=", StringComparison.OrdinalIgnoreCase));
-        if (zoneId is null || !DateTime.TryParseExact(value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture,
+        var zoneName = zoneId is null ? defaultZone : zoneId[5..].Trim('"');
+        if (string.IsNullOrWhiteSpace(zoneName) || !DateTime.TryParseExact(value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out var wall)) return false;
+        // Explicit aliases for the same Eastern US timezone; unknown explicit zones are still rejected.
+        if (zoneName.Equals("US/Eastern", StringComparison.OrdinalIgnoreCase) ||
+            zoneName.Equals("US-Eastern", StringComparison.OrdinalIgnoreCase) ||
+            zoneName.Equals("Eastern Time (US & Canada)", StringComparison.OrdinalIgnoreCase))
+            zoneName = "America/New_York";
         try
         {
-            var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId[5..].Trim('"'));
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneName);
             if (zone.IsInvalidTime(wall) || zone.IsAmbiguousTime(wall)) return false;
             at = new DateTimeOffset(wall, zone.GetUtcOffset(wall)).ToUniversalTime();
             return true;
