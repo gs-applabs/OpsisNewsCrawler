@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 34 (2026-11-30)
+
+- N14/N15: fixed term-trend undercount caused by reusing the 300-result display limit; existing NewsSearch exact matcher now exposes an internal bounded result path (maximum 5,000 input news, unchanged display cap). Limit to selected time window before ranking; reject terms without supported tokens. Regression covers 420 matching headlines and empty/short queries.
+- N22/N23/N29: existing AnalyticsForm calendar gains historical 30/90-day selection and release differences (actual minus forecast/previous) for stored entries with explicit unit and invariant plain numeric values; no guessed unit, decimal separators, live data or directional sentiment. Existing categories and UI window reused, Greek/English controls and note. Added numeric/missing/ambiguous value tests. Official live schedule acceptance already passed in aggregate PR #30; live actual/forecast values and company schedule providers remain open. No new service, ABI or data store. Separate branch from aggregate PR #30 preserves active resource/installer and OPSIS 3600 development cross-app tests. New exact Windows checks pending; no merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 32 (2026-11-30)
 
 - Actual Pass 31 Windows logs (46503135841) confirm BLS 313 and Eurostat 463 parsed events, 2/2 live tests; 46503136195 reported 759 core and 84 plugin tests passed (ordinary live tests are opt-in); 46503135820 ABI passed. 46503135844 active CPU mean 0.73%, private memory delta +0.57 MiB, GDI delta 0; idle CPU 0.02%, private memory delta +0.07 MiB, GDI delta 0, optional services demand guard passed. Exact tested SHA f08c7ec3f923216e755cdd07f4240978f8c953bc.
