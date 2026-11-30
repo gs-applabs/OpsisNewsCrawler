@@ -67,6 +67,117 @@ public static class EconomicCalendar
         return data.Where(IsValid).Select(x => x!).ToArray();
     }
 
+    /// <summary>Import bounded non-recurring timed VEVENT entries; no network or executable content.</summary>
+    public static IReadOnlyList<EconomicEvent> ImportIcs(string ics, string source = "iCalendar import", string country = "—")
+    {
+        ArgumentNullException.ThrowIfNull(ics);
+        if (ics.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
+        var lines = new List<string>();
+        foreach (var line in ics.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            if (line.Length > 0 && (line[0] is ' ' or '\t') && lines.Count > 0)
+                lines[^1] += line[1..];
+            else lines.Add(line);
+            if (lines[^1].Length > 16384) throw new InvalidDataException("Calendar line exceeds limit.");
+        }
+        var result = new Dictionary<string, EconomicEvent>(StringComparer.Ordinal);
+        var stack = new Stack<string>();
+        Dictionary<string, (string Header, string Value)>? fields = null;
+        var seen = 0;
+        var calendar = false;
+        foreach (var line in lines)
+        {
+            var colon = line.IndexOf(':');
+            if (colon < 1) continue;
+            var header = line[..colon];
+            var name = header.Split(';')[0].ToUpperInvariant();
+            var value = line[(colon + 1)..];
+            if (name == "BEGIN")
+            {
+                var component = value.ToUpperInvariant();
+                if (stack.Count == 0 && component == "VCALENDAR") calendar = true;
+                if (stack.Count == 1 && stack.Peek() == "VCALENDAR" && component == "VEVENT")
+                {
+                    if (++seen > 2000) throw new InvalidDataException("Too many events.");
+                    fields = new(StringComparer.OrdinalIgnoreCase);
+                }
+                stack.Push(component);
+                if (stack.Count > 16) throw new InvalidDataException("Calendar nesting exceeds limit.");
+                continue;
+            }
+            if (name == "END")
+            {
+                if (stack.Count == 0 || !string.Equals(stack.Pop(), value, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Malformed calendar component.");
+                if (stack.Count == 1 && fields is not null && value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
+                {
+                    var item = ParseIcsEvent(fields, source, country);
+                    if (item is not null && IsValid(item)) result[item.Id] = item;
+                    fields = null;
+                }
+                continue;
+            }
+            if (fields is not null && stack.Count == 2 && stack.Peek() == "VEVENT")
+                fields.TryAdd(name, (header, value));
+        }
+        if (!calendar || stack.Count != 0) throw new InvalidDataException("Malformed calendar.");
+        return result.Values.OrderBy(e => e.StartsAt).ToArray();
+    }
+
+    private static EconomicEvent? ParseIcsEvent(Dictionary<string, (string Header, string Value)> fields,
+        string source, string country)
+    {
+        string Get(string name) => fields.TryGetValue(name, out var field) ? field.Value : "";
+        if (fields.ContainsKey("RRULE") || fields.ContainsKey("RDATE") || fields.ContainsKey("RECURRENCE-ID") ||
+            Get("STATUS").Equals("CANCELLED", StringComparison.OrdinalIgnoreCase)) return null;
+        var uid = Get("UID");
+        var title = UnescapeIcs(Get("SUMMARY")).Trim();
+        if (string.IsNullOrWhiteSpace(uid) || uid.Length > 1024 || title.Length is 0 or > 300 ||
+            !fields.TryGetValue("DTSTART", out var start) || !TryIcsTime(start.Header, start.Value, out var at))
+            return null;
+        var id = "ics-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(uid))).ToLowerInvariant();
+        var url = Get("URL");
+        return new EconomicEvent(id, title, country, at, source,
+            NetGuard.IsPublicHttpUrl(url) ? url : null) { Category = "macro" };
+    }
+
+    private static string UnescapeIcs(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c == '\\' && i + 1 < value.Length)
+            {
+                c = value[++i];
+                if (c is 'n' or 'N') c = ' ';
+            }
+            sb.Append(char.IsControl(c) ? ' ' : c);
+        }
+        return sb.ToString();
+    }
+
+    private static bool TryIcsTime(string header, string value, out DateTimeOffset at)
+    {
+        at = default;
+        if (value.EndsWith("Z", StringComparison.OrdinalIgnoreCase))
+            return DateTimeOffset.TryParseExact(value, "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out at);
+        var zoneId = header.Split(';').Skip(1).FirstOrDefault(p => p.StartsWith("TZID=", StringComparison.OrdinalIgnoreCase));
+        if (zoneId is null || !DateTime.TryParseExact(value, "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var wall)) return false;
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId[5..].Trim('"'));
+            if (zone.IsInvalidTime(wall) || zone.IsAmbiguousTime(wall)) return false;
+            at = new DateTimeOffset(wall, zone.GetUtcOffset(wall)).ToUniversalTime();
+            return true;
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
+        { return false; }
+    }
+
     private static bool IsValid(EconomicEvent? entry) =>
         entry is not null &&
         !string.IsNullOrWhiteSpace(entry.Id) && entry.Id.Length <= 100 &&

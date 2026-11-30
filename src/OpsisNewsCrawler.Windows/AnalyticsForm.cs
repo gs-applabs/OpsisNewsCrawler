@@ -188,7 +188,7 @@ public sealed class AnalyticsForm : Form
                     foreach (var e in EconomicCalendar.Select(host.Config.EconomicEvents, DateTimeOffset.Now, 90, 0, null, category: wanted))
                         Add(e.Title, $"{e.StartsAt.ToLocalTime():dd/MM/yyyy HH:mm} · {e.Country} · {e.Source}" + (e.Period is { } per ? " · " + per : "") +
                             $" · A {e.Actual ?? "—"} / F {e.Forecast ?? "—"} / P {e.Previous ?? "—"}" + (e.Unit is { } u ? " " + u : "") + (e.Revised is { } r ? T(" · αναθεώρηση ", " · revised ") + r : ""), e.Url);
-                    note.Text = T("Μόνο εγγραφές που εισαγάγατε (αρχείο JSON του ημερολογίου), όχι ζωντανή ροή.", "Only entries you imported (the calendar JSON file), not a live feed.");
+                    note.Text = T("Μόνο εγγραφές που εισαγάγατε (αρχείο JSON ή ICS), όχι ζωντανή ροή.", "Only entries you imported (JSON or ICS), not a live feed.");
                     break;
                 case View.Search:
                     if (!host.Config.ArchiveNews) note.Text = T("Το αρχείο είναι κλειστό: εμφανίζονται μόνο οι τρέχουσες ειδήσεις.", "The archive is off: only the current news are searched.");

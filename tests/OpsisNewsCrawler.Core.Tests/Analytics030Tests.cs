@@ -133,6 +133,30 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void CalendarIcsImportsTimedEventsAndSkipsUnsupportedEntries()
+    {
+        var ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+            "BEGIN:VEVENT\r\nUID:one\r\nSUMMARY:Consumer price\\, index\r\n" +
+            "DTSTART:20261201T133000Z\r\nURL:http://127.0.0.1/x\r\n" +
+            "BEGIN:VALARM\r\nSUMMARY:ignored\r\nEND:VALARM\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:two\r\nSUMMARY:Employment\r\n data\r\n" +
+            "DTSTART;TZID=America/New_York:20261202T083000\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:three\r\nSUMMARY:Unknown time\r\nDTSTART;VALUE=DATE:20261203\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:four\r\nSUMMARY:Cancelled\r\nDTSTART:20261203T100000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var entries = EconomicCalendar.ImportIcs(ics, "BLS", "US");
+        Assert.Equal(2, entries.Count);
+        Assert.Equal("Consumer price, index", entries[0].Title);
+        Assert.Null(entries[0].Url);
+        Assert.Equal("Employmentdata", entries[1].Title);
+        Assert.Equal(new DateTimeOffset(2026, 12, 2, 13, 30, 0, TimeSpan.Zero), entries[1].StartsAt);
+        Assert.Equal("macro", entries[1].Category);
+        Assert.Equal("US", entries[1].Country);
+        Assert.Equal(entries[0].Id, EconomicCalendar.ImportIcs(ics)[0].Id);
+        Assert.Throws<InvalidDataException>(() => EconomicCalendar.ImportIcs("BEGIN:VCALENDAR"));
+        Assert.Single(EconomicCalendar.ImportIcs(EconomicCalendar.ExportIcs(entries.Take(1))));
+    }
+
+    [Fact]
     public void ArchiveReloadValidatesPersistedStoriesAndChanges()
     {
         var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
