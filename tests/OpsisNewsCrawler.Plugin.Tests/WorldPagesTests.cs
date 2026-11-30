@@ -47,6 +47,8 @@ public class WorldPagesTests
                 Application.DoEvents();
 
                 // weather: Europe is first; pick the country that is called "France" and tick Paris
+                Assert.True(panel.SelectPage("weather"));
+                Application.DoEvents();
                 var continent = Field<Control>(panel, "worldContinent");
                 var country = Field<Control>(panel, "worldCountry");
                 var list = Field<Control>(panel, "worldList");
@@ -68,6 +70,8 @@ public class WorldPagesTests
                 Assert.DoesNotContain(paris.Id, host.Config.WeatherCities);
 
                 // news: the feeds of the United Kingdom are added to the selected category, a second time adds nothing
+                Assert.True(panel.SelectPage("sources"));
+                Application.DoEvents();
                 var feedContinent = Field<Control>(panel, "worldFeedContinent");
                 var feedCountry = Field<Control>(panel, "worldFeedCountry");
                 Select(feedContinent, 0);

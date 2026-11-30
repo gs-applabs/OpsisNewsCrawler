@@ -1158,7 +1158,11 @@ public sealed partial class SettingsPanel : UserControl
         var map = new Dictionary<string, QuoteInstrument>(StringComparer.Ordinal);
         if (mic == "XATH")
             foreach (var d in QuoteInstrument.Defaults().Where(d => d.Source == QuoteSource.Athens)) { d.Market = "XATH"; d.Enabled = false; map[d.Code] = d; }
-        foreach (var c in catalogs.TryGetValue(mic, out var loaded) ? loaded : EuronextCatalog.LoadCached(mic)) map[c.Code] = c;
+        // Reuse the session cache across search/filter changes instead of reparsing disk JSON.
+        // Explicit market selection/refresh still reloads the persistent catalogue.
+        if (!catalogs.TryGetValue(mic, out var loaded))
+            catalogs[mic] = loaded = EuronextCatalog.LoadCached(mic);
+        foreach (var c in loaded) map[c.Code] = c;
         foreach (var w in workWatch.Where(w => w.Market == mic && w.Source is QuoteSource.Athens or QuoteSource.Euronext)) map[w.Code] = w;
         return map.Values.OrderBy(i => i.DisplayName(Loc.IsGreek), StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -1178,9 +1182,11 @@ public sealed partial class SettingsPanel : UserControl
         CancelCatalog();
         var mic = SelectedMic;
         var cached = EuronextCatalog.LoadCached(mic);
-        if (!force && (cached.Count > 0 || mic == "XATH" && catalogs.ContainsKey(mic)))
+        // Remember whether this market has already been checked before storing the new snapshot.
+        var previouslyLoaded = catalogs.ContainsKey(mic);
+        catalogs[mic] = cached;
+        if (!force && (cached.Count > 0 || mic == "XATH" && previouslyLoaded))
         {
-            catalogs[mic] = cached;
             ShowStocks();
             return;
         }

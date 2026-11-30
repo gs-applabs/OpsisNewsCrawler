@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2F — weather selection regression and market catalog cache
+
+Frozen GIGA1K 101558a: Windows 46410528136 776 Core +101 Plugin=877, installer 46410528212 all 9 jobs passed, ABI 46410528226 passed, all-tier soak 46410722369 three 30-minute active + two-minute idle jobs passed. Active CPU Low/Balanced/High .61/.73/1.61%, private delta +12.98/+14.60/+10.96 MiB; idle CPU .02/.05/.04%, GDI unchanged and no idle SafeFile writes. Separate real host gate 46409953816 built Opsis and passed Crawler tests but failed two Chronikologio UI tests at e100ed1 before actual host launch: 900x620 search/date overlap and light panel in dark theme. Retain external blocker; do not waive tests. GIGA2E push 46410679023 failed existing WorldPagesTests because it manipulated unselected Weather controls. Navigate to Weather and Sources explicitly; preserve all add/remove/persistence assertions. Existing market catalog now retains parsed snapshot per settings session and refreshes it on explicit market selection/refresh, avoiding repeated JSON reads during filter/repaint. No new scheduler or service. Exact GIGA2F validation pending; no merge or release.
+
+
 ### GIGA PASS 2E — staged next phase: demand-load world browser
 
 Keep settings navigation/search control tree and save binding intact. Existing Weather world browser loads continent/country/city rows only on first selected visible Weather page, not during settings construction or unrelated config loads. Selection events inert until initial population; reset on language rebuild; no new timers or provider. One actual WinForms demand regression. Stage separately from frozen GIGA1K certification; no claim of full lazy tab construction or measured speed gain yet. Remaining GIGA2 profiling and all later roadmap work remain open.
