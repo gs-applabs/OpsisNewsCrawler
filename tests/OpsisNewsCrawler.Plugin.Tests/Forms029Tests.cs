@@ -78,4 +78,50 @@ public sealed class Forms029Tests
         finally { YahooAccess.Enabled = originalEnabled; try { Directory.Delete(dir, true); } catch (IOException) { } }
     });
 
+    [Fact]
+    public void CalendarAutoRefreshTimerExistsOnlyForVisibleOptInView() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-calendar-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { BarsEnabled = false, CheckForUpdates = false, HistoryFromYahoo = false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var form = new P2InsightsForm(host) { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0) };
+            object? Field(string name) => typeof(P2InsightsForm).GetField(name,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(form);
+            void Select(string name, int index)
+            {
+                var control = Field(name)!;
+                control.GetType().GetProperty("SelectedIndex")!.SetValue(control, index);
+                Application.DoEvents();
+            }
+            form.Show(); Application.DoEvents();
+            Assert.Null(Field("calendarTimer"));
+            Select("views", 4);
+            Assert.Null(Field("calendarTimer"));
+            Select("calendarAuto", 3);
+            var timer = Assert.IsType<System.Windows.Forms.Timer>(Field("calendarTimer"));
+            Assert.True(timer.Enabled);
+            Assert.Equal(3600000, timer.Interval);
+            Select("calendarAuto", 0);
+            Assert.Null(Field("calendarTimer"));
+            Select("calendarAuto", 1);
+            Assert.NotNull(Field("calendarTimer"));
+            Select("views", 0);
+            Assert.Null(Field("calendarTimer"));
+            Select("views", 4);
+            Assert.NotNull(Field("calendarTimer"));
+            form.Hide(); Application.DoEvents();
+            Assert.Null(Field("calendarTimer"));
+            form.Show(); Application.DoEvents();
+            Assert.NotNull(Field("calendarTimer"));
+            form.Close(); Application.DoEvents();
+            Assert.Null(Field("calendarTimer"));
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
 }
