@@ -20,6 +20,42 @@ public sealed record EconomicEvent(string Id, string Title, string Country, Date
 
 public static class EconomicCalendar
 {
+    public const string BlsScheduleUrl = "https://www.bls.gov/schedule/news_release/bls.ics";
+
+    /// <summary>Fetch the official BLS publication schedule on explicit request. No background polling.
+    /// A failed or empty response is never applied to the user's existing calendar.</summary>
+    public static async Task<IReadOnlyList<EconomicEvent>> FetchBlsScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        using var http = new HttpClient(handler ?? new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false
+        })
+        {
+            Timeout = TimeSpan.FromSeconds(20),
+            MaxResponseContentBufferSize = 1_000_000
+        };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler/0.30.1");
+        http.DefaultRequestHeaders.Accept.ParseAdd("text/calendar");
+        using var response = await http.GetAsync(BlsScheduleUrl, deadline.Token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
+        if (bytes.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+        var entries = ImportIcs(reader.ReadToEnd(), "U.S. Bureau of Labor Statistics (BLS)", "US")
+            .Select(e => e with { Id = "bls-" + e.Id, Url = BlsScheduleUrl }).ToArray();
+        if (entries.Length == 0) throw new InvalidDataException("No supported scheduled events returned.");
+        ct.ThrowIfCancellationRequested();
+        return entries;
+    }
+
+    /// <summary>Stable-ID update of one calendar; the most recent dates fit the existing storage cap.</summary>
+    public static List<EconomicEvent> Merge(IEnumerable<EconomicEvent> existing, IEnumerable<EconomicEvent> incoming) =>
+        existing.Concat(incoming).Where(IsValid).GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Last()).OrderBy(x => x.StartsAt).TakeLast(1000).ToList();
+
     public static IReadOnlyList<EconomicEvent> Upcoming(IEnumerable<EconomicEvent> entries,
         DateTimeOffset now, int days = 14) =>
         entries.Where(x=>x.StartsAt >= now && x.StartsAt <= now.AddDays(Math.Clamp(days,1,90)))
