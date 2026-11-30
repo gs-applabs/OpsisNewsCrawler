@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 25 (2026-11-30)
+
+- N07/N39 archive reload integrity: reviewed existing NewsArchive, NewsSearch, BoundedLocalFile, NetGuard, DataCache, TickerHost archive ownership and Analytics030Tests at Pass 24 `558b5ae6`. The archive checked only initial file size and accepted persisted local/invalid URLs that Observe rejects. Reuse BoundedLocalFile for the existing 32 MiB cap, retain BOM-aware loading, reapply public-URL and nonblank-title validation to stories and changes, normalize missing source and bound summaries to 600 characters as on ingestion. Added one regression covering mixed persisted entries, changes, BOM and oversized files. No new cache, index, timer, service or format. Full-text index, external calendar source, exact Windows and current OPSIS host acceptance remain open. Prior overlap artifact not independently retrieved. Staged on a separate stacked branch so Pass 24 checks are not canceled; no release or merge.
+
+
 ## Unreleased — post-0.30.1 Pass 24 (2026-11-30)
 
 - Family feed ownership: reviewed the existing FamilyFeedBridge, TickerHost call sites, shared PluginFeeds contract mirror, and FamilyFeedBridgeTests at main `f35d5c02`. A rich-only in-process publisher was not recognized by the bridge, and the shared Unregister method removes both text and rich entries. The existing bridge now defers to rich publishers during Sync and avoids unregistering their feed during Reset. Added two regression cases for rich-only and later rich publishers, file expiry, reset, and fallback recovery. No new service, scheduler, ABI or version change. Existing shared registry operations are not atomic across the separate Find/Unregister calls; concurrent publisher mutation remains a host/ABI review item. No Windows validation claimed yet; prior overlap evidence is historical and its raw artifact was not re-read in this pass. Standalone writer interoperability and current OPSIS 3.0 host acceptance remain open.
