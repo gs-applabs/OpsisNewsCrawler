@@ -126,6 +126,18 @@ internal sealed class LivePreviewForm : Form
         e.Graphics.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
     }
 
+    internal static bool AllowsLiveNavigation(string? address) =>
+        NetGuard.IsPublicHttpUrl(address) || string.Equals(address, "about:blank", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool AllowsLiveResource(string? address)
+    {
+        if (AllowsLiveNavigation(address)) return true;
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme == "data") return true; // inline images/media
+        if (uri.Scheme == "blob") return NetGuard.IsPublicHttpUrl(address![5..]);
+        return uri.Scheme is "ws" or "wss" && string.IsNullOrEmpty(uri.UserInfo) && NetGuard.IsPublicHost(uri.IdnHost);
+    }
+
     private async Task StartAsync()
     {
         try
@@ -146,7 +158,15 @@ internal sealed class LivePreviewForm : Form
             web.CoreWebView2.DownloadStarting += (_, e) => e.Cancel = true;
             web.CoreWebView2.NavigationStarting += (_, e) =>
             {
-                if (!NetGuard.IsPublicHttpUrl(e.Uri) && !string.Equals(e.Uri, "about:blank", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
+                if (!AllowsLiveNavigation(e.Uri)) e.Cancel = true;
+            };
+            web.CoreWebView2.FrameNavigationStarting += (_, e) => { if (!AllowsLiveNavigation(e.Uri)) e.Cancel = true; };
+            web.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
+                CoreWebView2WebResourceRequestSourceKinds.All);
+            web.CoreWebView2.WebResourceRequested += (_, e) =>
+            {
+                if (!AllowsLiveResource(e.Request.Uri))
+                    e.Response = env.CreateWebResourceResponse(new MemoryStream(), 403, "Forbidden", "Content-Type: text/plain");
             };
             settings.AreHostObjectsAllowed = false;
             settings.IsWebMessageEnabled = false;

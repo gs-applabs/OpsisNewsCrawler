@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 1H — transport and WebView2 policy
+
+Task 7 remaining: bind redirect guard to the same configured proxy instance used by SocketsHttpHandler, validate routes and reject credential-bearing origins before transport; do not silently bypass proxy. Public proxy routes that resolve destinations remotely remain fail-closed, not a claim of arbitrary proxy compatibility. Generated map documents receive a restrictive CSP and exact Leaflet/OSM resource allowlist, deny frames; user-selected live pages retain legitimate public media/CDN resources while rejecting literal/private/special-scheme frame and subresource destinations. Browser DNS resolution is not pinned by this policy; actual WebView2 rendering/proxy environments remain separate verification gates. Tests cover proxy routing decisions, credential rejection, map allowlist and live resource policies. Exact Windows/installer/ABI/soak pending. No new networking provider, ABI change or release.
+
+
 ### GIGA PASS 1G — inactive quote history archival (staged)
 
 Task 14: existing QuoteStore remains owner; cold per-instrument snapshots in quotes-cache.json.archive, merged and read back before removing active entries. Protect all configured watchlist entries including disabled, portfolio, alerts, transaction keys; unknown ledger layout defers archival. Only history older than 400 days, at most 16 instruments per UTC day on existing demanded quote refresh, no new timer. Keep cold copies after reactivation; active entries override matching dates, original history limits remain, archive snapshots retain older raw rows across archival cycles. Corrupt/unwritable archive never replaces active history. Cold data remains available through existing Codes/History/Candles/BackfillDay and restores on write. Two migration/failure regressions. Policy thresholds are conservative defaults; exact Windows validation and crash/partial-commit regression still required. No release or main merge.

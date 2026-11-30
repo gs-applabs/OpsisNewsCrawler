@@ -54,6 +54,28 @@ public sealed class AuditNetworkTests
     }
 
     [Fact]
+    public void ProxyPolicyRejectsUnverifiablePublicRoutesWithoutBypassingConfiguredProxy()
+    {
+        var proxy = new WebProxy("http://127.0.0.1:8080");
+        var publicUri = new Uri("https://feeds.example.org/rss");
+        Assert.Throws<HttpRequestException>(() => RedirectGuardHandler.ValidateProxyRoute(publicUri, proxy));
+        RedirectGuardHandler.ValidateProxyRoute(new Uri("http://192.168.1.1/rss"), proxy);
+        proxy.BypassList = new[] { @"^https://feeds\.example\.org" };
+        RedirectGuardHandler.ValidateProxyRoute(publicUri, proxy);
+    }
+
+    [Fact]
+    public async Task CredentialBearingOriginIsRejectedBeforeTransport()
+    {
+        var handler = new Script(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var client = Client(handler);
+        const string address = "https://user:pass@feeds.example.org/rss";
+        Assert.False(NetGuard.IsPublicHttpUrl(address));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(address));
+        Assert.Empty(handler.Seen);
+    }
+
+    [Fact]
     public async Task HttpsToHttpDowngradeIsRefusedButRelativeRedirectWorks()
     {
         var s = new Script(u => u.AbsolutePath == "/old" ? Redirect("/new", HttpStatusCode.MovedPermanently)

@@ -13,19 +13,29 @@ public sealed class RedirectGuardHandler : DelegatingHandler
     public const int MaxRedirects = 5;
 
     private readonly bool publicOnly;
-    private readonly bool defaultTransport;
+    private readonly IWebProxy? transportProxy;
 
     public RedirectGuardHandler() : this(publicOnly: false) { }
 
     /// <summary>Downloaded article assets never have permission to contact local hosts.
     /// Explicit user-configured local feeds retain their existing policy.</summary>
-    public RedirectGuardHandler(bool publicOnly) : this(new SocketsHttpHandler
+    public RedirectGuardHandler(bool publicOnly) : this(publicOnly, HttpClient.DefaultProxy) { }
+
+    private RedirectGuardHandler(bool publicOnly, IWebProxy proxy) : this(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+        Proxy = proxy,
         ConnectCallback = ConnectCheckedAsync
     }, publicOnly)
     {
-        defaultTransport = true;
+        // Use the same proxy instance for policy and actual transport, rather than a later global default.
+        transportProxy = proxy;
+    }
+
+    internal static void ValidateProxyRoute(Uri destination, IWebProxy proxy)
+    {
+        if (NetGuard.IsPublicHost(destination.IdnHost) && !proxy.IsBypassed(destination))
+            throw new HttpRequestException("public destination cannot be verified through the configured proxy");
     }
 
     /// <summary>For tests: the handler underneath must NOT follow redirects itself.</summary>
@@ -63,7 +73,9 @@ public sealed class RedirectGuardHandler : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var origin = request.RequestUri ?? throw new InvalidOperationException("request without an address");
-        var originIsPublic = NetGuard.IsPublicHost(origin.Host);
+        if (!origin.IsAbsoluteUri || origin.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(origin.UserInfo))
+            throw new HttpRequestException("unsupported or credential-bearing origin refused");
+        var originIsPublic = NetGuard.IsPublicHost(origin.IdnHost);
         if (publicOnly && !originIsPublic) throw new HttpRequestException("local or private origin refused");
         var hops = 0;
         var original = request;
@@ -74,8 +86,7 @@ public sealed class RedirectGuardHandler : DelegatingHandler
             var destination = request.RequestUri!;
             // An HTTP proxy can resolve the hostname itself; the connection callback cannot
             // certify that target. Fail closed instead of silently bypassing proxy settings.
-            if (defaultTransport && NetGuard.IsPublicHost(destination.Host) && !HttpClient.DefaultProxy.IsBypassed(destination))
-                throw new HttpRequestException("public destination cannot be verified through the configured proxy");
+            if (transportProxy is not null) ValidateProxyRoute(destination, transportProxy);
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             response.RequestMessage ??= request;
             if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
@@ -92,7 +103,7 @@ public sealed class RedirectGuardHandler : DelegatingHandler
                 throw new HttpRequestException("redirect to an unsupported or credential-bearing address");
             if (current.Scheme == Uri.UriSchemeHttps && next.Scheme == Uri.UriSchemeHttp)
                 throw new HttpRequestException("redirect from https to http refused");
-            if ((originIsPublic || publicOnly) && !NetGuard.IsPublicHost(next.Host))
+            if ((originIsPublic || publicOnly) && !NetGuard.IsPublicHost(next.IdnHost))
                 throw new HttpRequestException("redirect to a local or private address refused");
             if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Head)
                 throw new HttpRequestException("redirect of a non-GET request refused");
