@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2E — staged next phase: demand-load world browser
+
+Keep settings navigation/search control tree and save binding intact. Existing Weather world browser loads continent/country/city rows only on first selected visible Weather page, not during settings construction or unrelated config loads. Selection events inert until initial population; reset on language rebuild; no new timers or provider. One actual WinForms demand regression. Stage separately from frozen GIGA1K certification; no claim of full lazy tab construction or measured speed gain yet. Remaining GIGA2 profiling and all later roadmap work remain open.
+
+
 ### GIGA PASS 1K — hidden installer startup race correction
 
 Frozen 410ebba Windows 776 Core +100 Plugin=876, zero warnings/errors and duplicate groups; ABI and short soak passed. Installer 46408509730 hidden candidate failed safely: Inno log had no PID shutdown event, legacy window search found no close target, no program files replaced. Exact cause of missing event not established; source registered only after host startup. Register existing listener before host construction, latch early UI signal until cleanup ready, guarantee exit path through finally; Inno retries only not-yet-signalled verified installed PIDs in its existing bounded close loop. E2E waits for actual event readiness (30s, no force) and retains failure app log. Added source ordering regression; existing real wait test stays. New exact installer/build/ABI/soak gates required; no release.

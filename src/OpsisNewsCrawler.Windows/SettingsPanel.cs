@@ -322,6 +322,7 @@ public sealed partial class SettingsPanel : UserControl
         sourceTimer.Enabled = PageVisible("markets");
         if (overviewTimer.Enabled) RefreshOverview();
         if (sourceTimer.Enabled) UpdateSourceStatus(this, EventArgs.Empty);
+        if (PageVisible("weather")) EnsureWorldBrowser();
         var historyVisible = PageVisible("historyFeed");
         if (historyVisible && !historyPageActive)
         {

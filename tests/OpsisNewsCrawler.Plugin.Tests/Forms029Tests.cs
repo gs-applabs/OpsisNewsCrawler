@@ -214,4 +214,32 @@ public sealed class Forms029Tests
 
 
 
+    [Fact]
+    public void WorldCatalogPopulatesOnlyAfterWeatherPageIsSelected() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-world-demand-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { HistoryFromYahoo = false, BarsEnabled = false, CheckForUpdates = false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var panel = new SettingsPanel(host, false);
+            using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0), ClientSize = new System.Drawing.Size(1100, 700) };
+            form.Controls.Add(panel);
+            form.Show();
+            Assert.True(panel.SelectPage("general"));
+            Assert.False(panel.WorldBrowserLoaded);
+            panel.LoadFromConfig();
+            Assert.False(panel.WorldBrowserLoaded);
+            Assert.True(panel.SelectPage("weather"));
+            Assert.True(panel.WorldBrowserLoaded);
+            Assert.True(panel.SelectPage("general"));
+            Assert.True(panel.WorldBrowserLoaded);
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
 }

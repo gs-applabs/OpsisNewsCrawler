@@ -111,13 +111,17 @@ public sealed partial class SettingsPanel
 
     /// <summary>Continent, then country, then its main cities with a check box each; a ticked city joins the weather list (Europe first, Greece has its own list above).</summary>
 
+    private bool worldBrowserLoaded;
+    internal bool WorldBrowserLoaded => worldBrowserLoaded;
+
     private Control BuildWorldBrowser()
     {
+        worldBrowserLoaded = false;
+        shownCountry = null;
         var card = new FlatCard(L("world.card"));
         var inner = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         inner.Controls.Add(Note(L("world.note"), 700));
         worldContinent = new FlatComboBox { Width = 380 };
-        worldContinent.SetItems(WorldPlaces.Continents.Select(c => c.DisplayName), 0);
         inner.Controls.Add(Row(L("world.continent"), worldContinent, 260));
         worldCountry = new FlatComboBox { Width = 380 };
         inner.Controls.Add(Row(L("world.country"), worldCountry, 260));
@@ -129,12 +133,22 @@ public sealed partial class SettingsPanel
         worldContinent.SelectedIndexChanged += (_, _) => FillWorldCountries();
         worldCountry.SelectedIndexChanged += (_, _) => FillWorldCities();
         worldList.ItemChecked += (index, isChecked) => WorldCityChecked(index, isChecked);
-        FillWorldCountries();
+        // Controls/labels exist immediately for search and audit; the catalog is prepared on selection.
         return card;
+    }
+
+    private void EnsureWorldBrowser()
+    {
+        if (worldBrowserLoaded || worldContinent is null || worldContinent.IsDisposed) return;
+        // SetItems may raise selection events. Keep them inert until all controls are populated.
+        worldContinent.SetItems(WorldPlaces.Continents.Select(c => c.DisplayName), 0);
+        worldBrowserLoaded = true;
+        FillWorldCountries();
     }
 
     private void FillWorldCountries()
     {
+        if (!worldBrowserLoaded) return;
         var continent = WorldPlaces.Continents.ElementAtOrDefault(Math.Max(0, worldContinent.SelectedIndex));
         var names = continent is null ? new List<string>() : continent.Countries.OrderBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase).Select(c => c.DisplayName).ToList();
         worldCountry.SetItems(names, 0);
@@ -143,6 +157,7 @@ public sealed partial class SettingsPanel
 
     private void FillWorldCities()
     {
+        if (!worldBrowserLoaded) return;
         var continent = WorldPlaces.Continents.ElementAtOrDefault(Math.Max(0, worldContinent.SelectedIndex));
         shownCountry = continent?.Countries.OrderBy(c => c.DisplayName, StringComparer.CurrentCultureIgnoreCase).ElementAtOrDefault(Math.Max(0, worldCountry.SelectedIndex));
         worldList.ClearRows();
