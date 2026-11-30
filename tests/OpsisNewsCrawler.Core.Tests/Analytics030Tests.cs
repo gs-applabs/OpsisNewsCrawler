@@ -133,6 +133,38 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void ArchiveReloadValidatesPersistedStoriesAndChanges()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var valid = new ArchivedStory("valid headline", "https://n.example/1", "N", now, new string('x', 800), now);
+            var local = valid with { Url = "http://127.0.0.1/x", Title = "local headline" };
+            var blank = valid with { Url = "https://n.example/2", Title = " " };
+            var changed = new ArticleChange(valid.Url, "old", "new", false, now);
+            var payload = new
+            {
+                Stories = new[] { valid, local, blank },
+                Changes = new[] { changed, changed with { Url = local.Url }, changed with { NewTitle = "" } }
+            };
+            // Legacy BOM-containing files must still load.
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(payload), new System.Text.UTF8Encoding(true));
+            var archive = new NewsArchive(path);
+            Assert.Equal(1, archive.Count);
+            var item = Assert.Single(archive.Search(new NewsQuery("valid")));
+            Assert.Equal(valid.Url, item.Url);
+            Assert.Equal(600, item.Summary!.Length);
+            Assert.Empty(archive.Search(new NewsQuery("local")));
+            Assert.Equal(changed, Assert.Single(archive.Changes));
+
+            using (var stream = File.Create(path)) stream.SetLength(32L * 1024 * 1024 + 1);
+            Assert.Equal(0, new NewsArchive(path).Count);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void ArchiveStoresSearchesRecordsChangesAndRespectsLimits()
     {
         var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");

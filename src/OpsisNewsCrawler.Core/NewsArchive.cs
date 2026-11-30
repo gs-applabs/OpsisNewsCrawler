@@ -15,6 +15,7 @@ public sealed record ArchivedStory(string Title, string Url, string Source, Date
 public sealed class NewsArchive
 {
     public const int MaxItems = 5000, RetentionDays = 30, MaxChanges = 200;
+    private const int MaxFileBytes = 32 * 1024 * 1024;
     public static readonly TimeSpan WriteInterval = TimeSpan.FromMinutes(10);
 
     private readonly string path;
@@ -114,12 +115,23 @@ public sealed class NewsArchive
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists || info.Length > 32 * 1024 * 1024) return;
-            var data = JsonSerializer.Deserialize<File_>(File.ReadAllText(path));
+            if (!info.Exists || info.Length > MaxFileBytes) return;
+            var bytes = BoundedLocalFile.Read(path, MaxFileBytes);
+            if (bytes is null) return;
+            // Keep the existing BOM/encoding compatibility while bounding actual bytes read.
+            using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+            var data = JsonSerializer.Deserialize<File_>(reader.ReadToEnd());
             if (data is null) return;
-            foreach (var s in (data.Stories ?? new()).Where(s => s is not null && !string.IsNullOrEmpty(s.Url) && !string.IsNullOrEmpty(s.Title)).Take(MaxItems))
-                stories[s.Url] = s;
-            changes.AddRange((data.Changes ?? new()).Where(c => c is not null).TakeLast(MaxChanges));
+            foreach (var s in (data.Stories ?? new()).Where(s => s is not null &&
+                NetGuard.IsPublicHttpUrl(s.Url) && !string.IsNullOrWhiteSpace(s.Title)).Take(MaxItems))
+                stories[s.Url] = s with
+                {
+                    Source = s.Source ?? "",
+                    Summary = s.Summary is { Length: > 600 } summary ? summary[..600] : s.Summary
+                };
+            changes.AddRange((data.Changes ?? new()).Where(c => c is not null &&
+                NetGuard.IsPublicHttpUrl(c.Url) && !string.IsNullOrWhiteSpace(c.OldTitle) &&
+                !string.IsNullOrWhiteSpace(c.NewTitle)).TakeLast(MaxChanges));
             Prune(DateTimeOffset.UtcNow);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
