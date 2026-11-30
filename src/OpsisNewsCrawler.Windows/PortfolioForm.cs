@@ -86,12 +86,6 @@ internal sealed class PortfolioForm : Form
         host.SetPortfolioOpen(false);
     }
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) ReleasePortfolio();
-        base.Dispose(disposing);
-    }
-
     private void ConfigureGrid()
     {
         grid.Dock = DockStyle.Fill;
@@ -256,7 +250,7 @@ internal sealed class PortfolioForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) timer.Dispose();
+        if (disposing) ReleasePortfolio();
         base.Dispose(disposing);
     }
 }

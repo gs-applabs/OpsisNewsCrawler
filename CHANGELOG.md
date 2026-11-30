@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 1 — validation correction E
+
+Exact D Windows run 46396021844 and installer, ABI, resource jobs failed at compile with CS0111 (PortfolioForm.Dispose duplicate). Consolidated timer disposal, subscription release and FX request cancellation in the original Dispose override; no second lifecycle method. Exact rerun required.
+
+
 ### GIGA PASS 1 — development toward 0.31.0 (part D: bounded persistence and non-destructive recovery)
 
 Tasks 13/17: extend existing BoundedLocalFile for bounded JSON/text and BOM migration, use it for config/import, quote history, read lists, breaking feedback, archive, market/suite catalogs and external locale files. Caps chosen for this candidate: 64 MiB per quote history file, 32 MiB configuration/archive, 16 MiB reading/feedback/market catalogue, 8 MiB locale, existing suite cap. Oversized or invalid user data is not silently overwritten: SafeFile recovery keeps unique .bad copies, blocked saves when quarantine fails; archive retains original until explicit clear. Strict typed settings import no longer passes malformed JSON through the defaults fallback; original source unchanged. Streaming unchanged-file compare avoids unbounded allocation. Preserve signed/zero raw numeric history values; analytics still excludes invalid nonpositive closes. Existing per-instrument 130/400 day limits apply on load. Task 14 (archive/retire unused instruments without losing user history) still requires explicit retention design and migration tests; do not silently delete inactive history. Additional regressions for oversize, BOM, repeated recovery and typed imports. AI rechecks consent before and after each request. Windows/ABI/installer/soak verification pending. No version bump or release.
