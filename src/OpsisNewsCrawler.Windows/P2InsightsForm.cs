@@ -18,6 +18,9 @@ public sealed class P2InsightsForm : Form
     private readonly FlatButton onlineCalendar = new();
     private readonly FlatButton eurostatCalendar = new();
     private CancellationTokenSource? calendarDownload;
+    private readonly FlatComboBox calendarAuto = new() { Width=230 };
+    private System.Windows.Forms.Timer? calendarTimer;
+    private bool autoRefreshRunning;
     private readonly FlatComboBox calendarRange = new() { Width=180 };
     private readonly FlatComboBox calendarImpact = new() { Width=180 };
     private readonly FlatComboBox calendarCountry = new() { Width=180 };
@@ -65,7 +68,7 @@ public sealed class P2InsightsForm : Form
         views.SetItems(Loc.IsGreek ?
             new[]{"Χρονολόγιο","Ομάδες ειδήσεων","Παρακολούθηση θεμάτων","Συναλλαγές χαρτοφυλακίου","Οικονομικό ημερολόγιο"}
             :new[]{"Timeline","Story clusters","Topic watchlist","Portfolio transactions","Economic calendar"},0);
-        views.SelectedIndexChanged+=(_,_)=>{if(views.SelectedIndex!=4)calendarDownload?.Cancel();Reload();};
+        views.SelectedIndexChanged+=(_,_)=>{if(views.SelectedIndex!=4)calendarDownload?.Cancel();ConfigureCalendarTimer();Reload();};
         clusterFilter.SetItems(Loc.IsGreek ? new[]{ "Όλες οι ομάδες", "Πολλαπλές ομάδες εκδοτών", "Μία ή άγνωστη ομάδα" }
             : new[]{ "All clusters", "Multiple publisher groups", "One or unknown group" },0);
         clusterFilter.Visible=false;
@@ -91,6 +94,11 @@ public sealed class P2InsightsForm : Form
         eurostatCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(true);
         eurostatCalendar.Visible=false;
         onlineCalendar.Visible=false;
+        calendarAuto.SetItems(Loc.IsGreek ? new[]{"Αυτόματη ενημέρωση: όχι","Ανά ώρα: BLS","Ανά ώρα: Eurostat","Ανά ώρα: και οι δύο"}
+            : new[]{"Auto refresh: off","Hourly: BLS","Hourly: Eurostat","Hourly: both"},0);
+        calendarAuto.AccessibleName=Loc.IsGreek?"Αυτόματη ενημέρωση όσο είναι ανοιχτό το ημερολόγιο":"Auto refresh while calendar is open";
+        calendarAuto.SelectedIndexChanged+=(_,_)=>{calendarDownload?.Cancel();ConfigureCalendarTimer();};
+        VisibleChanged+=(_,_)=>{if(!Visible)calendarDownload?.Cancel();ConfigureCalendarTimer();};
         calendarRange.SetItems(Loc.IsGreek ? new[]{ "Επόμενες 7 ημέρες", "Επόμενες 30 ημέρες", "Επόμενες 90 ημέρες", "Προηγούμενες 30 ημέρες" }
             : new[]{ "Next 7 days", "Next 30 days", "Next 90 days", "Previous 30 days" },2);
         calendarImpact.SetItems(Loc.IsGreek ? new[]{ "Όλες οι επιπτώσεις", "Επίπεδο 1+", "Επίπεδο 2+", "Επίπεδο 3" }
@@ -100,7 +108,7 @@ public sealed class P2InsightsForm : Form
         calendarCountry.SelectedIndexChanged+=(_,_)=>{if(!updatingCountries)Reload();};
         relatedCalendarNews.Text=Loc.IsGreek?"Συναφείς ειδήσεις":"Related headlines";
         relatedCalendarNews.Click+=(_,_)=>ShowRelatedCalendarNews();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,calendarAuto})
         {control.Visible=false;bar.Controls.Add(control);}
         exportCalendar.Text="ICS";
         exportCalendar.Click+=(_,_)=>ExportCalendar();
@@ -155,7 +163,7 @@ public sealed class P2InsightsForm : Form
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,calendarAuto})
             control.Visible=views.SelectedIndex==4;
         clusterFilter.Visible=views.SelectedIndex==1;
         evidence.Enabled=views.SelectedIndex==1;
@@ -452,6 +460,35 @@ public sealed class P2InsightsForm : Form
         }
     }
 
+    private void ConfigureCalendarTimer()
+    {
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarAuto.SelectedIndex<=0)
+        {
+            calendarTimer?.Stop();
+            calendarTimer?.Dispose();
+            calendarTimer=null;
+            return;
+        }
+        if(calendarTimer is not null)return;
+        calendarTimer=new System.Windows.Forms.Timer {Interval=60*60*1000};
+        calendarTimer.Tick+=async (_,_)=>await RefreshSelectedCalendarsAsync();
+        calendarTimer.Start();
+    }
+
+    private async Task RefreshSelectedCalendarsAsync()
+    {
+        if(autoRefreshRunning || calendarDownload is not null || IsDisposed || !Visible || views.SelectedIndex!=4)return;
+        autoRefreshRunning=true;
+        var selection=calendarAuto.SelectedIndex;
+        try
+        {
+            if(selection is 1 or 3)await UpdateOnlineCalendarAsync(false);
+            if(!IsDisposed && !Disposing && Visible && views.SelectedIndex==4 && calendarAuto.SelectedIndex==selection && selection is 2 or 3)
+                await UpdateOnlineCalendarAsync(true);
+        }
+        finally {autoRefreshRunning=false;}
+    }
+
     private async Task UpdateOnlineCalendarAsync(bool eurostat)
     {
         if(calendarDownload is not null || IsDisposed || views.SelectedIndex!=4)return;
@@ -462,11 +499,16 @@ public sealed class P2InsightsForm : Form
         summary.Text=Loc.IsGreek?$"Λήψη ημερολογίου {provider}…":$"Downloading {provider} schedule…";
         try
         {
-            var events=eurostat?await EconomicCalendar.FetchEurostatScheduleAsync(request.Token):await EconomicCalendar.FetchBlsScheduleAsync(request.Token);
+            var update=await EconomicCalendar.FetchUpdateAsync(eurostat,request.Token);
             if(request.IsCancellationRequested || IsDisposed || Disposing || views.SelectedIndex!=4)return;
-            host.Config.EconomicEvents=EconomicCalendar.Merge(host.Config.EconomicEvents,events);
-            host.SaveConfig();Reload();
-            summary.Text=Loc.IsGreek?$"{provider}: {events.Count} προγραμματισμένες ανακοινώσεις":$"{provider}: {events.Count} scheduled releases";
+            var merged=EconomicCalendar.ApplyUpdate(host.Config.EconomicEvents,update);
+            if(!host.Config.EconomicEvents.SequenceEqual(merged))
+            {
+                host.Config.EconomicEvents=merged;
+                host.SaveConfig();
+            }
+            Reload();
+            summary.Text=Loc.IsGreek?$"{provider}: {update.Events.Count} ανακοινώσεις · {update.CancelledIds.Count} ακυρώσεις πηγής":$"{provider}: {update.Events.Count} releases · {update.CancelledIds.Count} source cancellations";
         }
         catch(OperationCanceledException) when(request.IsCancellationRequested) { }
         catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
@@ -530,7 +572,7 @@ public sealed class P2InsightsForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if(disposing){calendarDownload?.Cancel();Theme.Changed-=ApplyLook;}
+        if(disposing){calendarDownload?.Cancel();calendarTimer?.Stop();calendarTimer?.Dispose();calendarTimer=null;Theme.Changed-=ApplyLook;}
         base.Dispose(disposing);
     }
 }

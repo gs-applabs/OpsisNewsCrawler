@@ -20,6 +20,8 @@ public sealed record EconomicEvent(string Id, string Title, string Country, Date
     public DateOnly? ScheduledDate { get; init; }
 }
 
+public sealed record EconomicScheduleUpdate(IReadOnlyList<EconomicEvent> Events, IReadOnlySet<string> CancelledIds);
+
 public static class EconomicCalendar
 {
     public const string BlsScheduleUrl = "https://www.bls.gov/schedule/news_release/bls.ics";
@@ -27,13 +29,18 @@ public static class EconomicCalendar
 
     /// <summary>Fetch the official BLS publication schedule on explicit request. No background polling.
     /// A failed or empty response is never applied to the user's existing calendar.</summary>
-    public static Task<IReadOnlyList<EconomicEvent>> FetchBlsScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null) =>
-        FetchScheduleAsync(BlsScheduleUrl, "U.S. Bureau of Labor Statistics (BLS)", "US", "bls-", false, ct, handler);
+    public static async Task<IReadOnlyList<EconomicEvent>> FetchBlsScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null) =>
+        (await FetchUpdateAsync(false, ct, handler).ConfigureAwait(false)).Events;
 
-    public static Task<IReadOnlyList<EconomicEvent>> FetchEurostatScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null) =>
-        FetchScheduleAsync(EurostatScheduleUrl, "Eurostat", "EU", "eurostat-", true, ct, handler);
+    public static async Task<IReadOnlyList<EconomicEvent>> FetchEurostatScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null) =>
+        (await FetchUpdateAsync(true, ct, handler).ConfigureAwait(false)).Events;
 
-    private static async Task<IReadOnlyList<EconomicEvent>> FetchScheduleAsync(string url, string source, string country,
+    public static Task<EconomicScheduleUpdate> FetchUpdateAsync(bool eurostat, CancellationToken ct = default, HttpMessageHandler? handler = null) =>
+        eurostat
+            ? FetchScheduleAsync(EurostatScheduleUrl, "Eurostat", "EU", "eurostat-", true, ct, handler)
+            : FetchScheduleAsync(BlsScheduleUrl, "U.S. Bureau of Labor Statistics (BLS)", "US", "bls-", false, ct, handler);
+
+    private static async Task<EconomicScheduleUpdate> FetchScheduleAsync(string url, string source, string country,
         string prefix, bool dateOnly, CancellationToken ct, HttpMessageHandler? handler)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -54,17 +61,22 @@ public static class EconomicCalendar
         var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
         if (bytes.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
         using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-        var entries = ImportIcs(reader.ReadToEnd(), source, country, dateOnly)
-            .Select(e => e with { Id = prefix + e.Id, Url = url }).ToArray();
-        if (entries.Length == 0) throw new InvalidDataException("No supported scheduled events returned.");
+        var update = ParseIcs(reader.ReadToEnd(), source, country, dateOnly);
+        var entries = update.Events.Select(e => e with { Id = prefix + e.Id, Url = url }).ToArray();
+        var cancelled = update.CancelledIds.Select(id => prefix + id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (entries.Length == 0 && cancelled.Count == 0) throw new InvalidDataException("No supported scheduled events returned.");
         ct.ThrowIfCancellationRequested();
-        return entries;
+        return new EconomicScheduleUpdate(entries, cancelled);
     }
 
     /// <summary>Stable-ID update of one calendar; the most recent dates fit the existing storage cap.</summary>
     public static List<EconomicEvent> Merge(IEnumerable<EconomicEvent> existing, IEnumerable<EconomicEvent> incoming) =>
         existing.Concat(incoming).Where(IsValid).GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.Last()).OrderBy(x => x.StartsAt).TakeLast(1000).ToList();
+
+    /// <summary>Apply explicit provider cancellations only; never infer cancellation from an absent entry.</summary>
+    public static List<EconomicEvent> ApplyUpdate(IEnumerable<EconomicEvent> existing, EconomicScheduleUpdate update) =>
+        Merge(existing.Where(e => !update.CancelledIds.Contains(e.Id)), update.Events.Where(e => !update.CancelledIds.Contains(e.Id)));
 
     public static IReadOnlyList<EconomicEvent> Upcoming(IEnumerable<EconomicEvent> entries,
         DateTimeOffset now, int days = 14) =>
@@ -119,7 +131,10 @@ public static class EconomicCalendar
     }
 
     /// <summary>Import bounded non-recurring timed VEVENT entries; no network or executable content.</summary>
-    public static IReadOnlyList<EconomicEvent> ImportIcs(string ics, string source = "iCalendar import", string country = "—", bool allowDateOnly = false)
+    public static IReadOnlyList<EconomicEvent> ImportIcs(string ics, string source = "iCalendar import", string country = "—", bool allowDateOnly = false) =>
+        ParseIcs(ics, source, country, allowDateOnly).Events;
+
+    private static EconomicScheduleUpdate ParseIcs(string ics, string source, string country, bool allowDateOnly)
     {
         ArgumentNullException.ThrowIfNull(ics);
         if (ics.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
@@ -132,6 +147,7 @@ public static class EconomicCalendar
             if (lines[^1].Length > 16384) throw new InvalidDataException("Calendar line exceeds limit.");
         }
         var result = new Dictionary<string, EconomicEvent>(StringComparer.Ordinal);
+        var cancelled = new HashSet<string>(StringComparer.Ordinal);
         var stack = new Stack<string>();
         Dictionary<string, (string Header, string Value)>? fields = null;
         var seen = 0;
@@ -162,6 +178,10 @@ public static class EconomicCalendar
                     throw new InvalidDataException("Malformed calendar component.");
                 if (stack.Count == 1 && fields is not null && value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (fields.TryGetValue("STATUS", out var status) && status.Value.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase) &&
+                        !fields.ContainsKey("RECURRENCE-ID") && fields.TryGetValue("UID", out var uid) &&
+                        !string.IsNullOrWhiteSpace(uid.Value) && uid.Value.Length <= 1024)
+                        cancelled.Add(IcsId(uid.Value));
                     var item = ParseIcsEvent(fields, source, country, allowDateOnly);
                     if (item is not null && IsValid(item)) result[item.Id] = item;
                     fields = null;
@@ -172,7 +192,7 @@ public static class EconomicCalendar
                 fields.TryAdd(name, (header, value));
         }
         if (!calendar || stack.Count != 0) throw new InvalidDataException("Malformed calendar.");
-        return result.Values.OrderBy(e => e.StartsAt).ToArray();
+        return new EconomicScheduleUpdate(result.Values.Where(e => !cancelled.Contains(e.Id)).OrderBy(e => e.StartsAt).ToArray(), cancelled);
     }
 
     private static EconomicEvent? ParseIcsEvent(Dictionary<string, (string Header, string Value)> fields,
@@ -195,12 +215,14 @@ public static class EconomicCalendar
             at = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         }
         else if (!TryIcsTime(start.Header, start.Value, out at)) return null;
-        var id = "ics-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            Encoding.UTF8.GetBytes(uid))).ToLowerInvariant();
+        var id = IcsId(uid);
         var url = Get("URL");
         return new EconomicEvent(id, title, country, at, source,
             NetGuard.IsPublicHttpUrl(url) ? url : null) { Category = "macro", ScheduledDate = scheduledDate };
     }
+
+    private static string IcsId(string uid) => "ics-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        Encoding.UTF8.GetBytes(uid))).ToLowerInvariant();
 
     private static string UnescapeIcs(string value)
     {
