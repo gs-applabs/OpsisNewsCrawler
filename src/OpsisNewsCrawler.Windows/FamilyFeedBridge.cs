@@ -42,6 +42,8 @@ public static class FamilyFeedBridge
     {
         lock (Gate)
         {
+            // A rich-only publisher also owns this key. Unregister removes both feed kinds.
+            if (PluginFeeds.FindRich(FeedKey) is not null) return false;
             var current = PluginFeeds.Find(FeedKey);
             if (current is not null && !ReferenceEquals(current, ours))
             {
@@ -82,7 +84,7 @@ public static class FamilyFeedBridge
     {
         lock (Gate)
         {
-            if (ours is not null && ReferenceEquals(PluginFeeds.Find(FeedKey), ours)) PluginFeeds.Unregister(FeedKey);
+            if (ours is not null && PluginFeeds.FindRich(FeedKey) is null && ReferenceEquals(PluginFeeds.Find(FeedKey), ours)) PluginFeeds.Unregister(FeedKey);
             ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false;
         }
     }
