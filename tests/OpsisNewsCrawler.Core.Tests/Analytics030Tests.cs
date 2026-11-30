@@ -133,6 +133,24 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task OfficialCalendarFloatingTimesUseOnlyDocumentedProviderZone()
+    {
+        const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T083000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var bls=Assert.Single((await EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(ics))).Events);
+        Assert.Equal(new DateTimeOffset(2026,12,1,13,30,0,TimeSpan.Zero),bls.StartsAt);
+        var eu=Assert.Single((await EconomicCalendar.FetchUpdateAsync(true,handler:new CalendarFixtureHandler(ics))).Events);
+        Assert.Equal(new DateTimeOffset(2026,12,1,7,30,0,TimeSpan.Zero),eu.StartsAt);
+        Assert.Empty(EconomicCalendar.ImportIcs(ics));
+        var alias=ics.Replace("DTSTART:","DTSTART;TZID=US-Eastern:");
+        Assert.Equal(bls.StartsAt,Assert.Single(EconomicCalendar.ImportIcs(alias)).StartsAt);
+        var unknown=ics.Replace("DTSTART:","DTSTART;TZID=Unknown/Zone:");
+        var error=await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(unknown)));
+        Assert.Contains("VEVENT=1",error.Message);
+        Assert.Contains("TZID=Unknown/Zone",error.Message);
+        Assert.DoesNotContain("SUMMARY:CPI",error.Message);
+    }
+
+    [Fact]
     public async Task CalendarUpdateRemovesOnlyExplicitSourceCancellations()
     {
         const string active="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T133000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
