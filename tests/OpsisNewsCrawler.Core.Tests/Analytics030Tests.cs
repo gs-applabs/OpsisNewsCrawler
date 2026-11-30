@@ -165,6 +165,47 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void IndexedArchiveMatchesLiveSearchAndInvalidatesAfterChanges()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var items = new[]
+            {
+                new NewsItem("Αθήνα αγορές", "https://n.example/1", "A", now, "Port update"),
+                new NewsItem("Port activity", "https://n.example/2", "B", now.AddMinutes(-1), "Αθήνα"),
+                new NewsItem("東京 markets", "https://n.example/3", "A", now.AddMinutes(-2), "International report"),
+                new NewsItem("po xx or xx rt", "https://n.example/4", "A", now.AddMinutes(-3), "unrelated")
+            };
+            var archive = new NewsArchive(path);
+            archive.Observe(items, now);
+            var queries = new[]
+            {
+                new NewsQuery("αθηνα port"), new NewsQuery("ort"), new NewsQuery("東京"),
+                new NewsQuery("port", Source: "A"), new NewsQuery("port", From: now),
+                new NewsQuery("port", To: now.AddMinutes(-1)), new NewsQuery("missing"), new NewsQuery(" ")
+            };
+            foreach (var query in queries)
+                Assert.Equal(NewsSearch.Find(items, query).Select(i => i.Url), archive.Search(query).Select(i => i.Url));
+
+            archive.Observe(new[] { items[0] with { Title = "New headline", Summary = "Revised" } }, now.AddMinutes(1));
+            Assert.Empty(archive.Search(new NewsQuery("αγορές")));
+            Assert.Single(archive.Search(new NewsQuery("revised")));
+            archive.Flush(now.AddMinutes(2));
+            archive = new NewsArchive(path);
+            Assert.Single(archive.Search(new NewsQuery("revised")));
+            archive.Observe(Array.Empty<NewsItem>(), now.AddDays(NewsArchive.RetentionDays + 2));
+            Assert.Empty(archive.Search(new NewsQuery("revised")));
+            archive.Observe(items, now.AddDays(NewsArchive.RetentionDays + 2));
+            Assert.NotEmpty(archive.Search(new NewsQuery("port")));
+            archive.Clear();
+            Assert.Empty(archive.Search(new NewsQuery("port")));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void ArchiveStoresSearchesRecordsChangesAndRespectsLimits()
     {
         var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
