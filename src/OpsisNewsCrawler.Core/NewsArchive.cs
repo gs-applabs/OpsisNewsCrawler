@@ -23,6 +23,7 @@ public sealed class NewsArchive
     private readonly List<ArticleChange> changes = new();
     private DateTimeOffset lastWrite = DateTimeOffset.MinValue;
     private bool dirty;
+    private bool saveBlocked;
 
     public static string DefaultPath => Path.Combine(
         CrawlerDataPaths.Root, "news-archive.json");
@@ -80,7 +81,7 @@ public sealed class NewsArchive
         lock (gate)
         {
             stories.Clear(); changes.Clear(); dirty = false;
-            try { File.Delete(path); }
+            try { File.Delete(path); saveBlocked = false; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
@@ -96,6 +97,7 @@ public sealed class NewsArchive
 
     private void Write(DateTimeOffset now)
     {
+        if (saveBlocked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -114,9 +116,7 @@ public sealed class NewsArchive
         try
         {
             if (!File.Exists(path)) return;
-            var bytes = BoundedLocalFile.Read(path, 32 * 1024 * 1024);
-            if (bytes is null) return;
-            var data = JsonSerializer.Deserialize<File_>(bytes);
+            var data = BoundedLocalFile.ReadJson<File_>(path, 32 * 1024 * 1024);
             if (data is null) return;
             foreach (var s in (data.Stories ?? new()).Where(s => s is not null && !string.IsNullOrEmpty(s.Url) && !string.IsNullOrEmpty(s.Title)).Take(MaxItems))
                 stories[s.Url] = s;
@@ -125,7 +125,8 @@ public sealed class NewsArchive
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // A damaged archive is simply empty.
+            // Retain the original until the user explicitly clears the archive.
+            saveBlocked = true;
         }
     }
 }

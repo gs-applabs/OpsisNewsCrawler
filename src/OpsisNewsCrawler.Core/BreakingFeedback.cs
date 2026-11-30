@@ -10,6 +10,7 @@ public sealed class BreakingFeedback
 {
     public const int MaxDelta = 20;
     private const int PerRejection = 4;
+    private string? blockedPath;
 
     public List<string> MutedSources { get; set; } = new();
     public List<string> MutedTopics { get; set; } = new();          // each topic: significant words joined by a space; all of them must be in the title
@@ -74,11 +75,11 @@ public sealed class BreakingFeedback
 
     public static BreakingFeedback Load(string? path = null)
     {
+        path ??= DefaultPath;
         try
         {
-            path ??= DefaultPath;
             if (!File.Exists(path)) return new BreakingFeedback();
-            var feedback = JsonSerializer.Deserialize<BreakingFeedback>(File.ReadAllText(path)) ?? new BreakingFeedback();
+            var feedback = BoundedLocalFile.ReadJson<BreakingFeedback>(path, 16 * 1024 * 1024) ?? new BreakingFeedback();
             static List<string> Clean(List<string>? entries) => (entries ?? new()).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             feedback.MutedSources = Clean(feedback.MutedSources);
             feedback.MutedTopics = Clean(feedback.MutedTopics);
@@ -90,7 +91,11 @@ public sealed class BreakingFeedback
             feedback.SourceRejections = counts;
             return feedback;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return new BreakingFeedback(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            var blocked = ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(path);
+            return new BreakingFeedback { blockedPath = blocked ? path : null };
+        }
     }
 
     public void Save(string? path = null)
@@ -98,6 +103,7 @@ public sealed class BreakingFeedback
         try
         {
             path ??= DefaultPath;
+            if (string.Equals(blockedPath, path, StringComparison.OrdinalIgnoreCase)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             SafeFile.WriteAllText(path, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }

@@ -13,6 +13,7 @@ public sealed class ReadStore
     public const int MaxEntries = 5000;
 
     private readonly string path;
+    private bool saveBlocked;
     private readonly Dictionary<string, DateTimeOffset> read = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset nextPrune = DateTimeOffset.MinValue;
 
@@ -65,21 +66,23 @@ public sealed class ReadStore
         try
         {
             if (!File.Exists(path)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, DateTimeOffset>>(File.ReadAllText(path));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, DateTimeOffset>>(path, 16 * 1024 * 1024);
             if (data is null) return;
             var cutoff = DateTimeOffset.UtcNow - Retention;
             foreach (var (url, when) in data)
                 if (!string.IsNullOrWhiteSpace(url) && when >= cutoff) read[url] = when;
             if (read.Count > MaxEntries) Trim();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            saveBlocked = ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(path);
             // A damaged file just means nothing is marked as read.
         }
     }
 
     private void Save()
     {
+        if (saveBlocked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

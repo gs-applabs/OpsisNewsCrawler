@@ -49,6 +49,7 @@ internal sealed class AnalysisForm : Form
     private Panel keyPanel = null!, askPanel = null!;
     private readonly List<AiMessage> conversation = new();
     private readonly UiRequestSlot askRequest = new();
+    private bool conversationContainsSharedData;
 
     public AnalysisForm(TickerHost host)
     {
@@ -512,6 +513,7 @@ internal sealed class AnalysisForm : Form
     {
         askRequest.Cancel();
         conversation.Clear();
+        conversationContainsSharedData = false;
         transcript.Clear();
         sendButton.Enabled = true;
     }
@@ -520,6 +522,7 @@ internal sealed class AnalysisForm : Form
     {
         if (IsDisposed || Disposing || askRequest.Busy) return;
         var text = question.Value.Trim();
+        if (!host.Config.AiShareData && conversationContainsSharedData) ResetConversation();
         var key = SecretStore.Unprotect(host.Config.AiKeyProtected);
         if (text.Length == 0 || key.Length == 0 || !sendButton.Enabled) return;
         using var lease = askRequest.Start();
@@ -532,11 +535,14 @@ internal sealed class AnalysisForm : Form
         Append(Loc.T("ai.assistant"), Loc.T("ai.thinking"));
         try
         {
-            var system = AiAssistant.SystemPrompt(Loc.IsGreek, host.Config.AiShareData ? DataBlock() : null);
+            var share = host.Config.AiShareData;
+            conversationContainsSharedData |= share;
+            var system = AiAssistant.SystemPrompt(Loc.IsGreek, share ? DataBlock() : null);
             // Keep complete user/assistant turns; do not start a bounded request with an orphaned assistant reply.
             var history = conversation.TakeLast(19).ToList();
             var answer = await (ask ?? AiAssistant.AskAsync)(key, host.Config.AiModel, system, history, lease.Token);
             if (!Current()) return;
+            if (!host.Config.AiShareData && conversationContainsSharedData) { ResetConversation(); return; }
             conversation.Add(new AiMessage("assistant", answer));
             if (conversation.Count > 20) conversation.RemoveRange(0, conversation.Count - 20);
             ReplaceLast(answer);

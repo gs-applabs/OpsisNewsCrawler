@@ -32,6 +32,8 @@ public sealed class FeedCategory
 /// </summary>
 public sealed class AppConfig
 {
+    public const int MaxConfigBytes = 32 * 1024 * 1024;
+    private string? blockedRecoveryPath;
     public const int MinRefreshSeconds = 30;
     public const int MaxRefreshSeconds = 3600;
     public const int MinScrollSpeed = 10;
@@ -446,7 +448,7 @@ public sealed class AppConfig
     }
 
     public FeedCategory? FindCategory(string? id) =>
-        Categories.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+        Categories?.FirstOrDefault(c => c is not null && string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
 
     public int RefreshIntervalSeconds => Math.Clamp(NewsRefreshSeconds, MinRefreshSeconds, MaxRefreshSeconds);
 
@@ -482,13 +484,13 @@ public sealed class AppConfig
                 return config;
             }
 
-            config = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path), JsonOptions) ?? new AppConfig();
+            config = BoundedLocalFile.ReadJson<AppConfig>(path, MaxConfigBytes, JsonOptions) ?? throw new JsonException("settings cannot be null");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             // An unreadable file is kept as config.json.bad instead of being overwritten by the defaults.
-            if (ex is JsonException or NotSupportedException) SafeFile.KeepAsBad(path);
-            config = new AppConfig();
+            var recovered = ex is (JsonException or NotSupportedException) && SafeFile.TryKeepAsBad(path);
+            config = new AppConfig { blockedRecoveryPath = recovered ? null : path };
         }
 
         config.Normalize();
@@ -547,12 +549,23 @@ public sealed class AppConfig
         }
     }
 
+    /// <summary>Strict import: invalid typed JSON is never converted into default settings.
+    /// The chosen source is not modified and the installer handoff is not consumed.</summary>
+    public static AppConfig ReadForImport(string path)
+    {
+        var config = BoundedLocalFile.ReadJson<AppConfig>(path, MaxConfigBytes, JsonOptions)
+            ?? throw new JsonException("settings cannot be null");
+        config.Normalize();
+        return config;
+    }
+
     public void Save(string? path = null) => TrySave(path);
 
     /// <summary>Saves like <see cref="Save"/> (a failure never crashes the ticker) but tells the caller whether the file was really written, so a multi-step change can roll back.</summary>
     public bool TrySave(string? path = null)
     {
         path ??= DefaultPath;
+        if (string.Equals(blockedRecoveryPath, path, StringComparison.OrdinalIgnoreCase)) return false;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -614,7 +627,15 @@ public sealed class AppConfig
         Watchlist = (Watchlist ?? new()).Where(i => i is not null && !string.IsNullOrWhiteSpace(i.Code)).ToList();
         foreach (var d in QuoteInstrument.Defaults())
             if (!Watchlist.Any(i => i.Source == d.Source && string.Equals(i.Code, d.Code, StringComparison.OrdinalIgnoreCase))) Watchlist.Add(d);
-        foreach (var w in Watchlist.Where(w => w.Source == QuoteSource.Athens && string.IsNullOrEmpty(w.Market))) w.Market = "XATH";
+        foreach (var w in Watchlist)
+        {
+            w.Symbol ??= w.Code;
+            w.NameEl ??= w.Symbol;
+            w.NameEn ??= w.Symbol;
+            w.Unit ??= "";
+            w.Market ??= "";
+            if (w.Source == QuoteSource.Athens && string.IsNullOrEmpty(w.Market)) w.Market = "XATH";
+        }
         // Collapse duplicates saved by older settings panels. Preserve the user's enabled choice
         // if any duplicate was enabled, and keep distinct markets separate.
         Watchlist = Watchlist
@@ -632,7 +653,7 @@ public sealed class AppConfig
             .Take(50).ToList();
         TopicWatch.EnsureStableIds(TopicWatches);
         EconomicEvents = (EconomicEvents ?? new()).Where(x => x is not null &&
-            !string.IsNullOrWhiteSpace(x.Title) && x.Id.Length is >0 and <=100 &&
+            !string.IsNullOrWhiteSpace(x.Title) && x.Id is { Length: >0 and <=100 } &&
             x.Impact is >=0 and <=3).DistinctBy(x=>x.Id).OrderBy(x=>x.StartsAt).TakeLast(1000).ToList();
         PortfolioTransactions = (PortfolioTransactions ?? new()).Where(x => x is not null &&
             !string.IsNullOrWhiteSpace(x.InstrumentKey) && x.Units > 0 && x.Fees >= 0 && x.UnitPrice >= 0)
@@ -677,7 +698,8 @@ public sealed class AppConfig
         MainSlotA = BarSpec.Clean(MainSlotA, Exists); MainSlotB = BarSpec.Clean(MainSlotB, Exists);
         SecondSlotA = BarSpec.Clean(SecondSlotA, Exists); SecondSlotB = BarSpec.Clean(SecondSlotB, Exists);
         MiniSlotA = BarSpec.Clean(MiniSlotA, Exists); MiniSlotB = BarSpec.Clean(MiniSlotB, Exists);
-        foreach (var m in MonitorBars ??= new()) { m.SlotA = BarSpec.Clean(m.SlotA, Exists); m.SlotB = BarSpec.Clean(m.SlotB, Exists); }
+        MonitorBars = (MonitorBars ?? new()).Where(m => m is not null).ToList();
+        foreach (var m in MonitorBars) { m.SlotA = BarSpec.Clean(m.SlotA, Exists); m.SlotB = BarSpec.Clean(m.SlotB, Exists); }
         WeatherFields = (WeatherFields ?? new()).Select(f => (f ?? "").Trim().ToLowerInvariant())
             .Where(f => f is "wind" or "humidity" or "feels" or "rain" or "cloud" or "pressure" or "gusts").Distinct().ToList();
         WidgetProfiles = WidgetStudio.CleanAll(WidgetProfiles);

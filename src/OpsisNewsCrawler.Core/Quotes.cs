@@ -108,6 +108,8 @@ public sealed class QuoteStore
     private readonly string backfillPath;
     private readonly Dictionary<string, string> backfill = new(StringComparer.OrdinalIgnoreCase);
     private bool daysDirty, candlesDirty, backfillDirty;
+    private bool daysBlocked, candlesBlocked, backfillBlocked;
+    private const int MaxHistoryBytes = 64 * 1024 * 1024;
     private DateTimeOffset lastSaveAttempt = DateTimeOffset.MinValue;
     public static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(1);
 
@@ -123,22 +125,26 @@ public sealed class QuoteStore
         try
         {
             if (!File.Exists(this.path)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, decimal>>>(File.ReadAllText(this.path));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, Dictionary<string, decimal>>>(this.path, MaxHistoryBytes);
             if (data is null) return;
             foreach (var (code, perDay) in data)
             {
                 if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
                 var series = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
-                foreach (var (day, close) in perDay.Where(p => !string.IsNullOrWhiteSpace(p.Key) && p.Value > 0)
+                foreach (var (day, close) in perDay.Where(p => !string.IsNullOrWhiteSpace(p.Key))
                     .OrderBy(p => p.Key, StringComparer.Ordinal).TakeLast(130))
                     series[day] = close;
                 if (series.Count > 0) days[code] = series;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            daysBlocked = RecoveryBlocked(this.path, ex);
         }
     }
+
+    private static bool RecoveryBlocked(string file, Exception ex) =>
+        ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(file);
 
     /// <summary>Last price seen on a given day (yyyyMMdd).</summary>
     public void Record(string code, string day, decimal price)
@@ -228,30 +234,32 @@ public sealed class QuoteStore
         try
         {
             if (File.Exists(backfillPath))
-                foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(backfillPath)) ?? new())
+                foreach (var (k, v) in BoundedLocalFile.ReadJson<Dictionary<string, string>>(backfillPath, MaxHistoryBytes) ?? new())
                     if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v)) backfill[k] = v;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            backfillBlocked = RecoveryBlocked(backfillPath, ex);
         }
         try
         {
             if (!File.Exists(candlePath)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, decimal[]>>>(File.ReadAllText(candlePath));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, Dictionary<string, decimal[]>>>(candlePath, MaxHistoryBytes);
             if (data is null) return;
             foreach (var (code, perDay) in data)
             {
                 if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
                 var cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
                 foreach (var (day, v) in perDay.OrderBy(p => p.Key, StringComparer.Ordinal))
-                    if (!string.IsNullOrWhiteSpace(day) && v is { Length: >= 5 } && v[0] > 0 && v[1] > 0 && v[2] > 0 && v[3] > 0)
+                    if (!string.IsNullOrWhiteSpace(day) && v is { Length: >= 5 })
                         cs[day] = new Candle(day, v[0], v[1], v[2], v[3], v[4] != 0);
                 while (cs.Count > 400) cs.Remove(cs.Keys.First());
                 if (cs.Count > 0) candles[code] = cs;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            candlesBlocked = RecoveryBlocked(candlePath, ex);
         }
     }
 
@@ -294,18 +302,18 @@ public sealed class QuoteStore
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 // Hold the store gate through the commit so concurrent providers cannot overwrite a newer snapshot.
-                if (daysDirty)
+                if (daysDirty && !daysBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(path, JsonSerializer.Serialize(days));
                     daysDirty = false;
                 }
-                if (candlesDirty)
+                if (candlesDirty && !candlesBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(candlePath, JsonSerializer.Serialize(candles.ToDictionary(kv => kv.Key,
                         kv => kv.Value.ToDictionary(d => d.Key, d => new[] { d.Value.Open, d.Value.High, d.Value.Low, d.Value.Close, d.Value.Exact ? 1m : 0m }))));
                     candlesDirty = false;
                 }
-                if (backfillDirty)
+                if (backfillDirty && !backfillBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(backfillPath, JsonSerializer.Serialize(backfill));
                     backfillDirty = false;

@@ -2010,26 +2010,8 @@ public sealed partial class SettingsPanel : UserControl
 
         try
         {
-            // Validate the JSON before AppConfig.Load applies defaults; malformed imports must never silently
-            // replace the user's current configuration with a fresh default profile.
-            using (var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(dialog.FileName)))
-            {
-                if (document.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object)
-                    throw new System.Text.Json.JsonException("The settings file must contain a JSON object.");
-            }
-            var tempDirectory = Path.Combine(Path.GetTempPath(), "OpsisNewsCrawlerImport", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(tempDirectory);
-            AppConfig imported;
-            try
-            {
-                var tempConfig = Path.Combine(tempDirectory, "config.json");
-                File.Copy(dialog.FileName, tempConfig, overwrite: true);
-                imported = AppConfig.Load(tempConfig);
-            }
-            finally
-            {
-                try { Directory.Delete(tempDirectory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
+            // Strict typed validation, without fallback to defaults or modifying the source file.
+            var imported = AppConfig.ReadForImport(dialog.FileName);
             foreach (var property in typeof(AppConfig).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
             {
                 if (!property.CanRead || property.SetMethod is null || !property.SetMethod.IsPublic || property.GetIndexParameters().Length != 0) continue;

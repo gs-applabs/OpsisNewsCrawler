@@ -47,4 +47,35 @@ public sealed class PersistenceRecoveryTests
         }
         finally { Directory.Delete(dir, true); }
     }
+    [Fact]
+    public void RecoveryPreservesPreviousBadCopiesAndMalformedOriginal()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "later.json");
+            File.WriteAllText(path + ".bad", "first damaged copy");
+            File.WriteAllText(path, "second damaged copy");
+            Assert.Empty(new ReadLaterStore(path).Items);
+            Assert.Equal("first damaged copy", File.ReadAllText(path + ".bad"));
+            Assert.Contains(Directory.GetFiles(dir), f => f.StartsWith(path + ".bad.") && File.ReadAllText(f) == "second damaged copy");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void InvalidTypedSettingsCannotBecomeDefaultsDuringImport()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            const string damaged = """{"NewsRefreshSeconds":"not a number"}""";
+            File.WriteAllText(path, damaged);
+            Assert.Throws<System.Text.Json.JsonException>(() => AppConfig.ReadForImport(path));
+            Assert.Equal(damaged, File.ReadAllText(path));
+        }
+        finally { File.Delete(path); }
+    }
+
 }
