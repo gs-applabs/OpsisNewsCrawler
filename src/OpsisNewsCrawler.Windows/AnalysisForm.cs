@@ -50,6 +50,7 @@ internal sealed class AnalysisForm : Form
     private readonly List<AiMessage> conversation = new();
     private readonly UiRequestSlot askRequest = new();
     private bool conversationContainsSharedData;
+    private bool analysisReleased;
 
     public AnalysisForm(TickerHost host)
     {
@@ -76,11 +77,7 @@ internal sealed class AnalysisForm : Form
         LoadItems();
         nav.SelectedIndexChanged += (_, _) => Refill();
         host.QuotesUpdated += OnQuotes;
-        FormClosed += (_, _) =>
-        {
-            host.QuotesUpdated -= OnQuotes;
-            askRequest.Cancel();
-        };
+        FormClosed += (_, _) => ReleaseAnalysis();
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && !question.ContainsFocus) Close(); };
         HandleCreated += (_, _) => Theme.ApplyTitleBar(this);
@@ -93,10 +90,35 @@ internal sealed class AnalysisForm : Form
     /// <summary>Test aid: the page shown first (0 chart, 1 back-test, 2 fear &amp; greed, 3 assistant).</summary>
     public void ShowPage(int index) => nav.SelectedIndex = index;
 
+    private void ReleaseAnalysis()
+    {
+        if (analysisReleased) return;
+        analysisReleased = true;
+        host.QuotesUpdated -= OnQuotes;
+        askRequest.Cancel();
+        conversation.Clear();
+        conversationContainsSharedData = false;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ReleaseAnalysis();
+        base.Dispose(disposing);
+    }
+
     private void OnQuotes()
     {
-        if (IsDisposed) return;
-        BeginInvoke(new Action(() => { LoadItems(); Refill(); }));
+        if (analysisReleased || IsDisposed || Disposing || !IsHandleCreated) return;
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                if (analysisReleased || IsDisposed || Disposing) return;
+                LoadItems();
+                Refill();
+            }));
+        }
+        catch (InvalidOperationException) when (analysisReleased || IsDisposed || Disposing || !IsHandleCreated) { }
     }
 
     // ---- instruments ---------------------------------------------------------------------------------------------
@@ -520,13 +542,14 @@ internal sealed class AnalysisForm : Form
 
     internal async Task SendAsync(Func<string, string, string, IReadOnlyList<AiMessage>, CancellationToken, Task<string>>? ask = null)
     {
-        if (IsDisposed || Disposing || askRequest.Busy) return;
+        if (analysisReleased || IsDisposed || Disposing || askRequest.Busy) return;
         var text = question.Value.Trim();
         if (!host.Config.AiShareData && conversationContainsSharedData) ResetConversation();
-        var key = SecretStore.Unprotect(host.Config.AiKeyProtected);
+        var protectedKey = host.Config.AiKeyProtected;
+        var key = SecretStore.Unprotect(protectedKey);
         if (text.Length == 0 || key.Length == 0 || !sendButton.Enabled) return;
         using var lease = askRequest.Start();
-        bool Current() => askRequest.IsCurrent(lease) && !IsDisposed && !Disposing;
+        bool Current() => askRequest.IsCurrent(lease) && !analysisReleased && !IsDisposed && !Disposing;
         sendButton.Enabled = false;
         question.Value = "";
         Append(Loc.T("ai.you"), text);
@@ -542,7 +565,9 @@ internal sealed class AnalysisForm : Form
             var history = conversation.TakeLast(19).ToList();
             var answer = await (ask ?? AiAssistant.AskAsync)(key, host.Config.AiModel, system, history, lease.Token);
             if (!Current()) return;
-            if (!host.Config.AiShareData && conversationContainsSharedData) { ResetConversation(); return; }
+            if ((!host.Config.AiShareData && conversationContainsSharedData) ||
+                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+            { ResetConversation(); return; }
             conversation.Add(new AiMessage("assistant", answer));
             if (conversation.Count > 20) conversation.RemoveRange(0, conversation.Count - 20);
             ReplaceLast(answer);
@@ -550,6 +575,9 @@ internal sealed class AnalysisForm : Form
         catch (AiException ex)
         {
             if (!Current()) return;
+            if ((!host.Config.AiShareData && conversationContainsSharedData) ||
+                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+            { ResetConversation(); return; }
             if (conversation.Count > 0 && ReferenceEquals(conversation[^1], message)) conversation.RemoveAt(conversation.Count - 1);
             ReplaceLast(Loc.T("ai.error", ex.Message));
         }

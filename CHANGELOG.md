@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 1 — staged lifecycle regression F
+
+Preflight: E integrates the existing PortfolioForm.Dispose; its Windows/ABI/installer/soak runs remain independent. Found AnalysisForm direct Dispose did not cancel AI or unsubscribe QuotesUpdated, and pending replies could survive an external key replacement. One idempotent release path, guarded posted quote updates, late-response key check; no new service. Geo additions now allow reselecting existing custom places at the configured capacity, deduplicate chosen IDs and resolve names only for genuinely new locations. Two offline Windows STA regressions drive real forms with injected completed tasks: leave weather page with pending search; revoke sharing, discard late reply, start fresh context and directly dispose. Staged for validation after E, no release.
+
+
 ### GIGA PASS 1 — validation correction E
 
 Exact D Windows run 46396021844 and installer, ABI, resource jobs failed at compile with CS0111 (PortfolioForm.Dispose duplicate). Consolidated timer disposal, subscription release and FX request cancellation in the original Dispose override; no second lifecycle method. Exact rerun required.

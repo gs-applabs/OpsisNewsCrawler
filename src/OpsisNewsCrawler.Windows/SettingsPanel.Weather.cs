@@ -298,8 +298,13 @@ public sealed partial class SettingsPanel
         {
             // Resolve names first; cancellation must not leave partially applied settings.
             var additions = new List<GreekCity>();
-            foreach (var place in chosen.Take(Math.Max(0, GreekCities.MaxCustom - workCustom.Count)))
+            var remaining = Math.Max(0, GreekCities.MaxCustom - workCustom.Count);
+            foreach (var place in chosen.GroupBy(p => p.CityId).Select(g => g.First()))
             {
+                var existing = workCustom.FirstOrDefault(c => c.Id == place.CityId);
+                if (existing is not null) { additions.Add(existing); continue; }
+                if (remaining <= 0) continue;
+                remaining--;
                 var other = place.OpenMeteoId is { } id ? await GeoSearch.NameInAsync(id, greek ? "en" : "el", lease.Token) : null;
                 if (!GeoCurrent(lease)) return;
                 additions.Add(greek ? GeoSearch.ToCity(place, place.Name, other) : GeoSearch.ToCity(place, other, place.Name));
