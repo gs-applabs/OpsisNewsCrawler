@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/economic-calendar-acceptance.yml'
       - 'tests/OpsisNewsCrawler.Core.Tests/EconomicCalendarLiveAcceptanceTests.cs'
+      - 'src/OpsisNewsCrawler.Core/EconomicCalendar.cs'
   workflow_dispatch:
 permissions:
   contents: read
