@@ -112,6 +112,26 @@ public static class EconomicCalendar
             ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + (greek ? " · Ώρα άγνωστη" : " · Time unknown")
             : entry.StartsAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 
+    /// <summary>Actual minus forecast and actual minus previous, in the explicitly declared unit.
+    /// Only unambiguous invariant numeric fields are accepted; no inferred units, magnitude or sentiment.</summary>
+    public static (decimal? ForecastDelta, decimal? PreviousDelta) ReleaseDeltas(EconomicEvent entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.Unit) || entry.Unit.Length > 40) return (null, null);
+        const NumberStyles styles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+        static decimal? Parse(string? text) => text is { Length: > 0 and <= 40 } &&
+            decimal.TryParse(text.Trim(), styles, CultureInfo.InvariantCulture, out var value) ? value : null;
+        var actual = Parse(entry.Actual);
+        if (actual is null) return (null, null);
+        decimal? Delta(string? other)
+        {
+            var value = Parse(other);
+            if (value is null) return null;
+            try { return actual.Value - value.Value; }
+            catch (OverflowException) { return null; }
+        }
+        return (Delta(entry.Forecast), Delta(entry.Previous));
+    }
+
     /// <summary>Headline similarity only, not causality or verified coverage.</summary>
     public static IReadOnlyList<NewsItem> RelatedNews(EconomicEvent entry, IEnumerable<NewsItem> news)
     {
