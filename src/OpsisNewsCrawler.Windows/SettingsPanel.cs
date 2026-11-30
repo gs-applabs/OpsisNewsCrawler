@@ -146,6 +146,7 @@ public sealed partial class SettingsPanel : UserControl
     private readonly System.Windows.Forms.Timer sourceTimer = new() { Interval = 3000 };
     private List<QuoteInstrument> visibleStocks = new();
     private readonly Dictionary<string, IReadOnlyList<QuoteInstrument>> catalogs = new();
+    private readonly HashSet<string> catalogChecks = new(StringComparer.Ordinal);
     private string SelectedMic => EuronextCatalog.Markets[Math.Clamp(marketCombo.SelectedIndex, 0, EuronextCatalog.Markets.Count - 1)].Mic;
 
     // Look
@@ -1183,10 +1184,11 @@ public sealed partial class SettingsPanel : UserControl
         var mic = SelectedMic;
         var cached = EuronextCatalog.LoadCached(mic);
         // Remember whether this market has already been checked before storing the new snapshot.
-        var previouslyLoaded = catalogs.ContainsKey(mic);
+        var previouslyLoaded = catalogChecks.Contains(mic);
         catalogs[mic] = cached;
         if (!force && (cached.Count > 0 || mic == "XATH" && previouslyLoaded))
         {
+            catalogChecks.Add(mic);
             ShowStocks();
             return;
         }
@@ -1203,6 +1205,7 @@ public sealed partial class SettingsPanel : UserControl
             var list = await EuronextCatalog.FetchAsync(mic, progress, lease.Token);
             if (!Current()) return;
             catalogs[mic] = list;
+            catalogChecks.Add(mic);
             ShowStocks();
             if (list.Count == 0) stockStatus.Text = L("msg.listFailed");
         }
