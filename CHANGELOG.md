@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 24 (2026-11-30)
+
+- Family feed ownership: reviewed the existing FamilyFeedBridge, TickerHost call sites, shared PluginFeeds contract mirror, and FamilyFeedBridgeTests at main `f35d5c02`. A rich-only in-process publisher was not recognized by the bridge, and the shared Unregister method removes both text and rich entries. The existing bridge now defers to rich publishers during Sync and avoids unregistering their feed during Reset. Added two regression cases for rich-only and later rich publishers, file expiry, reset, and fallback recovery. No new service, scheduler, ABI or version change. Existing shared registry operations are not atomic across the separate Find/Unregister calls; concurrent publisher mutation remains a host/ABI review item. No Windows validation claimed yet; prior overlap evidence is historical and its raw artifact was not re-read in this pass. Standalone writer interoperability and current OPSIS 3.0 host acceptance remain open.
+
+
 ## 0.30.0 — candidate maintenance (2026-11-27)
 
 - Reorganized settings and fixed independent taskbar background material selection, primary/secondary appearance routing, visibility recovery, and repeated compositor updates. Added real HWND and UI action regression checks.
