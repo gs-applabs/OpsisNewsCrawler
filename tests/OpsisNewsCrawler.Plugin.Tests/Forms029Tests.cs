@@ -166,7 +166,7 @@ public sealed class Forms029Tests
             var next = new TaskCompletionSource<string>();
             CancellationToken second = default;
             var pendingNext = form.SendAsync((_, _, _, history, ct) =>
-            { second = ct; Assert.Single(history); Assert.Equal("new-question", history[0].Content); return next.Task; });
+            { second = ct; Assert.Single(history); Assert.Equal("new-question", history[0].Text); return next.Task; });
             Assert.True(second.CanBeCanceled);
             form.Dispose();
             Assert.True(second.IsCancellationRequested);
