@@ -666,12 +666,14 @@ end;
 
 function EndProgramsIn(const Dir: String; AllowForce: Boolean): Boolean;
 var
-  Pids: TArrayOfString;
+  Pids, Signalled: TArrayOfString;
   Wnd: HWND;
   Pid: Cardinal;
-  I, Attempt, ResultCode, Scanned: Integer;
+  I, J, Attempt, ResultCode, Scanned, N: Integer;
+  AlreadySignalled: Boolean;
 begin
   Result := False;
+  SetLength(Signalled, 0);
   try
     Pids := InstalledProcesses(Dir);
     if GetArrayLength(Pids) = 0 then
@@ -681,7 +683,12 @@ begin
     end;
     for I := 0 to GetArrayLength(Pids) - 1 do
       if RequestShutdownSignal(Pids[I]) then
-        Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I])
+      begin
+        Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I]);
+        N := GetArrayLength(Signalled);
+        SetLength(Signalled, N + 1);
+        Signalled[N] := Pids[I];
+      end
       else
         Log('No shutdown event for installed Crawler PID ' + Pids[I] + '; checking legacy windows');
     Wnd := FindCrawlerWindow(0, 0, 0, '{#MyAppName}');
@@ -708,6 +715,22 @@ begin
       begin
         Result := True;
         Exit;
+      end;
+      // A process still initializing can register its PID event after the first check.
+      // Retry only verified installed images that have not yet received the signal.
+      for I := 0 to GetArrayLength(Pids) - 1 do
+      begin
+        AlreadySignalled := False;
+        for J := 0 to GetArrayLength(Signalled) - 1 do
+          if Signalled[J] = Pids[I] then AlreadySignalled := True;
+        if not AlreadySignalled then
+          if RequestShutdownSignal(Pids[I]) then
+          begin
+            Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I]);
+            N := GetArrayLength(Signalled);
+            SetLength(Signalled, N + 1);
+            Signalled[N] := Pids[I];
+          end;
       end;
     end;
     if AllowForce then

@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 1K — hidden installer startup race correction
+
+Frozen 410ebba Windows 776 Core +100 Plugin=876, zero warnings/errors and duplicate groups; ABI and short soak passed. Installer 46408509730 hidden candidate failed safely: Inno log had no PID shutdown event, legacy window search found no close target, no program files replaced. Exact cause of missing event not established; source registered only after host startup. Register existing listener before host construction, latch early UI signal until cleanup ready, guarantee exit path through finally; Inno retries only not-yet-signalled verified installed PIDs in its existing bounded close loop. E2E waits for actual event readiness (30s, no force) and retains failure app log. Added source ordering regression; existing real wait test stays. New exact installer/build/ABI/soak gates required; no release.
+
+
 ### GIGA PASS 1J — close remaining bounded local import paths
 
 Cross-check default-branch File.ReadAllText callers against exact staged source: the two remaining production call sites were the economic calendar import (stat/read race) and update-result seen marker. Reuse BoundedLocalFile for actual 1 MB calendar byte bound and 4 KiB marker, SafeFile for marker commit. Existing user import/error handling unchanged; no new storage engine. Exact final candidate validation required.

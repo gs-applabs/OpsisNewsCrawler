@@ -212,6 +212,18 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
+        // Register immediately after owning the standalone mutex, before slow startup or dialogs.
+        // The callback is marshalled to the UI thread; if initialization is still in progress,
+        // latch the request until the host/tray cleanup path is fully constructed.
+        Action? shutdownWhenReady = null;
+        bool shutdownPending = false;
+        using var shutdownListener = InstallerShutdownListener.TryCreate(
+            SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext(), () =>
+            {
+                if (shutdownWhenReady is null) shutdownPending = true;
+                else shutdownWhenReady();
+            });
+
         var configAt = Array.IndexOf(args, "--config");
         using var host = new TickerHost(configAt >= 0 && configAt + 1 < args.Length ? args[configAt + 1] : null);
         var settings = new Lazy<SettingsForm>(() => new SettingsForm(host));
@@ -277,10 +289,15 @@ internal static class Program
         {
             if (exiting) return;
             exiting = true;
-            if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
-            host.Stop();
-            tray.Visible = false;
-            context.ExitThread();
+            try
+            {
+                if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
+            }
+            finally
+            {
+                try { host.Stop(); }
+                finally { tray.Visible = false; context.ExitThread(); }
+            }
         }
         var menuExit = menu.Items.Add(Loc.T("tray.exit"), null, (_, _) => RequestExit());
         tray.ContextMenuStrip = menu;
@@ -390,9 +407,12 @@ internal static class Program
             int.TryParse(args[probeAt + 2], out var seconds))
             probe = new ResourceProbe(host, args[probeAt + 1], seconds, startupTimestamp);
         // No MainForm.Show: disabled bars stay hidden.
-        using var shutdownListener = InstallerShutdownListener.TryCreate(
-            SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext(), RequestExit);
-        try { Application.Run(context); }
+        shutdownWhenReady = RequestExit;
+        try
+        {
+            if (shutdownPending) RequestExit();
+            else Application.Run(context);
+        }
         finally
         {
             if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
