@@ -1,5 +1,7 @@
+# Baseline Chronikologio pin from OPSIS RC2-R2 workflow; current e100ed1 failed two UI audits (run 46409953816).
+# This run does not certify current Chronikologio.
 # Certification-only branch: reuse Opsis RC2-R2 actual plugin compatibility job with all sources pinned.
-# Runtime source is exactly 410ebba6b05703174be4d96e4f482cb2560ca5d4; no source patch or publication here.
+# Runtime source is exactly 101558a1bf660328dc8c09620d63db4cd7d46dbc; no source patch or publication here.
 name: Frozen GIGA1 real Opsis 3 host and source security
 on:
   push:
@@ -20,13 +22,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: gs-applabs/OpsisNewsCrawler
-          ref: '410ebba6b05703174be4d96e4f482cb2560ca5d4'
+          ref: '101558a1bf660328dc8c09620d63db4cd7d46dbc'
           path: _compat/crawler
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: gs-applabs/san-shmera
-          ref: 'e100ed17a55839d42a9f10efd5196209c878a1e6'
+          ref: '1a2ef201e7fc2748e56379aa62973f3743c3bf96'
           path: _compat/chronikologio
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
@@ -43,7 +45,7 @@ jobs:
             crawler = (git -C _compat/crawler rev-parse HEAD).Trim()
             chronikologio = (git -C _compat/chronikologio rev-parse HEAD).Trim()
           }
-          if ($refs.host -ne 'bfa58869cfd501d1f224fca361361984eee08c9f' -or $refs.crawler -ne '410ebba6b05703174be4d96e4f482cb2560ca5d4' -or $refs.chronikologio -ne 'e100ed17a55839d42a9f10efd5196209c878a1e6') { throw 'Unexpected source identity' }
+          if ($refs.host -ne 'bfa58869cfd501d1f224fca361361984eee08c9f' -or $refs.crawler -ne '101558a1bf660328dc8c09620d63db4cd7d46dbc' -or $refs.chronikologio -ne '1a2ef201e7fc2748e56379aa62973f3743c3bf96') { throw 'Unexpected source identity' }
           $refs | ConvertTo-Json | Set-Content compat-results/source-identities.json
           $refs | ConvertTo-Json
       - name: Check source and test-suite consistency
@@ -147,7 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: '410ebba6b05703174be4d96e4f482cb2560ca5d4'
+          ref: '101558a1bf660328dc8c09620d63db4cd7d46dbc'
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
