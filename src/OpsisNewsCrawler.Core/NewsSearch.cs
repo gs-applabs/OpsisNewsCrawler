@@ -4,8 +4,8 @@ namespace OpsisNewsCrawler.Core;
 public sealed record NewsQuery(string? Text = null, DateTimeOffset? From = null, DateTimeOffset? To = null, string? Source = null, TopicWatch? Topic = null);
 
 /// <summary>
-/// N10: search over the headlines and summaries in memory (the cached news of the current run). It does not fetch anything and keeps no index of its own;
-/// the offline full-text index of N39 would replace the scan below with the same query type.
+/// N10/N39: shared search and ranking over headlines and summaries. The optional archive can
+/// prefilter with a bounded in-memory substring index; exact matching and ranking stay here.
 /// </summary>
 public static class NewsSearch
 {
@@ -25,8 +25,8 @@ public static class NewsSearch
             var score = 0;
             if (terms.Length > 0)
             {
-                var title = Breaking.Normalize(item.Title).ToLowerInvariant();
-                var body = Breaking.Normalize(item.Summary ?? "").ToLowerInvariant();
+                var title = NormalizeText(item.Title);
+                var body = NormalizeText(item.Summary ?? "");
                 var ok = true;
                 foreach (var t in terms)
                 {
@@ -47,9 +47,69 @@ public static class NewsSearch
         return ranked.Take(MaxResults).ToArray();
     }
 
-    private static string[] Terms(string? text) =>
+    private static string NormalizeText(string text) => Breaking.Normalize(text).ToLowerInvariant();
+
+    // N39: hashed bigram postings. Collisions only admit extra candidates; Find verifies
+    // every term exactly. Fixed bucket count bounds memory regardless of vocabulary or language.
+    // 1024 * ceil(5000 / 64) * 8 = 647168 bytes of postings at the archive cap.
+    internal sealed class ArchiveIndex
+    {
+        private const int BucketCount = 1024;
+        private readonly NewsItem[] items;
+        private readonly int words;
+        private readonly ulong[] postings;
+
+        internal ArchiveIndex(NewsItem[] items)
+        {
+            this.items = items;
+            words = (items.Length + 63) / 64;
+            postings = new ulong[BucketCount * words];
+            for (var i = 0; i < items.Length; i++)
+            {
+                Add(NormalizeText(items[i].Title), i);
+                Add(NormalizeText(items[i].Summary ?? ""), i);
+            }
+        }
+
+        private static int Bucket(char a, char b) => ((a * 397) ^ b) & (BucketCount - 1);
+
+        private void Add(string text, int item)
+        {
+            for (var i = 1; i < text.Length; i++)
+                postings[Bucket(text[i - 1], text[i]) * words + item / 64] |= 1UL << (item % 64);
+        }
+
+        internal IEnumerable<NewsItem> Candidates(string[] terms)
+        {
+            if (terms.Length == 0) return items;
+            var buckets = new HashSet<int>();
+            foreach (var term in terms)
+                for (var i = 1; i < term.Length; i++)
+                    buckets.Add(Bucket(term[i - 1], term[i]));
+            var matches = new List<NewsItem>();
+            for (var w = 0; w < words; w++)
+            {
+                var bits = ulong.MaxValue;
+                foreach (var bucket in buckets)
+                {
+                    bits &= postings[bucket * words + w];
+                    if (bits == 0) break;
+                }
+                while (bits != 0)
+                {
+                    var bit = System.Numerics.BitOperations.TrailingZeroCount(bits);
+                    var index = w * 64 + bit;
+                    if (index < items.Length) matches.Add(items[index]);
+                    bits &= bits - 1;
+                }
+            }
+            return matches;
+        }
+    }
+
+    internal static string[] Terms(string? text) =>
         string.IsNullOrWhiteSpace(text)
             ? Array.Empty<string>()
-            : Breaking.Normalize(text.Length > 200 ? text[..200] : text).ToLowerInvariant()
+            : NormalizeText(text.Length > 200 ? text[..200] : text)
                 .Split(new[] { ' ', '\t', ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Where(t => t.Length >= 2).Distinct().Take(8).ToArray();
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 26 (2026-11-30)
+
+- N39: implemented demand-built bounded in-memory full-text substring candidate index in existing NewsSearch/NewsArchive. Hashed bigram postings use at most 632 KiB for 5,000 archived stories (excluding existing snapshot references/objects); hash collisions are verified by the unchanged exact normalized match, source/date/topic filters and ranking. Build only on nonempty search terms, invalidate on added/changed/pruned stories and archive clear; no new persistent data, provider, scheduler, UI or database. Reviewed existing AnalyticsForm caller, NewsSearch.Find callers, Breaking.Normalize and archive tests; retained substring semantics including Greek accents and CJK. Added regression against live search for multiple queries, source/date filters, false-positive verification, change, reload, retention and clear. Exact Windows CI and runtime performance measurements pending; no claim of measured speedup. Earlier overlap artifact not independently retrieved. Stacked on Pass 25 to preserve active checks. No release or merge.
+
+
 ## Unreleased — post-0.30.1 Pass 25 (2026-11-30)
 
 - N07/N39 archive reload integrity: reviewed existing NewsArchive, NewsSearch, BoundedLocalFile, NetGuard, DataCache, TickerHost archive ownership and Analytics030Tests at Pass 24 `558b5ae6`. The archive checked only initial file size and accepted persisted local/invalid URLs that Observe rejects. Reuse BoundedLocalFile for the existing 32 MiB cap, retain BOM-aware loading, reapply public-URL and nonblank-title validation to stories and changes, normalize missing source and bound summaries to 600 characters as on ingestion. Added one regression covering mixed persisted entries, changes, BOM and oversized files. No new cache, index, timer, service or format. Full-text index, external calendar source, exact Windows and current OPSIS host acceptance remain open. Prior overlap artifact not independently retrieved. Staged on a separate stacked branch so Pass 24 checks are not canceled; no release or merge.
