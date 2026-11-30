@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 3B — staged: consistent RSS fallback and real recovery tests
+
+GIGA3A exact push 46403451607 passed 766 Core +86 Plugin=852, 0 warnings/errors, no whole-file duplicates or repeated 12-line windows. Existing RssNewsProvider returned no stories on first HTTP/parse failure but returned its prior snapshot on subsequent cooldown calls. Reuse last successful snapshot immediately, retain failure/LastOk/retry metadata, keep final age filter; never mark a failed download successful. Lock state commits/conditional headers and reject cancellation before applying results. Unknown dates (MinValue sentinel) no longer trigger quiet-source backoff. Existing retry engine now accepts an internal TimeProvider seam for same-instance deterministic tests (429/503/500, age filtering, recovery and undated source); public constructor remains unchanged. No new provider or periodic timer. Actual GIGA3B Windows validation pending. Existing PR20 installer GIGA2C still running; no promotion until reviewed. Remaining tasks retain previous status; no release.
+
+
 ### GIGA PASS 3A — staged: RSS grouping correctness and history demand test
 
 GIGA2D push 46402570198 built; 764 Core passed, 85/86 Plugin passed. Existing HistoryPageTests expected preview data while the page was not selected; explicitly navigate before preview assertions, preserve existing interaction checks, move new demand regression into the existing serialized plugin-feeds collection to prevent shared registry interference. Exact rerun required. Fixed actual RSS grouping bug in the existing RssNewsProvider: fuzzy aliases were entered in titleIndex at the next unused result index before fuzzy folding; repeated aliases could cause out-of-range exception or attach confirmations to an unrelated story. Map alias to retained result index only after matching; remove unused seenTitles. Two scripted provider cases cover both scenarios. No new provider or scheduler. PR20 GIGA2C validation independent; no release.

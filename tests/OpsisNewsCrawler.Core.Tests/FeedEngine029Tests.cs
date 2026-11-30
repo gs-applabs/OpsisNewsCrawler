@@ -77,6 +77,7 @@ public sealed class FeedEngine029Tests
         Assert.Equal(delayed, delay is not null);
         if (delay is { } d) Assert.InRange(d, TimeSpan.FromMinutes(15), TimeSpan.FromHours(1));
         Assert.Null(FeedRetryPolicy.QuietDelay(null, now));
+        Assert.Null(FeedRetryPolicy.QuietDelay(DateTimeOffset.MinValue, now));
         Assert.Null(FeedRetryPolicy.QuietDelay(now.AddDays(5), now));   // a date in the future proves nothing
     }
 
@@ -95,23 +96,61 @@ public sealed class FeedEngine029Tests
     }
 
     // ---- N40 ----
-    [Fact]
-    public async Task AfterTheCoolDownASingleProbeIsMadeAndASuccessRestoresTheSource()
+    private sealed class ManualClock(DateTimeOffset now) : TimeProvider
     {
-        var fail = true;
-        using var handler = new Script(_ => fail ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Ok(Rss(DateTimeOffset.UtcNow.AddHours(-1))));
-        using var provider = new RssNewsProvider(handler);
-        var feed = new FeedSource("Flaky", "https://flaky.example/rss");
-        await provider.FetchAsync(new[] { feed }, 5);
-        await provider.FetchAsync(new[] { feed }, 5);   // cooling down: no second request
-        Assert.Single(handler.Seen);
-        Assert.Equal(1, provider.Health().Single().ConsecutiveFailures);
-        // the cool-down passes (simulated by the state of a fresh provider that already knows the feed is healthy again)
-        fail = false;
-        using var recovered = new RssNewsProvider(handler);
-        Assert.Single(await recovered.FetchAsync(new[] { feed }, 5));
-        Assert.Equal(0, recovered.Health().Single().ConsecutiveFailures);
+        private DateTimeOffset current = now;
+        public override DateTimeOffset GetUtcNow() => current;
+        public void Advance(TimeSpan delta) => current += delta;
     }
+
+    [Theory]
+    [InlineData(429)]
+    [InlineData(503)]
+    [InlineData(500)]
+    public async Task FailedRefreshKeepsLastSnapshotAndSameProviderRecovers(int status)
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        int phase = 0;
+        using var handler = new Script(_ => phase == 1
+            ? new HttpResponseMessage((HttpStatusCode)status)
+            : Ok(Rss(clock.GetUtcNow().AddHours(-1)), phase == 0 ? "\"v1\"" : "\"v2\""));
+        using var provider = new RssNewsProvider(handler, null, clock);
+        var feed = new FeedSource("Flaky", "https://flaky.example/rss");
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        var lastOk = provider.Health().Single().LastOk;
+        phase = 1;
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        var failed = Assert.Single(provider.Health());
+        Assert.Equal(lastOk, failed.LastOk);
+        Assert.Equal(1, failed.ConsecutiveFailures);
+        Assert.Contains("Flaky", provider.LastFailedFeeds);
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        Assert.Equal(2, handler.Seen.Count);
+        Assert.Empty(await provider.FetchAsync(new[] { feed }, 5, maxAgeHours: 1));
+        Assert.Equal(2, handler.Seen.Count);
+        clock.Advance(TimeSpan.FromSeconds(31));
+        phase = 2;
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        Assert.Equal(3, handler.Seen.Count);
+        var recovered = Assert.Single(provider.Health());
+        Assert.Equal(0, recovered.ConsecutiveFailures);
+        Assert.Equal(clock.GetUtcNow(), recovered.LastOk);
+        Assert.Empty(provider.LastFailedFeeds);
+    }
+
+    [Fact]
+    public async Task UndatedFeedDoesNotGetQuietSourceBackoff()
+    {
+        using var handler = new Script(_ => Ok("<rss><channel><item><title>Undated</title><link>https://news.example/a</link></item></channel></rss>"));
+        using var provider = new RssNewsProvider(handler);
+        var feed = new FeedSource("Unknown dates", "https://news.example/rss");
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        Assert.Null(Assert.Single(provider.Health()).NextRetryAt);
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        Assert.Equal(2, handler.Seen.Count);
+    }
+
 }
 
 public sealed class ReadStoreLimitTests

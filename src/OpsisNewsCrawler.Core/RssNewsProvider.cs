@@ -32,6 +32,7 @@ public sealed class RssNewsProvider : IDisposable
 
     private readonly HttpClient http;
     private readonly TimeSpan requestDeadline;
+    private readonly TimeProvider clock;
     private readonly object failLock = new();
     private List<string> failedFeeds = new();
 
@@ -55,26 +56,26 @@ public sealed class RssNewsProvider : IDisposable
         public string? LastError;
         public DateTimeOffset? NextRetryAt;
 
-        public void MarkOk()
+        public void MarkOk(DateTimeOffset now)
         {
             lock (this)
             {
-                LastOk = LastTry = DateTimeOffset.UtcNow; ConsecutiveFailures = 0; LastError = null;
+                LastOk = LastTry = now; ConsecutiveFailures = 0; LastError = null;
                 // N34: a source whose newest story is weeks old is asked less often (the cached stories are served meanwhile).
                 NextRetryAt = Items is { Count: > 0 } items ? FeedRetryPolicy.QuietDelay(items.Max(i => i.PublishedAt), LastOk.Value) is { } quiet ? LastOk.Value + quiet : null : null;
             }
         }
-        public void MarkFailed(string error, TimeSpan? retryAfter = null)
+        public void MarkFailed(DateTimeOffset now, string error, TimeSpan? retryAfter = null)
         {
             lock (this)
             {
-                LastTry = DateTimeOffset.UtcNow;
+                LastTry = now;
                 ConsecutiveFailures = Math.Min(ConsecutiveFailures + 1, 30);
                 LastError = error;
                 NextRetryAt = LastTry.Value + FeedRetryPolicy.Delay(ConsecutiveFailures, retryAfter);
             }
         }
-        public bool CoolingDown => NextRetryAt is { } retry && retry > DateTimeOffset.UtcNow;
+        public bool CoolingDown(DateTimeOffset now) => NextRetryAt is { } retry && retry > now;
     }
 
     /// <summary>How a source did in the last fetches (null times = never tried / never worked). For a "source health" display.</summary>
@@ -99,7 +100,11 @@ public sealed class RssNewsProvider : IDisposable
     }
 
     public RssNewsProvider(HttpMessageHandler? handler = null, TimeSpan? requestDeadline = null)
+        : this(handler, requestDeadline, TimeProvider.System) { }
+
+    internal RssNewsProvider(HttpMessageHandler? handler, TimeSpan? requestDeadline, TimeProvider clock)
     {
+        this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
         http = new HttpClient(handler ?? new RedirectGuardHandler());
         this.requestDeadline = requestDeadline ?? TimeSpan.FromSeconds(15);
         http.Timeout = this.requestDeadline;
@@ -191,7 +196,7 @@ public sealed class RssNewsProvider : IDisposable
             }
         }
         foreach (var (index, reports) in folded) result[index] = result[index] with { StoryReports = reports };
-        return FilterAndOrder(result, maxAgeHours, newestFirst, DateTimeOffset.UtcNow);
+        return FilterAndOrder(result, maxAgeHours, newestFirst, clock.GetUtcNow());
     }
 
     /// <summary>Applies the age limit and optional chronological ordering. Undated items are kept at the end.</summary>
@@ -257,14 +262,19 @@ public sealed class RssNewsProvider : IDisposable
     private async Task<List<NewsItem>> FetchOneAsync(FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin = default)
     {
         var state = states.GetOrAdd(source.Url, _ => new FeedState());
-        List<NewsItem> Cached() => state.Items?.Take(maxItems).Select(i =>
-            i.Source == source.Name ? i : i with { Source = source.Name }).ToList() ?? new();
+        List<NewsItem> Cached()
+        {
+            lock (state) return state.Items?.Take(maxItems).Select(i =>
+                i.Source == source.Name ? i : i with { Source = source.Name }).ToList() ?? new();
+        }
+        ct.ThrowIfCancellationRequested();
         lock (state)
         {
+            var now = clock.GetUtcNow();
             if (reuseWithin > TimeSpan.Zero && maxItems <= CachedItemsPerFeed && state.ConsecutiveFailures == 0 &&
-                state.Items is not null && state.LastOk is { } ok && DateTimeOffset.UtcNow - ok < reuseWithin)
+                state.Items is not null && state.LastOk is { } ok && now >= ok && now - ok < reuseWithin)
                 return Cached();
-            if (state.CoolingDown)
+            if (state.CoolingDown(now))
             {
                 if (state.ConsecutiveFailures > 0) RecordFailure(source.Name);
                 return Cached();
@@ -276,25 +286,33 @@ public sealed class RssNewsProvider : IDisposable
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, source.Url);
             // Conditional GET: an unchanged feed costs a few hundred bytes and no parsing.
-            if (state.ETag is not null) request.Headers.TryAddWithoutValidation("If-None-Match", state.ETag);
-            if (state.LastModified is not null) request.Headers.TryAddWithoutValidation("If-Modified-Since", state.LastModified);
+            lock (state)
+            {
+                if (state.ETag is not null) request.Headers.TryAddWithoutValidation("If-None-Match", state.ETag);
+                if (state.LastModified is not null) request.Headers.TryAddWithoutValidation("If-Modified-Since", state.LastModified);
+            }
             using var response = await http
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token)
                 .ConfigureAwait(false);
 
-            if (response.StatusCode == HttpStatusCode.NotModified && state.Items is not null)
+            ct.ThrowIfCancellationRequested();
+            if (response.StatusCode == HttpStatusCode.NotModified)
             {
-                state.MarkOk();
-                return Cached();
+                lock (state)
+                {
+                    if (state.Items is null) throw new InvalidDataException("304 without a cached feed");
+                    state.MarkOk(clock.GetUtcNow());
+                    return Cached();
+                }
             }
             if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
             {
                 var retry = response.Headers.RetryAfter?.Delta;
                 if (retry is null && response.Headers.RetryAfter?.Date is { } retryDate)
-                    retry = retryDate - DateTimeOffset.UtcNow;
-                state.MarkFailed($"HTTP {(int)response.StatusCode}", retry);
+                    retry = retryDate - clock.GetUtcNow();
+                state.MarkFailed(clock.GetUtcNow(), $"HTTP {(int)response.StatusCode}", retry);
                 RecordFailure(source.Name);
-                return new List<NewsItem>();
+                return Cached();
             }
             response.EnsureSuccessStatusCode();
 
@@ -304,10 +322,14 @@ public sealed class RssNewsProvider : IDisposable
             Interlocked.Add(ref downloadedBytes, bytes.LongLength);
 
             var parsed = Parse(bytes, source.Name, Math.Max(maxItems, CachedItemsPerFeed));
-            state.ETag = response.Headers.ETag?.ToString();
-            state.LastModified = response.Content.Headers.LastModified?.ToString("R");
-            state.Items = parsed;
-            state.MarkOk();
+            ct.ThrowIfCancellationRequested();
+            lock (state)
+            {
+                state.ETag = response.Headers.ETag?.ToString();
+                state.LastModified = response.Content.Headers.LastModified?.ToString("R");
+                state.Items = parsed;
+                state.MarkOk(clock.GetUtcNow());
+            }
             return parsed.Take(maxItems).ToList();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -318,8 +340,10 @@ public sealed class RssNewsProvider : IDisposable
         {
             System.Diagnostics.Debug.WriteLine($"OpsisNewsCrawler: feed '{source.Name}' failed: {ex.Message}");
             RecordFailure(source.Name);
-            state.MarkFailed(ex.Message);
-            return new List<NewsItem>();
+            state.MarkFailed(clock.GetUtcNow(), ex.Message);
+            // Preserve the last successful snapshot immediately, not only on the next
+            // cooldown refresh. The existing final age filter still applies.
+            return Cached();
         }
     }
 
