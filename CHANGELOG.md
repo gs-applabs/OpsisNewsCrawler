@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 3A — staged: RSS grouping correctness and history demand test
+
+GIGA2D push 46402570198 built; 764 Core passed, 85/86 Plugin passed. Existing HistoryPageTests expected preview data while the page was not selected; explicitly navigate before preview assertions, preserve existing interaction checks, move new demand regression into the existing serialized plugin-feeds collection to prevent shared registry interference. Exact rerun required. Fixed actual RSS grouping bug in the existing RssNewsProvider: fuzzy aliases were entered in titleIndex at the next unused result index before fuzzy folding; repeated aliases could cause out-of-range exception or attach confirmations to an unrelated story. Map alias to retained result index only after matching; remove unused seenTitles. Two scripted provider cases cover both scenarios. No new provider or scheduler. PR20 GIGA2C validation independent; no release.
+
+
 ### GIGA PASS 2D — staged: selected-page history and archive search preparation
 
 GIGA1 E final all four workflows passed, installer 9/9. GIGA2C exact Windows run 46400121051 passed 763 Core +85 Plugin=848, zero warnings/errors; fast-forwarded PR20 to 9828bd8 (new exact gates pending). Preflight: the existing history preview called plugin GetItems during LoadFromConfig on hidden pages, retry timer remained active when navigating away, and ReadLater rebuilt hidden rows. Gate history preview/retry and read-later rendering on selected visible pages, retain feed metadata/options and checked saved URLs; no new timers. Reuse existing NewsSearch ranking in NewsArchive with lazy normalized document snapshot invalidated by edits/prune/clear. This is a prepared text cache, not a full inverted index; substring semantics remain. Added archive edit/clear and real plugin preview demand regressions. Staged separately from running PR gates. Remaining full lazy construction, host startup measurement, multi-tier soak, inactive quote archival/migration, proxy/WebView2 and all unclosed 27–60. No release.

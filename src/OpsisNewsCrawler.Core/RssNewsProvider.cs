@@ -150,7 +150,6 @@ public sealed class RssNewsProvider : IDisposable
         // Round-robin, so every source is visible in the ticker instead of the busiest one winning.
         var result = new List<NewsItem>();
         var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenWords = new List<(HashSet<string> Words, int Index)>();
         var titleIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         // The publishers whose copy of a story was folded into the kept one: the urgent-news engine counts them as confirmations.
@@ -171,15 +170,22 @@ public sealed class RssNewsProvider : IDisposable
                 var titleKey = NormalizeTitle(item.Title);
                 if (!seenUrls.Add(CanonicalizeUrl(item.Url))) continue;
                 // Different publishers frequently syndicate the same story with different URLs.
-                if (titleKey.Length >= 18)
+                if (titleKey.Length >= 18 && titleIndex.TryGetValue(titleKey, out var sameTitle))
                 {
-                    if (titleIndex.TryGetValue(titleKey, out var sameTitle)) { Fold(sameTitle, item); continue; }
-                    titleIndex[titleKey] = result.Count;
+                    Fold(sameTitle, item);
+                    continue;
                 }
                 // ...and with different wording: the same story from another source (round-robin keeps the first source's version).
                 var words = HeadlineDedup.Words(item.Title);
                 var match = seenWords.FirstOrDefault(w => HeadlineDedup.AreSameStory(w.Words, words));
-                if (match.Words is not null) { Fold(match.Index, item); continue; }
+                if (match.Words is not null)
+                {
+                    // An alias belongs to the retained story, never to the next vacant result index.
+                    if (titleKey.Length >= 18) titleIndex[titleKey] = match.Index;
+                    Fold(match.Index, item);
+                    continue;
+                }
+                if (titleKey.Length >= 18) titleIndex[titleKey] = result.Count;
                 seenWords.Add((words, result.Count));
                 result.Add(item);
             }

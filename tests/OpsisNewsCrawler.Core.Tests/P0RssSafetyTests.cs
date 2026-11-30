@@ -155,4 +155,28 @@ public sealed class P0RssSafetyTests
             catch (XmlException) { /* malformed input is correctly rejected */ }
         }
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RepeatedFuzzyAliasAlwaysFoldsIntoExistingStory(bool includeUnrelated)
+    {
+        const string first = "Earthquake strikes coastal region during morning";
+        const string alias = "Coastal region earthquake strikes during morning";
+        var now = DateTimeOffset.UtcNow.ToString("R");
+        using var handler = new CountingHandler(req =>
+        {
+            var id = req.RequestUri!.Host.Split('.')[0];
+            var title = id == "a" ? first : id == "d" ? "Museum exhibition opens new painting gallery" : alias;
+            var xml = $"<rss><channel><item><title>{title}</title><link>https://{id}.example.org/story</link><pubDate>{now}</pubDate></item></channel></rss>";
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(xml) };
+        }, pause: 1);
+        using var provider = new RssNewsProvider(handler);
+        var ids = includeUnrelated ? new[] { "a", "b", "d", "c" } : new[] { "a", "b", "c" };
+        var stories = await provider.FetchAsync(ids.Select(id => new FeedSource(id, $"https://{id}.example.org/feed")), 2);
+        Assert.Equal(includeUnrelated ? 2 : 1, stories.Count);
+        Assert.Equal(first, stories[0].Title);
+        Assert.Equal(2, stories[0].StoryReports!.Count);
+        if (includeUnrelated) Assert.True(stories[1].StoryReports is null || stories[1].StoryReports!.Count == 0);
+    }
+
 }
