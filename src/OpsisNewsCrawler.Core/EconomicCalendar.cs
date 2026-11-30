@@ -16,15 +16,25 @@ public sealed record EconomicEvent(string Id, string Title, string Country, Date
     public string? Period { get; init; }
     /// <summary>The earlier value when the source revised it.</summary>
     public string? Revised { get; init; }
+    /// <summary>A published calendar date with no verified release time. StartsAt is only a UTC date anchor.</summary>
+    public DateOnly? ScheduledDate { get; init; }
 }
 
 public static class EconomicCalendar
 {
     public const string BlsScheduleUrl = "https://www.bls.gov/schedule/news_release/bls.ics";
+    public const string EurostatScheduleUrl = "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2";
 
     /// <summary>Fetch the official BLS publication schedule on explicit request. No background polling.
     /// A failed or empty response is never applied to the user's existing calendar.</summary>
-    public static async Task<IReadOnlyList<EconomicEvent>> FetchBlsScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null)
+    public static Task<IReadOnlyList<EconomicEvent>> FetchBlsScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null) =>
+        FetchScheduleAsync(BlsScheduleUrl, "U.S. Bureau of Labor Statistics (BLS)", "US", "bls-", false, ct, handler);
+
+    public static Task<IReadOnlyList<EconomicEvent>> FetchEurostatScheduleAsync(CancellationToken ct = default, HttpMessageHandler? handler = null) =>
+        FetchScheduleAsync(EurostatScheduleUrl, "Eurostat", "EU", "eurostat-", true, ct, handler);
+
+    private static async Task<IReadOnlyList<EconomicEvent>> FetchScheduleAsync(string url, string source, string country,
+        string prefix, bool dateOnly, CancellationToken ct, HttpMessageHandler? handler)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
@@ -39,13 +49,13 @@ public static class EconomicCalendar
         };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler/0.30.1");
         http.DefaultRequestHeaders.Accept.ParseAdd("text/calendar");
-        using var response = await http.GetAsync(BlsScheduleUrl, deadline.Token).ConfigureAwait(false);
+        using var response = await http.GetAsync(url, deadline.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
         if (bytes.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
         using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-        var entries = ImportIcs(reader.ReadToEnd(), "U.S. Bureau of Labor Statistics (BLS)", "US")
-            .Select(e => e with { Id = "bls-" + e.Id, Url = BlsScheduleUrl }).ToArray();
+        var entries = ImportIcs(reader.ReadToEnd(), source, country, dateOnly)
+            .Select(e => e with { Id = prefix + e.Id, Url = url }).ToArray();
         if (entries.Length == 0) throw new InvalidDataException("No supported scheduled events returned.");
         ct.ThrowIfCancellationRequested();
         return entries;
@@ -58,9 +68,7 @@ public static class EconomicCalendar
 
     public static IReadOnlyList<EconomicEvent> Upcoming(IEnumerable<EconomicEvent> entries,
         DateTimeOffset now, int days = 14) =>
-        entries.Where(x=>x.StartsAt >= now && x.StartsAt <= now.AddDays(Math.Clamp(days,1,90)))
-        .Where(x=>!string.IsNullOrWhiteSpace(x.Title)&&x.Impact is >=0 and <=3)
-        .OrderBy(x=>x.StartsAt).ThenByDescending(x=>x.Impact).Take(300).ToArray();
+        Select(entries, now, days, 0, null);
 
     /// <summary>Filter the existing economic calendar, before its display limit.
     /// Past entries are available only when explicitly requested.</summary>
@@ -70,14 +78,21 @@ public static class EconomicCalendar
         var range = TimeSpan.FromDays(Math.Clamp(days, 1, 90));
         var region = (country ?? "").Trim();
         return entries.Where(IsValid)
-            .Where(x => past ? x.StartsAt < now && x.StartsAt >= now - range
-                : x.StartsAt >= now && x.StartsAt <= now + range)
+            .Where(x => x.ScheduledDate is { } date
+                ? (past ? date < DateOnly.FromDateTime(now.Date) && date >= DateOnly.FromDateTime((now - range).Date)
+                        : date >= DateOnly.FromDateTime(now.Date) && date <= DateOnly.FromDateTime((now + range).Date))
+                : (past ? x.StartsAt < now && x.StartsAt >= now - range : x.StartsAt >= now && x.StartsAt <= now + range))
             .Where(x => string.IsNullOrWhiteSpace(category) || string.Equals(x.Category?.Trim(), category.Trim(), StringComparison.OrdinalIgnoreCase))
             .Where(x => x.Impact >= Math.Clamp(minimumImpact, 0, 3) &&
                 (region.Length == 0 || string.Equals(x.Country.Trim(), region, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(x => past ? -x.StartsAt.UtcTicks : x.StartsAt.UtcTicks)
             .ThenByDescending(x => x.Impact).Take(300).ToArray();
     }
+
+    public static string DisplayDate(EconomicEvent entry, bool greek) =>
+        entry.ScheduledDate is { } date
+            ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + (greek ? " · Ώρα άγνωστη" : " · Time unknown")
+            : entry.StartsAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 
     /// <summary>Headline similarity only, not causality or verified coverage.</summary>
     public static IReadOnlyList<NewsItem> RelatedNews(EconomicEvent entry, IEnumerable<NewsItem> news)
@@ -104,7 +119,7 @@ public static class EconomicCalendar
     }
 
     /// <summary>Import bounded non-recurring timed VEVENT entries; no network or executable content.</summary>
-    public static IReadOnlyList<EconomicEvent> ImportIcs(string ics, string source = "iCalendar import", string country = "—")
+    public static IReadOnlyList<EconomicEvent> ImportIcs(string ics, string source = "iCalendar import", string country = "—", bool allowDateOnly = false)
     {
         ArgumentNullException.ThrowIfNull(ics);
         if (ics.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
@@ -147,7 +162,7 @@ public static class EconomicCalendar
                     throw new InvalidDataException("Malformed calendar component.");
                 if (stack.Count == 1 && fields is not null && value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
-                    var item = ParseIcsEvent(fields, source, country);
+                    var item = ParseIcsEvent(fields, source, country, allowDateOnly);
                     if (item is not null && IsValid(item)) result[item.Id] = item;
                     fields = null;
                 }
@@ -161,7 +176,7 @@ public static class EconomicCalendar
     }
 
     private static EconomicEvent? ParseIcsEvent(Dictionary<string, (string Header, string Value)> fields,
-        string source, string country)
+        string source, string country, bool allowDateOnly)
     {
         string Get(string name) => fields.TryGetValue(name, out var field) ? field.Value : "";
         if (fields.ContainsKey("RRULE") || fields.ContainsKey("RDATE") || fields.ContainsKey("RECURRENCE-ID") ||
@@ -169,13 +184,22 @@ public static class EconomicCalendar
         var uid = Get("UID");
         var title = UnescapeIcs(Get("SUMMARY")).Trim();
         if (string.IsNullOrWhiteSpace(uid) || uid.Length > 1024 || title.Length is 0 or > 300 ||
-            !fields.TryGetValue("DTSTART", out var start) || !TryIcsTime(start.Header, start.Value, out var at))
+            !fields.TryGetValue("DTSTART", out var start))
             return null;
+        DateOnly? scheduledDate = null;
+        DateTimeOffset at;
+        if (allowDateOnly && DateOnly.TryParseExact(start.Value, "yyyyMMdd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var day))
+        {
+            scheduledDate = day;
+            at = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        }
+        else if (!TryIcsTime(start.Header, start.Value, out at)) return null;
         var id = "ics-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(uid))).ToLowerInvariant();
         var url = Get("URL");
         return new EconomicEvent(id, title, country, at, source,
-            NetGuard.IsPublicHttpUrl(url) ? url : null) { Category = "macro" };
+            NetGuard.IsPublicHttpUrl(url) ? url : null) { Category = "macro", ScheduledDate = scheduledDate };
     }
 
     private static string UnescapeIcs(string value)
@@ -248,7 +272,9 @@ public static class EconomicCalendar
                 Encoding.UTF8.GetBytes(x.Id)))[..20].ToLowerInvariant();
             sb.Append("BEGIN:VEVENT\r\nUID:").Append(id).Append("@opsis.local\r\nDTSTAMP:")
                 .Append(DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'",CultureInfo.InvariantCulture))
-                .Append("\r\nDTSTART:").Append(x.StartsAt.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'",CultureInfo.InvariantCulture))
+                .Append(x.ScheduledDate is { } date
+                    ? "\r\nDTSTART;VALUE=DATE:" + date.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
+                    : "\r\nDTSTART:" + x.StartsAt.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture))
                 .Append("\r\n").Append(Fold("SUMMARY:" + Clean(x.Title)))
                 .Append("\r\n").Append(Fold("DESCRIPTION:" + Clean(x.Source))).Append("\r\nEND:VEVENT\r\n");
         }
