@@ -21,7 +21,7 @@ public sealed class RedirectGuardHandler : DelegatingHandler
     /// Explicit user-configured local feeds retain their existing policy.</summary>
     public RedirectGuardHandler(bool publicOnly) : this(publicOnly, HttpClient.DefaultProxy) { }
 
-    private RedirectGuardHandler(bool publicOnly, IWebProxy proxy) : this(new SocketsHttpHandler
+    internal RedirectGuardHandler(bool publicOnly, IWebProxy proxy) : this(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
         Proxy = proxy,

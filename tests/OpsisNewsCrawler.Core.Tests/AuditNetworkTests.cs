@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using OpsisNewsCrawler.Core;
 using Xunit;
 
@@ -62,6 +64,33 @@ public sealed class AuditNetworkTests
         RedirectGuardHandler.ValidateProxyRoute(new Uri("http://192.168.1.1/rss"), proxy);
         proxy.BypassList = new[] { @"^https://feeds\.example\.org" };
         RedirectGuardHandler.ValidateProxyRoute(publicUri, proxy);
+    }
+
+    [Fact]
+    public async Task ConfiguredLocalFeedUsesProxyButPublicRouteIsRejectedBeforeConnection()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var proxy = new WebProxy($"http://127.0.0.1:{port}");
+        using var client = new HttpClient(new RedirectGuardHandler(false, proxy));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            client.GetAsync("https://feeds.example.org/rss", deadline.Token));
+        Assert.False(listener.Pending());
+        var server = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptTcpClientAsync(deadline.Token);
+            using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            var first = await reader.ReadLineAsync(deadline.Token);
+            while (await reader.ReadLineAsync(deadline.Token) is { Length: > 0 }) { }
+            var response = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+            await stream.WriteAsync(response, deadline.Token);
+            return first;
+        }, deadline.Token);
+        Assert.Equal("OK", await client.GetStringAsync("http://192.168.1.1/rss", deadline.Token));
+        Assert.StartsWith("GET http://192.168.1.1/rss ", await server);
     }
 
     [Fact]

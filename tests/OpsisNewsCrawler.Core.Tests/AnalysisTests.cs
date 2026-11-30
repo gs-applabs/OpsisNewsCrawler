@@ -259,4 +259,55 @@ public class MacdAndMoodTests
         finally { Directory.Delete(dir, true); }
     }
 
+    [Fact]
+    public void ArchivedHistorySurvivesInterruptedActiveFileCommits()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "quotes.json");
+            var now = new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero);
+            var store = new QuoteStore(path);
+            store.Record("X", "20240101", 10m);
+            store.RecordCandle("X", "20240102", 10, 15, 9, 12);
+            store.MarkBackfill("X", "20240102");
+            store.Save();
+            Assert.Equal(1, store.ArchiveInactive(Array.Empty<string>(), now));
+            // Simulate process loss after a newer closes commit but before the matching candles/backfill commits.
+            File.WriteAllText(path, """{"X":{"20261130":20}}""");
+            var reload = new QuoteStore(path);
+            Assert.Equal(new[] { 10m, 20m }, reload.History("X"));
+            Assert.Equal(3, reload.CandleCount("X"));
+            Assert.Equal(12m, reload.Candles("X")[1].Close);
+            Assert.Equal("20240102", reload.BackfillDay("X"));
+            reload.Record("X", "20261201", 21m);
+            reload.Save();
+            Assert.Equal(new[] { 10m, 20m, 21m }, new QuoteStore(path).History("X"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void InvalidExistingColdCopyIsNotOverwrittenAndActiveHistoryIsRetained()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "quotes.json");
+            var store = new QuoteStore(path);
+            store.Record("X", "20240101", 10m);
+            store.Save();
+            var folder = path + ".archive";
+            Directory.CreateDirectory(folder);
+            var cold = Path.Combine(folder, "58.json");
+            File.WriteAllText(cold, "invalid old archive");
+            Assert.Equal(0, store.ArchiveInactive(Array.Empty<string>(), new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero)));
+            Assert.Equal("invalid old archive", File.ReadAllText(cold));
+            Assert.Equal(new[] { 10m }, new QuoteStore(path).History("X"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
 }

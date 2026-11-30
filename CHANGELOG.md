@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 1I — final candidate verification fixtures
+
+Prior exact GIGA3B Windows 46404744945 passed 769 Core +86 Plugin=855, 0 warnings/errors; GIGA2C PR20 all four workflows passed including 9/9 installer jobs. Add real loopback proxy transport fixture (explicit local RSS goes through configured proxy; public remote-resolved target refused before connection), simulated interrupted active-file commits and invalid existing cold snapshot recovery; no weakening of network boundary or removal of user history. Document storage path, backup/downgrade implications and intentionally unsupported public remote-DNS proxy routing. All 17 original GIGA1 items now have code addressing their scoped implementation; exact new candidate Windows/installer/ABI/soak and real WebView2/enterprise environment acceptance still open. No version bump, main merge or release.
+
+
 ### GIGA PASS 1H — transport and WebView2 policy
 
 Task 7 remaining: bind redirect guard to the same configured proxy instance used by SocketsHttpHandler, validate routes and reject credential-bearing origins before transport; do not silently bypass proxy. Public proxy routes that resolve destinations remotely remain fail-closed, not a claim of arbitrary proxy compatibility. Generated map documents receive a restrictive CSP and exact Leaflet/OSM resource allowlist, deny frames; user-selected live pages retain legitimate public media/CDN resources while rejecting literal/private/special-scheme frame and subresource destinations. Browser DNS resolution is not pinned by this policy; actual WebView2 rendering/proxy environments remain separate verification gates. Tests cover proxy routing decisions, credential rejection, map allowlist and live resource policies. Exact Windows/installer/ABI/soak pending. No new networking provider, ABI change or release.
