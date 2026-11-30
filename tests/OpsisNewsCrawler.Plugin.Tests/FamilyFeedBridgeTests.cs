@@ -123,6 +123,39 @@ public sealed class FamilyFeedBridgeTests : IDisposable
     }
 
     [Fact]
+    public void WriterSchemaIsReadUnderNonGregorianCulture()
+    {
+        // Matches Chronikologio.Core.FeedExchange.Build schema 1 including its region/language fields.
+        Write("{\"schema\":1,\"key\":\"san-simera\",\"titleEl\":\"Σαν σήμερα\",\"titleEn\":\"On this day\",\"region\":\"GR\",\"language\":\"el\",\"days\":[{\"date\":\"2026-11-25\",\"lines\":[\"yesterday\"]},{\"date\":\"2026-11-26\",\"lines\":[\"today\"]},{\"date\":\"2026-11-27\",\"lines\":[\"tomorrow\"]}]}");
+        var old = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("ar-SA");
+            Assert.True(FamilyFeedBridge.Sync(Today, dir));
+            Assert.Equal("today", PluginFeeds.Find("san-simera")!.GetItems()[0].Text);
+            Assert.True(FamilyFeedBridge.Sync(Today.AddDays(1), dir));
+            Assert.Equal("tomorrow", PluginFeeds.Find("san-simera")!.GetItems()[0].Text);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+    }
+
+    [Fact]
+    public void LockedFileIsRetriedWithoutDiscardingTodaysFeed()
+    {
+        Write(Json("2026-11-26", "old"));
+        Assert.True(FamilyFeedBridge.Sync(Today, dir));
+        var path = Path.Combine(dir, FamilyFeedBridge.FileName);
+        Write(Json("2026-11-26", "replacement text"));
+        using (var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.False(FamilyFeedBridge.Sync(Today, dir));
+            Assert.Equal("old", PluginFeeds.Find("san-simera")!.GetItems()[0].Text);
+        }
+        Assert.True(FamilyFeedBridge.Sync(Today, dir));
+        Assert.Equal("replacement text", PluginFeeds.Find("san-simera")!.GetItems()[0].Text);
+    }
+
+    [Fact]
     public void TextIsBoundedAndControlCharactersRemoved()
     {
         Write(Json("2026-11-26", "a\r\nb\u0007c", new string('x', 1000)));
