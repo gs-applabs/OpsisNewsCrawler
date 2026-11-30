@@ -419,14 +419,18 @@ public sealed class P2InsightsForm : Form
 
     private void ImportCalendar()
     {
-        using var open=new OpenFileDialog {Filter="JSON (*.json)|*.json",Title=Loc.IsGreek?
+        using var open=new OpenFileDialog {Filter="JSON / iCalendar (*.json;*.ics)|*.json;*.ics|JSON (*.json)|*.json|iCalendar (*.ics)|*.ics",Title=Loc.IsGreek?
             "Εισαγωγή οικονομικού ημερολογίου από αξιόπιστο αρχείο":"Import economic calendar from trusted file"};
         if(open.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
             var info=new FileInfo(open.FileName);
             if(info.Length>1_000_000)throw new InvalidDataException("Calendar exceeds 1 MB.");
-            var imported=EconomicCalendar.ImportJson(File.ReadAllText(open.FileName));
+            var bytes=BoundedLocalFile.Read(open.FileName,1_000_000) ?? throw new InvalidDataException("Calendar exceeds 1 MB.");
+            using var reader=new StreamReader(new MemoryStream(bytes,writable:false));
+            var content=reader.ReadToEnd();
+            var imported=Path.GetExtension(open.FileName).Equals(".ics",StringComparison.OrdinalIgnoreCase)
+                ? EconomicCalendar.ImportIcs(content) : EconomicCalendar.ImportJson(content);
             var existing=host.Config.EconomicEvents;
             // Duplicates are replaced by stable ID; imported data never triggers automatic downloads.
             host.Config.EconomicEvents=existing.Concat(imported).GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase)
