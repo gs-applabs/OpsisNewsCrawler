@@ -325,6 +325,7 @@ public sealed partial class SettingsPanel : UserControl
         if (sourceTimer.Enabled) UpdateSourceStatus(this, EventArgs.Empty);
         if (PageVisible("weather")) EnsureWorldBrowser();
         if (PageVisible("sources")) EnsureWorldFeeds();
+        if (PageVisible("help")) EnsureAboutText();
         var historyVisible = PageVisible("historyFeed");
         if (historyVisible && !historyPageActive)
         {
@@ -526,8 +527,10 @@ public sealed partial class SettingsPanel : UserControl
     public bool SelectPage(string id)
     {
         if (!pageIds.TryGetValue(id, out var index)) return false;
-        SelectTab(index);
+        // Select the requested help section before revealing its page so opening History
+        // does not also generate the unrelated Instructions text.
         if (id is "help" or "instructions" or "license" or "history") SelectAboutSection(id);
+        SelectTab(index);
         return true;
     }
 
@@ -1278,12 +1281,17 @@ public sealed partial class SettingsPanel : UserControl
     private string selectedAboutSection = "instructions";
     private readonly Dictionary<string, Control> aboutPages = new();
     private readonly Dictionary<string, FlatButton> aboutButtons = new();
+    private readonly Dictionary<string, (TextBox Box, Func<string> Text)> pendingAboutText = new();
+
+    internal bool IsAboutSectionLoaded(string id) =>
+        aboutPages.ContainsKey(id) && !pendingAboutText.ContainsKey(id);
 
     // Same three-section pattern as GearWin; shared controls, one destination, no extra background timer.
     private Control BuildAboutPage()
     {
         aboutPages.Clear();
         aboutButtons.Clear();
+        pendingAboutText.Clear();
         var page = new Panel { Padding = new Padding(8, 6, 8, 6) };
         var body = new Panel { Dock = DockStyle.Fill };
         var header = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true,
@@ -1300,7 +1308,7 @@ public sealed partial class SettingsPanel : UserControl
             button.Click += (_, _) => SelectAboutSection(id);
             header.Controls.Add(button);
             aboutButtons.Add(id, button);
-            var section = BuildInfoPage(text, id == "instructions" ? host : null);
+            var section = BuildInfoPage(id, text, id == "instructions" ? host : null);
             section.Dock = DockStyle.Fill;
             section.Visible = false;
             body.Controls.Add(section);
@@ -1319,6 +1327,15 @@ public sealed partial class SettingsPanel : UserControl
         selectedAboutSection = id;
         foreach (var (key, page) in aboutPages) page.Visible = key == id;
         foreach (var (key, button) in aboutButtons) button.SetPrimary(key == id);
+        if (PageVisible("help")) EnsureAboutText();
+    }
+
+    private void EnsureAboutText()
+    {
+        if (!pendingAboutText.TryGetValue(selectedAboutSection, out var item)) return;
+        if (item.Box.IsDisposed) return;
+        item.Box.Text = item.Text().Replace("\r\n", "\n").Replace("\n", "\r\n");
+        pendingAboutText.Remove(selectedAboutSection);
     }
 
     internal string SelectedAboutSection => selectedAboutSection;
@@ -1334,15 +1351,17 @@ public sealed partial class SettingsPanel : UserControl
         return base.ProcessCmdKey(ref msg, keyData);
     }
 
-    private Control BuildInfoPage(Func<string> text, TickerHost? infoHost = null)
+    private Control BuildInfoPage(string id, Func<string> text, TickerHost? infoHost = null)
     {
         var page = new Panel { Padding = new Padding(8, 6, 8, 6) };
         var box = new TextBox
         {
             Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None,
-            Font = new Font("Segoe UI", 10f), TabStop = true, Tag = "surface",
-            Text = text().Replace("\r\n", "\n").Replace("\n", "\r\n")
+            Font = new Font("Segoe UI", 10f), TabStop = true, Tag = "surface"
         };
+        var font = box.Font;
+        box.Disposed += (_, _) => font.Dispose();
+        pendingAboutText.Add(id, (box, text));
         var frame = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 12, 8, 12), Tag = "surface" };
         frame.Controls.Add(box);
         page.Controls.Add(frame);

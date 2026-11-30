@@ -242,4 +242,36 @@ public sealed class Forms029Tests
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     });
 
+    [Fact]
+    public void AboutContentIsMaterializedOnlyOnRequestedSection() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-about-demand-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { HistoryFromYahoo = false, BarsEnabled = false, CheckForUpdates = false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var panel = new SettingsPanel(host, false);
+            using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0), ClientSize = new System.Drawing.Size(1100, 700) };
+            form.Controls.Add(panel);
+            form.Show();
+            Assert.True(panel.SelectPage("general"));
+            Assert.False(panel.IsAboutSectionLoaded("instructions"));
+            Assert.False(panel.IsAboutSectionLoaded("license"));
+            Assert.False(panel.IsAboutSectionLoaded("history"));
+            Assert.True(panel.SelectPage("history"));
+            Assert.True(panel.IsAboutSectionLoaded("history"));
+            Assert.False(panel.IsAboutSectionLoaded("instructions"));
+            Assert.False(panel.IsAboutSectionLoaded("license"));
+            Assert.True(panel.SelectPage("license"));
+            Assert.True(panel.IsAboutSectionLoaded("license"));
+            Assert.True(panel.SelectPage("instructions"));
+            Assert.True(panel.IsAboutSectionLoaded("instructions"));
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
 }

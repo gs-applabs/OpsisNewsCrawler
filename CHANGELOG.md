@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2H — demand-load information text after repository backup
+
+Pre-development backup verified at `backup/031-giga2-20261130` = 4f9f36f, archive index 09844b0 (33 branch tips, 45 tags; existing cumulative bundle workflow 46421191756). GIGA2G Windows CI 46417282491 success. Existing About section navigation/control tree stays intact; help/license/history text is prepared only for the selected visible section, including direct History/License navigation without first generating Instructions. Release owned text font on disposal; clear pending factories on rebuild. Added actual WinForms demand regression. No new service or timer; full lazy construction of all editable pages and measured hosted startup comparison remain open. No main merge or release.
+
+
 ### GIGA PASS 2G — complete demand gating of shared world catalogue
 
 Exact staged 100025fd preflight: Sources still eagerly accessed WorldPlaces.Continents and parsed WorldFeeds even when Weather was deferred. Reuse existing page visibility hook to initialize source-country/feed picker only on first visible Sources selection, reset on rebuild and guard preinitialization selection events. Existing real WorldPagesTests now checks that neither browser populates on General, only Weather populates on Weather, and Sources populates on Sources, retaining original add/remove/persistence and deduplication assertions. Clear stale Yahoo preset button references during existing settings rebuild; no second mechanism. GIGA2F CI and pinned host certification still pending at implementation; no performance claim without measurement. Full lazy construction of all settings pages and hosted startup comparison remain open. No merge or release.
