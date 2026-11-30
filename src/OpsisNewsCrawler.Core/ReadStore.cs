@@ -33,12 +33,26 @@ public sealed class ReadStore
 
     public void MarkRead(string? url)
     {
-        if (string.IsNullOrEmpty(url)) return;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        MarkReadMany(new[] { url });
+    }
+
+    /// <summary>A single event can acknowledge many headlines. Commit the complete
+    /// acknowledgement once, synchronously, with the existing retention policy.</summary>
+    public void MarkReadMany(IEnumerable<string?> urls)
+    {
+        ArgumentNullException.ThrowIfNull(urls);
         var now = DateTimeOffset.UtcNow;
-        PruneIfDue(now);
-        read[url] = now;
-        if (read.Count > MaxEntries) Trim();
-        Save();
+        var changed = false;
+        foreach (var url in urls)
+        {
+            if (string.IsNullOrWhiteSpace(url)) continue;
+            if (!changed) PruneIfDue(now);
+            read[url] = now;
+            changed = true;
+            if (read.Count > MaxEntries) Trim();
+        }
+        if (changed) Save();
     }
 
     public void Clear()

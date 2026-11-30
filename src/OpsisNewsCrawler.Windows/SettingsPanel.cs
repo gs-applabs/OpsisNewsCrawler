@@ -273,6 +273,7 @@ public sealed partial class SettingsPanel : UserControl
             previewTimer.Stop();
             overviewTimer.Stop();
             sourceTimer.Stop();
+            dependenciesChecked = false;
         }
     }
 
@@ -307,6 +308,8 @@ public sealed partial class SettingsPanel : UserControl
     private bool PageVisible(string id) =>
         Visible && built && tabs is { IsDisposed: false } && pageIds.TryGetValue(id, out var index) && tabs.SelectedIndex == index;
 
+    private bool dependenciesChecked;
+
     private void UpdatePageTimers()
     {
         if (IsDisposed || Disposing || !built || tabs is null || tabs.IsDisposed) return;
@@ -315,6 +318,12 @@ public sealed partial class SettingsPanel : UserControl
         sourceTimer.Enabled = PageVisible("markets");
         if (overviewTimer.Enabled) RefreshOverview();
         if (sourceTimer.Enabled) UpdateSourceStatus(this, EventArgs.Empty);
+        if (PageVisible("dependencies") && !dependenciesChecked)
+        {
+            RefreshDependencies();
+            dependenciesChecked = true;
+        }
+        else if (!PageVisible("dependencies")) dependenciesChecked = false;
         UpdatePreview();
     }
 
@@ -389,6 +398,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         CancelManualRequests(updateUi: false);
         previewTimer.Stop(); overviewTimer.Stop(); sourceTimer.Stop();
+        dependenciesChecked = false;
         RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
         var selectedTab = built ? CurrentLeaf() : 0;
         var aboutSection = selectedAboutSection;
@@ -688,26 +698,30 @@ public sealed partial class SettingsPanel : UserControl
         webViewInstall = new FlatButton { Text = L("btn.installDep"), Margin = new Padding(0, 4, 0, 0) };
         inner.Controls.Add(webViewStatus);
         inner.Controls.Add(webViewInstall);
+        // Installation is explicit; a stale continuation must not update a rebuilt page.
+        webViewInstall.Visible = false;
         webViewInstall.Click += async (_, _) =>
         {
-            webViewInstall.Enabled = false;
-            webViewStatus.Text = L("msg.depInstalling");
+            var button = webViewInstall;
+            var label = webViewStatus;
+            button.Enabled = false;
+            label.Text = L("msg.depInstalling");
             var result = await Dependencies.InstallWebView2Async();
-            if (IsDisposed) return;
-            webViewInstall.Enabled = true;
+            if (IsDisposed || Disposing || button.IsDisposed || label.IsDisposed || !ReferenceEquals(button, webViewInstall)) return;
+            button.Enabled = true;
             RefreshDependencies();
             if (result != Dependencies.InstallResult.Installed)
                 webViewStatus.Text += "  —  " + L(result == Dependencies.InstallResult.NotSignedByMicrosoft ? "msg.depNotSigned" : "msg.depFailed");
         };
         card.Controls.Add(inner);
         flow.Controls.Add(card);
-        RefreshDependencies();
+        // Probe the installed WebView2 runtime only when this page becomes visible.
         return page;
     }
 
     private void RefreshDependencies()
     {
-        if (webViewStatus is null || webViewStatus.IsDisposed) return;
+        if (webViewStatus is null || webViewStatus.IsDisposed || !webViewInstall.Enabled) return;
         var version = Dependencies.WebView2Version();
         webViewCheck.Text = L("dep.webview2") + "  —  " + (version is null ? L("dep.missing") : version + "  (" + L("dep.installed") + ")");
         webViewCheck.Checked = version is not null;

@@ -1,5 +1,10 @@
 # Changelog
 
+### GIGA PASS 2 — staged B: batch read commits and resource profiling
+
+Preflight exact GIGA2A eb01241: existing ReadStore writes synchronously on each item and TickerHost calls it repeatedly per breaking event. Added MarkReadMany, used for both alert acknowledgement and seen markers, preserving immediate atomic commit and old retention semantics; empty batches do not write. One persistence regression. Defer installed WebView2 detection to the visible Dependencies page and guard stale install UI continuations. Extend existing CI-only resource probe and workflow with startup sidecar, peak/median metrics and opt-in multi-profile soak. No new production timer or scheduler; no performance gain claimed until measured. Full lazy settings, hosted startup timing, exact extended tests, #14 archive policy and proxy/WebView2 compatibility remain open. No release.
+
+
 ### GIGA PASS 2 — staged A: demand-gated page timers and analytics rendering
 
 Preflight exact staged 20aa4df: existing SettingsPanel timers, AnalysisForm, CandleChart, QuoteStore and TickerCanvas are sole owners. Tasks 18/19 partial: existing preview/overview/market-health timers run only on visible matching pages; no full lazy-page reconstruction yet (settings save/dirty tracking traverses controls). Tasks 20/21: unchanged chart data avoids invalidation, existing SMA/Bollinger/MACD computations reused per candle snapshot, no duplicate indicator engine; QuoteStore.CandleCount avoids constructing history twice per instrument; unchanged combo lists retained, posted quote events coalesced and AI page does not refresh on quotes. Tasks 22/24 partial: lazy per-canvas overlay fonts, pooled edge-fade rows, dispose removed fear/greed controls and temporary fonts. Existing write coalescing remains unchanged (#23 requires profile). Two targeted tests for merged candle count and actual page timers. Measurements #25/26, full lazy settings, history archive #14, proxy/WebView2 and remaining 27–60 open. GIGA1 E PR checks running; isolate these changes on staged branch, no release.

@@ -117,6 +117,29 @@ public sealed class FeedEngine029Tests
 public sealed class ReadStoreLimitTests
 {
     [Fact]
+    public void BatchAcknowledgementPersistsAllLinksImmediately()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "read.json");
+            var store = new ReadStore(path);
+            store.MarkReadMany(new string?[] { null, " ", "https://example.org/a", "https://example.org/b", "https://EXAMPLE.org/a" });
+            Assert.Equal(2, store.Count);
+            var reloaded = new ReadStore(path);
+            Assert.True(reloaded.IsRead("https://example.org/a"));
+            Assert.True(reloaded.IsRead("https://example.org/b"));
+            Assert.Equal(2, reloaded.Count);
+            var saved = File.ReadAllText(path);
+            store.MarkReadMany(Array.Empty<string>());
+            Assert.Equal(saved, File.ReadAllText(path));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+
+    [Fact]
     public void ReadListNeverGrowsPastItsLimit_N38()
     {
         var path = Path.Combine(Path.GetTempPath(), "opsis-read-" + Guid.NewGuid().ToString("N") + ".json");
