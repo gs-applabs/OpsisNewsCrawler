@@ -121,6 +121,27 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void TrendCountsAllBoundedMatchesRatherThanDisplayLimit()
+    {
+        var items = Enumerable.Range(0, 420).Select(i => Item("Αθήνα " + i, "a.example", Now.AddMinutes(-i % 60 - 1))).ToArray();
+        Assert.Equal(300, NewsSearch.Find(items, new NewsQuery("αθηνα")).Count);
+        Assert.Equal(420, NewsAnalytics.Trend(items, "αθηνα", Now).Sum(b => b.Reports));
+        Assert.All(NewsAnalytics.Trend(items, "x", Now), b => Assert.Equal(0, b.Reports));
+        Assert.Equal(0, NewsAnalytics.Trend(items, "missing", Now).Sum(b => b.Reports));
+    }
+
+    [Fact]
+    public void ReleaseDeltasRequireNumericDataAndExplicitUnit()
+    {
+        var e = new EconomicEvent("1","CPI","GR",Now,"Source",Actual:"2.5",Forecast:"2.2",Previous:"2.8") { Unit = "%" };
+        Assert.Equal((0.3m, -0.3m), EconomicCalendar.ReleaseDeltas(e));
+        Assert.Equal((null, null), EconomicCalendar.ReleaseDeltas(e with { Unit = null }));
+        Assert.Equal((null, -0.3m), EconomicCalendar.ReleaseDeltas(e with { Forecast = "2,2" }));
+        Assert.Equal((null, null), EconomicCalendar.ReleaseDeltas(e with { Actual = "2.5%" }));
+        Assert.Equal((0m, null), EconomicCalendar.ReleaseDeltas(e with { Forecast = "2.5", Previous = null }));
+    }
+
+    [Fact]
     public void CalendarCategoriesFilterAndImport()
     {
         var json = "[{\"Id\":\"1\",\"Title\":\"ACME dividend\",\"Country\":\"GR\",\"StartsAt\":\"2026-12-01T09:00:00Z\",\"Source\":\"ACME\",\"Category\":\"dividend-ex\",\"Unit\":\"EUR\",\"Period\":\"2026\"}," +
