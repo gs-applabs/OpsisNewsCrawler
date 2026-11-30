@@ -37,6 +37,23 @@ public sealed class AuditNetworkTests
     }
 
     [Fact]
+    public async Task AssetClientNeverContactsExplicitLocalOrigin()
+    {
+        var s = new Script(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var client = new HttpClient(new RedirectGuardHandler(s, publicOnly: true));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("http://127.0.0.1/icon"));
+        Assert.Empty(s.Seen);
+    }
+
+    [Fact]
+    public void ResolvedAddressCandidatesExcludePrivateAndEmbeddedPrivateAddresses()
+    {
+        var addresses = new[] { "127.0.0.1", "10.0.0.2", "::ffff:192.168.1.1", "8.8.8.8", "2606:4700:4700::1111" }.Select(IPAddress.Parse);
+        Assert.Equal(new[] { IPAddress.Parse("8.8.8.8"), IPAddress.Parse("2606:4700:4700::1111") }, NetGuard.PublicAddresses(addresses));
+        Assert.Empty(NetGuard.PublicAddresses(new[] { IPAddress.Loopback, IPAddress.IPv6Loopback }));
+    }
+
+    [Fact]
     public async Task HttpsToHttpDowngradeIsRefusedButRelativeRedirectWorks()
     {
         var s = new Script(u => u.AbsolutePath == "/old" ? Redirect("/new", HttpStatusCode.MovedPermanently)

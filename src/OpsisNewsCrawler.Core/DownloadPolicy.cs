@@ -33,6 +33,23 @@ public static class DownloadPolicy
         return Regex.IsMatch(subject, @"(^|,\s*)O=Microsoft Corporation(\s*,|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
     }
 
+    /// <summary>Read a response body up to its actual byte limit, even with no Content-Length.</summary>
+    public static async Task<byte[]?> ReadLimitedBytesAsync(HttpContent content, int maxBytes, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
+        if (content.Headers.ContentLength > maxBytes) return null;
+        using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var output = new MemoryStream();
+        var buffer = new byte[Math.Min(8192, maxBytes)];
+        while (output.Length < maxBytes)
+        {
+            var n = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, maxBytes - output.Length)), ct).ConfigureAwait(false);
+            if (n == 0) return output.ToArray();
+            output.Write(buffer, 0, n);
+        }
+        return await stream.ReadAsync(buffer.AsMemory(0, 1), ct).ConfigureAwait(false) == 0 ? output.ToArray() : null;
+    }
+
     /// <summary>Reads at most <paramref name="maxBytes"/> of an answer as text; longer answers give null (a checksum file is a few dozen bytes).</summary>
     public static async Task<string?> ReadLimitedTextAsync(HttpClient http, string url, int maxBytes, CancellationToken ct)
     {

@@ -75,15 +75,18 @@ public static class EuronextCatalog
         try
         {
             var list = mic == "XATH" ? await FetchAthensAsync(progress, ct).ConfigureAwait(false) : await FetchCsvAsync(mic, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             if (list.Count > 0)
             {
                 SaveCache(mic, list);
                 return list;
             }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or FormatException)
         {
         }
+        ct.ThrowIfCancellationRequested();
         return LoadCached(mic);
     }
 
