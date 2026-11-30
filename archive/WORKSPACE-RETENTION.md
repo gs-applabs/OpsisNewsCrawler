@@ -12,3 +12,6 @@ Pass 21 overlap: checkout 4df5485a6f96c886374772c87b41ace6783a3adf, 271 C# files
 
 ## Restore
 Use Git history for source and design variants. A complete `git bundle` should include all recorded branch/tag tips, verified before use. To restore: `git clone crawler-history.bundle Crawler-restored`, then `git -C Crawler-restored checkout main`. Verify bundle and hashes first. The backup workflow on this archive branch is isolated and does not publish releases.
+
+## 2026-11-30 — pre-development checkpoint
+Immutable-by-policy backup branch `backup/031-giga2-20261130` pins exact GIGA 2G source `4f9f36fc5734cad2be99608e8c56ae42aa8a658b`. Main and published release unchanged; PR20 certification head recorded separately. Updated index records 33 branch tips and 45 tags, 461 tracked files and 105 assets in the development tree. Previous index remains in Git history and previousSnapshot. Reuse existing cumulative bundle workflow; no source or user settings deletion. This is a source/history backup, not a backup of end-user data or every CI artifact.
