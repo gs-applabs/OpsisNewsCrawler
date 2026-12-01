@@ -36,11 +36,17 @@ public static class AboutTexts
         Loc.T(p.Group) + " → " + Loc.T(p.Page) + "\n" +
         string.Join("\n", p.Features.Select(k => "• " + Loc.T(k)))));
 
-    public static string Guide => HelpTitle + " — " + Version + "\n\n" + NavigationGuide + "\n\n" + Instructions + "\n\n" + Help;
+    private static string CandidateGuide => Loc.IsGreek
+        ? "Οικονομικό ημερολόγιο: δωρεάν BLS/Eurostat, δηλωμένα μερίσματα τίτλων ΗΠΑ, εισαγωγή JSON και τοπικών ICS με ρητή επιλογή πηγής, χώρας και κατηγορίας. Αναλύσεις → Δείκτες για μηνιαία γραφήματα. Χωρίς API key για αυτές τις πηγές. Οι ημερομηνίες δημοσίευσης ανακοινώσεων δεν είναι ημερομηνίες μελλοντικών αποτελεσμάτων."
+        : "Economic calendar: free BLS/Eurostat schedules, declared US-listed dividends, JSON and local ICS imports with explicit source, country and category. Analytics → Indicators for monthly charts. No API key for these sources. Announcement publication dates are not future earnings dates.";
+
+    public static string Guide => HelpTitle + " — " + Version + "\n\n" + NavigationGuide + "\n\n" + CandidateGuide + "\n\n" + Instructions + "\n\n" + Help;
 
     public static string Help => Loc.T("help.text");
     public static string Instructions => Loc.T("instructions.text");
-    public static string History => Loc.T("history.text");
+    public static string History => (Loc.IsGreek
+        ? "Υποψήφιος κώδικας μετά το 0.30.1 (δεν έχει δημοσιευθεί): δωρεάν οικονομικές πηγές χωρίς κλειδί, εισαγωγή με κατηγοριοποίηση, γραφήματα μηνιαίων δεικτών, όριο αποθήκευσης και προστασία από άρνηση πρόσβασης."
+        : "Unreleased candidate after 0.30.1: keyless economic sources, classified local calendar import, monthly indicator charts, bounded storage and source refusal protection.") + "\n\n" + Loc.T("history.text");
     // The repository LICENSE is the single source of the legal text, not fourteen copies.
     private static readonly Lazy<string> LegalText = new(() =>
     {
