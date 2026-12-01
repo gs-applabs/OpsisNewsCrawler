@@ -186,6 +186,29 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task CorporateCalendarParsesExpectedEarningsAndDeclaredDividends()
+    {
+        const string csv = "symbol,name,reportDate,fiscalDateEnding,estimate,currency,timeOfTheDay\r\nIBM,\"International Business, Machines\",2026-12-10,2026-09-30,2.50,USD,post-market\r\nOTHER,Other,2026-12-11,2026-09-30,1,USD,\r\n";
+        var earnings = Assert.Single(await EconomicCalendar.FetchCorporateCalendarAsync("ibm","fixture-key",false,handler:new CalendarFixtureHandler(csv)));
+        Assert.Equal("results",earnings.Category);
+        Assert.Equal(new DateOnly(2026,12,10),earnings.ScheduledDate);
+        Assert.Equal("2.50",earnings.Forecast);
+        Assert.Equal("USD/share",earnings.Unit);
+        Assert.Null(earnings.Actual);
+        Assert.DoesNotContain("fixture-key",EconomicCalendar.ExportJson(new[]{earnings}));
+        const string json = """{"symbol":"IBM","data":[{"ex_dividend_date":"2026-12-01","payment_date":"2026-12-15","amount":"1.75"},{"ex_dividend_date":"bad","amount":"3"}]}""";
+        var dividends = await EconomicCalendar.FetchCorporateCalendarAsync("IBM","fixture-key",true,handler:new CalendarFixtureHandler(json));
+        Assert.Equal(2,dividends.Count);
+        Assert.Contains(dividends,e=>e.Category=="dividend-ex");
+        Assert.Contains(dividends,e=>e.Category=="dividend-pay");
+        Assert.All(dividends,e=>{Assert.Null(e.Unit);Assert.Equal("1.75",e.Actual);});
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchCorporateCalendarAsync("IBM","fixture-key",false,
+            handler:new CalendarFixtureHandler("{\"Information\":\"limit\"}")));
+        await Assert.ThrowsAsync<ArgumentException>(()=>EconomicCalendar.FetchCorporateCalendarAsync("IBM&bad","fixture-key",false,
+            handler:new CalendarFixtureHandler(csv)));
+    }
+
+    [Fact]
     public void ScheduleRefreshPreservesEnrichmentOnlyForUnchangedRelease()
     {
         var schedule = new EconomicEvent("bls-ics-one","CPI","US",Now,"BLS") { Category="macro" };
