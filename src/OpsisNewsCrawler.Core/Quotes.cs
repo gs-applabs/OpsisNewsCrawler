@@ -12,7 +12,7 @@ public enum QuoteSource
     Athens,
     /// <summary>gold-api.com spot prices: XAU, XAG, XPT, XPD, HG (key = symbol). Free, no API key.</summary>
     Metals,
-    /// <summary>Brent, WTI, Henry Hub gas (key = FRED series id): near-live Pyth Hermes price first, FRED/EIA daily CSV as the fallback.</summary>
+    /// <summary>Brent, WTI, Henry Hub gas (key = FRED series id): public FRED/EIA daily prices; optional delayed Yahoo futures when enabled.</summary>
     Energy,
     /// <summary>Shares of the other Euronext markets (Market = MIC, key = ISIN): the Euronext "Download" CSV, end-of-day prices.</summary>
     Euronext,
@@ -523,21 +523,16 @@ public sealed class GoldApiMetalsProvider : IQuoteProvider
 }
 
 /// <summary>
-/// Oil and gas: first the near-live Pyth Hermes price (Brent, WTI, natural gas), and the FRED public CSV (U.S. EIA daily data, a few
-/// days behind, no API key) for the instruments Pyth cannot give a recent price for. When both exist the newer one is shown.
+/// Oil and gas: public FRED CSV and EIA daily data, without credentials.
+/// The existing optional unofficial Yahoo path remains opt-in; the newer dated value is selected.
 /// </summary>
 public sealed class FredEnergyProvider : IQuoteProvider
 {
-    /// <summary>A Pyth price older than this is shown with its date instead of as a live price.</summary>
-    private static readonly TimeSpan LiveAge = TimeSpan.FromMinutes(30);
-    /// <summary>A Pyth price older than this (closed market, stopped feed) is not used at all.</summary>
-    private static readonly TimeSpan MaxAge = TimeSpan.FromDays(4);
-
     private readonly HttpClient http = QuoteHttp.Create();
-    private readonly QuoteStore? store;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote Quote, DateTimeOffset At)> fredCache = new(StringComparer.Ordinal);
 
-    public FredEnergyProvider(QuoteStore? store = null) => this.store = store;
+    // Keep the existing constructor signature for source compatibility.
+    public FredEnergyProvider(QuoteStore? store = null) { }
 
     public QuoteSource Source => QuoteSource.Energy;
 
@@ -545,11 +540,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
     {
         if (instruments.Count == 0) return Array.Empty<MarketQuote>();
 
-        var live = await FetchPythAsync(instruments, ct).ConfigureAwait(false);
-        ct.ThrowIfCancellationRequested();
-        // Only when the user switched Yahoo Finance on: the futures prices (about 15 minutes delayed) replace the days-old daily values.
-        foreach (var (code, quote) in await FetchYahooAsync(instruments, ct).ConfigureAwait(false))
-            if (!live.TryGetValue(code, out var existing) || quote.AsOf > existing.AsOf) live[code] = quote;
+        // Hermes requires credentials since the 2026 upgrade. Do not probe a key-required endpoint.
+        // Preserve the existing optional Yahoo path; it does not supply or require a key.
+        var live = await FetchYahooAsync(instruments, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         // FRED is also asked when a live price has no day change yet: the last official daily value is then the reference.
         var needFred = instruments.Where(i => !live.TryGetValue(i.Code, out var q) || q.Delayed || q.ChangePercent is null).ToList();
@@ -606,52 +599,6 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 if (ct.IsCancellationRequested) throw;
                 Log.Write($"Yahoo energy {inst.Code}: {ex.GetType().Name}: {ex.Message}");
             }
-        }
-        return result;
-    }
-
-    /// <summary>Pyth Hermes: one request for all instruments that have a feed. Keyed by instrument code; empty when it fails.</summary>
-    // Since October 2026 the public Hermes price endpoints answer 401 (an API key is needed). Then it is not asked again for 12 hours
-    // (one log line instead of one per minute) and the daily FRED/EIA series is used.
-    private DateTimeOffset pythBlockedUntil = DateTimeOffset.MinValue;
-
-    private async Task<Dictionary<string, MarketQuote>> FetchPythAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
-    {
-        var result = new Dictionary<string, MarketQuote>(StringComparer.Ordinal);
-        var mapped = instruments.Where(i => PythHermes.FeedIds.ContainsKey(i.Code)).ToList();
-        if (mapped.Count == 0 || DateTimeOffset.UtcNow < pythBlockedUntil) return result;
-        try
-        {
-            using var limit = QuoteHttp.Limit(ct, 15);
-            var url = PythHermes.BuildUrl(mapped.Select(i => PythHermes.FeedIds[i.Code]).Distinct());
-            var prices = PythHermes.Parse(await http.GetStringAsync(url, limit.Token).ConfigureAwait(false));
-            foreach (var inst in mapped)
-            {
-                var id = PythHermes.FeedIds[inst.Code];
-                var price = prices.FirstOrDefault(p => p.Id == id);
-                if (price is null) continue;
-                var age = DateTimeOffset.UtcNow - price.PublishedAt;
-                if (age > MaxAge) continue;
-                var day = price.PublishedAt.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-                decimal? change = null;
-                if (store is not null)
-                {
-                    store.Record(inst.Code, day, price.Value);
-                    var prev = store.PreviousClose(inst.Code, day);
-                    if (prev is > 0) change = Math.Round((price.Value - prev.Value) / prev.Value * 100, 2);
-                }
-                result[inst.Code] = new MarketQuote(inst.Symbol, inst.NameEn, price.Value, change, price.PublishedAt, Delayed: age > LiveAge);
-            }
-            store?.Save();
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
-        {
-            pythBlockedUntil = DateTimeOffset.UtcNow.AddHours(12);
-            Log.Write("Pyth Hermes now needs an API key (HTTP " + (int)ex.StatusCode! + "): oil and gas use the daily FRED/EIA prices; not asked again for 12 hours.");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
-        {
-            if (!ct.IsCancellationRequested) Log.Write($"Pyth Hermes: {ex.GetType().Name}: {ex.Message}");
         }
         return result;
     }
