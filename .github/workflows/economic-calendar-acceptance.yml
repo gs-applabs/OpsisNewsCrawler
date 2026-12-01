@@ -5,6 +5,7 @@ on:
       - '.github/workflows/economic-calendar-acceptance.yml'
       - 'tests/OpsisNewsCrawler.Core.Tests/EconomicCalendarLiveAcceptanceTests.cs'
       - 'src/OpsisNewsCrawler.Core/EconomicCalendar.cs'
+      - 'src/OpsisNewsCrawler.Core/EconomicCalendar.Corporate.cs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +20,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
-      - name: Fetch and parse real BLS and Eurostat responses
+      - name: Fetch and parse real free economic and dividend responses
         run: dotnet test tests/OpsisNewsCrawler.Core.Tests/OpsisNewsCrawler.Core.Tests.csproj --configuration Release --filter FullyQualifiedName~EconomicCalendarLiveAcceptanceTests --logger "console;verbosity=detailed" --logger "trx;LogFileName=calendar-live.trx"
       - name: Upload provider acceptance evidence
         if: always()
