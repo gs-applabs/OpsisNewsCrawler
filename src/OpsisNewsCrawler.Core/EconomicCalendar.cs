@@ -35,6 +35,10 @@ public sealed record EconomicObservation(string SeriesId, DateOnly Month, decima
 
 public static partial class EconomicCalendar
 {
+    /// <summary>A provider refusing access must not be probed again by the current view session.</summary>
+    public static bool IsAccessRefused(System.Net.HttpStatusCode? status) =>
+        status is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests;
+
     /// <summary>One homogeneous monthly series, ordered by observation month. Missing months stay missing.</summary>
     public static IReadOnlyList<EconomicObservation> ObservationSeries(IEnumerable<EconomicObservation> observations, string seriesId)
     {
