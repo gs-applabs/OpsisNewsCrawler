@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 40 (2026-12-01)
+
+- Owner corrected scope: free means no API key, registration, trial, subscription or payment. Alpha Vantage was an assistant-initiated choice and is rejected, not a feature to finish. Replace its active adapter, credential UI and tests with one public SmarterDividends date lookup for declared US-listed dividends, source attribution and link, bounded response, session reuse and conservative cooldown; no paid fallback or scraping. Verified public JSON endpoint (115 rows on 2026-12-01) and published free terms before implementation; exact Windows production parser test pending. Add direct official Euronext Athens announcements link without claiming automated earnings ingestion. Preserve imported earnings/dividends, categories, existing store and ABI. Corporate earnings automatic coverage remains open, not artificially marked done. Enforce owner rule in CLAUDE.md and source docs; historical entries retained only as history. Pass 39 exact Windows build/ABI/soak green. No merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 39 (2026-12-01)
 
 - N22/N23/N29 UI completion: inspected Pass 38 existing calendar, analytics, shared store, source docs, requirement file and test paths. Put navigation first in existing scrollable toolbar, show calendar-only and digest controls on relevant pages, add explicit category filter and complete JSON backup of stored calendar (not the filtered 300-item view), fit event/details columns to available width. Preserve existing ICS/filtered JSON export, automatic refresh lifecycle and atomic writer. Add STA minimum-window layout/filter regression and reject corporate responses echoing a credential of at least eight characters; regression included. No second UI/store/service or ABI. Full visual multi-DPI/translated UI and real corporate key acceptance remain open. Prior audit artifact metadata checked but overlap contents not independently reviewed; no full source-audit claim. Pass 38 ABI and live macro sources green, build/soak still running at preflight. Existing source-policy documentation updated; exact Pass 39 CI pending. No merge/release.

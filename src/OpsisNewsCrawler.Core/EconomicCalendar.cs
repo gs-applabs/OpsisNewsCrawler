@@ -545,7 +545,9 @@ public static partial class EconomicCalendar
                     ? "\r\nDTSTART;VALUE=DATE:" + date.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
                     : "\r\nDTSTART:" + x.StartsAt.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture))
                 .Append("\r\n").Append(Fold("SUMMARY:" + Clean(x.Title)))
-                .Append("\r\n").Append(Fold("DESCRIPTION:" + Clean(x.Source))).Append("\r\nEND:VEVENT\r\n");
+                .Append("\r\n").Append(Fold("DESCRIPTION:" + Clean(x.Source))) .Append("\r\n");
+            if (NetGuard.IsPublicHttpUrl(x.Url)) sb.Append(Fold("URL:" + x.Url)).Append("\r\n");
+            sb.Append("END:VEVENT\r\n");
         }
         return sb.Append("END:VCALENDAR\r\n").ToString();
     }
