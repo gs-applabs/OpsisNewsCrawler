@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 36 (2026-12-01)
+
+- N29 published observations: use official BLS public API v1 multi-series request (https://www.bls.gov/developers/api_signature.htm), CPI-U all items NSA CUUR0000SA0 and civilian unemployment rate SA LNS14000000. Existing calendar HTTP policy shared, one explicit bounded request, no key, retries, timer or persisted store. Parse documented Results array and object variant, accept only requested series and valid months/numeric data, preserve footnotes, require both series; latest 36 monthly observations per series. Existing AnalyticsForm gains localized on-demand view, source links, reference month and retrieval time separate from release dates, cancellation on navigation/hide/dispose, failed refresh retains session data. No forecasts, event matching, live Eurostat values or corporate feeds claimed. Fixture and opt-in real endpoint tests added. Fix nullable frame warning CS8604 in existing TickerCanvas by capturing allocated frame. Pass 35 build, ABI, live schedule and resource soak passed; aggregate installer and refreshed OPSIS host tests pending at preflight. Pass 36 exact Windows gates pending; no merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 35 (2026-12-01)
 
 - Development-host certification: OPSIS PR #38 run 46505464819 passed against OPSIS e43036fef15d3717e3d581ef2f2af7be64859474, Crawler 3c0fd713bd7a9f1a47b208bdfe3d33c52c77c154 and Chronikologio da439bed3751024483e945ecd129c845f123c194. Actual host log: plugins=2, replaced=True, widget=calendar, both DLLs 1.0.0.0, feeds=san-simera. Crawler 759 core/86 plugin, Chronikologio 301 core/95 plugin, prior Electron Media Suite 152 tests. This is a source-built 3600 development host, not an installed release, SDK2 or native Media Suite certification.
