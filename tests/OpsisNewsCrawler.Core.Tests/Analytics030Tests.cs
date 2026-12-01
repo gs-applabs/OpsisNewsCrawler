@@ -278,6 +278,25 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void ClassifiedIcsImportKeepsStableUidAndExplicitProvenance()
+    {
+        const string ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:issuer-2026\r\nSUMMARY:Company results\r\nDTSTART;VALUE=DATE:20261210\r\nURL:https://example.com/results\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var old = Assert.Single(EconomicCalendar.ImportIcs(ics, allowDateOnly:true));
+        var entry = Assert.Single(EconomicCalendar.ImportClassifiedIcs(ics,"Issuer supplied file","GR","results"));
+        Assert.Equal(old.Id, entry.Id);
+        Assert.Equal("results",entry.Category);
+        Assert.Equal("Issuer supplied file",entry.Source);
+        Assert.Equal("GR",entry.Country);
+        Assert.Equal(new DateOnly(2026,12,10),entry.ScheduledDate);
+        Assert.Equal("https://example.com/results",entry.Url);
+        Assert.Equal(entry,Assert.Single(EconomicCalendar.Merge(new[]{old},new[]{entry})));
+        Assert.Equal("other",Assert.Single(EconomicCalendar.ImportClassifiedIcs(ics,"Local file","—","other")).Category);
+        Assert.Equal(entry,Assert.Single(EconomicCalendar.ImportJson(EconomicCalendar.ExportJson(new[]{entry}))));
+        Assert.Throws<InvalidDataException>(()=>EconomicCalendar.ImportClassifiedIcs(ics,"","GR","results"));
+        Assert.Throws<InvalidDataException>(()=>EconomicCalendar.ImportClassifiedIcs(ics,"Local file","GR","invalid"));
+    }
+
+    [Fact]
     public void CalendarMergeRejectsMalformedConfigurationRows()
     {
         var valid = new EconomicEvent("valid","CPI","GR",Now,"Source");
