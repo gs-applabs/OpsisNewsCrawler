@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 46 (2026-12-01)
+
+- Passes 44/45 all four exact Windows gates passed. Pass 45 run 46583603930: 781 core + 88 plugin tests, zero failures; live sources 46583603844 and ABI 46583603894 passed; soak 46583603923 active CPU 0.68%, private delta -1.01 MiB, idle CPU 0.02%, private +0.09 MiB, GDI 0, idle demand guard passed. Frozen Pass 42 installer/security and OPSIS checks remain historical evidence, not automatically certification of newer source.
+- N22/N23: reuse bounded local ICS import and stable UID merge, with explicit user-entered source/country/category (other default; macro, results, ex-date, payment). No inference from titles, no network/credential/store. Existing JSON behavior unchanged. Regression checks UID, date-only, provenance, roundtrip and invalid metadata. Existing filter gains other. Shared AboutTexts guide/history gains Greek/English candidate note (unreleased label, no invented version); other languages currently use English for these additions, not fully localized. Automatic future earnings source remains open. Exact new tests pending; no release.
+
+
 ## Unreleased — post-0.30.1 Pass 45 (2026-12-01)
 
 - Real OPSIS development compatibility run 46582910182 PASS against frozen Crawler Pass 42 and corrected Chronikologio producer `76d45f3079c02dbdba07288ccb14a904cf039065`: ar-SA/th-TH/el-GR each produced and consumed 12 actual feed lines, unchanged writes suppressed, expiry and native-feed precedence passed. Host loaded both plugins and calendar replacement, shared ABI 1.0.0.0. Core 304 and plugin 95 Chronikologio tests; Crawler 775/88. Does not certify SDK2 or full bidirectional IPC.
