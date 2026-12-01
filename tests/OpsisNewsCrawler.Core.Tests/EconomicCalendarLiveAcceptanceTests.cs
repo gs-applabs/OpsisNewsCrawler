@@ -19,6 +19,18 @@ public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output
         output.WriteLine($"BLS public data: {result.Count} monthly observations across two series.");
     }
 
+    [Fact]
+    public async Task OfficialEurostatDataReturnsBothMonthlySeries()
+    {
+        if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var result = await EconomicCalendar.FetchEurostatObservationsAsync(deadline.Token);
+        Assert.Contains(result, o => o.SeriesId == EconomicCalendar.EurostatInflationSeries);
+        Assert.Contains(result, o => o.SeriesId == EconomicCalendar.EurostatUnemploymentSeries);
+        Assert.All(result, o => Assert.Equal(1, o.Month.Day));
+        output.WriteLine($"Eurostat public data: {result.Count} monthly observations across two EU-27 series.");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

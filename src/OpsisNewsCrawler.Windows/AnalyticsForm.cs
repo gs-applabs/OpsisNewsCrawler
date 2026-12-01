@@ -20,9 +20,11 @@ public sealed class AnalyticsForm : Form
     private readonly FlatComboBox category = new() { Width = 190 };
     private readonly FlatComboBox calendarPeriod = new() { Width = 200 };
     private readonly FlatButton loadIndicators = new();
+    private readonly FlatButton loadEurostatIndicators = new();
     private CancellationTokenSource? indicatorRequest;
     private IReadOnlyList<EconomicObservation> observations = Array.Empty<EconomicObservation>();
     private DateTimeOffset? observationFetchedAt;
+    private DateTimeOffset? eurostatFetchedAt;
     private readonly CheckBox archive = new() { AutoSize = true, Margin = new Padding(8, 8, 8, 0) };
     private readonly ListView lines = new() { Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly Panel canvas = new() { Dock = DockStyle.Fill, Visible = false, AutoScroll = true };
@@ -55,11 +57,14 @@ public sealed class AnalyticsForm : Form
             T("Κατανομή χαρτοφυλακίου και απόδοση", "Portfolio allocation and return"), T("Ειδήσεις γύρω από κινήσεις", "News around price moves"),
             T("Ημερολόγιο: αποτελέσματα, μερίσματα, δείκτες", "Calendar: results, dividends, indicators"),
             T("Αναζήτηση αρχείου", "Archive search"), T("Αλλαγές τίτλων", "Headline changes"),
-            T("Πραγματικές τιμές δεικτών BLS", "Published BLS indicator values")
+            T("Πραγματικές τιμές δεικτών BLS / Eurostat", "Published BLS / Eurostat indicator values")
         }, 0);
         views.SelectedIndexChanged += (_, _) => { if (views.SelectedIndex != (int)View.Indicators) indicatorRequest?.Cancel(); Reload(); };
         loadIndicators.Text = T("Λήψη επίσημων τιμών BLS", "Fetch official BLS values");
-        loadIndicators.Click += async (_, _) => await LoadIndicatorsAsync();
+        loadIndicators.Click += async (_, _) => await LoadIndicatorsAsync(false);
+        loadEurostatIndicators.Text = T("Λήψη επίσημων τιμών Eurostat", "Fetch official Eurostat values");
+        loadEurostatIndicators.Click += async (_, _) => await LoadIndicatorsAsync(true);
+        loadEurostatIndicators.Visible = false;
         loadIndicators.Visible = false;
         VisibleChanged += (_, _) => { if (!Visible) indicatorRequest?.Cancel(); };
         box.TextValueChanged += (_, _) => Reload();
@@ -76,7 +81,7 @@ public sealed class AnalyticsForm : Form
         archive.Checked = host.Config.ArchiveNews;
         archive.CheckedChanged += (_, _) => SetArchive(archive.Checked);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(10, 8, 8, 0), WrapContents = true };
-        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators });
+        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators });
         lines.Columns.Add(T("Στοιχείο", "Item"), 520);
         lines.Columns.Add(T("Στοιχεία", "Figures"), 460);
         lines.AccessibleName = T("Αποτελέσματα ανάλυσης", "Analytics results");
@@ -136,7 +141,7 @@ public sealed class AnalyticsForm : Form
         benchmark.Visible = view == View.Risk;
         category.Visible = calendarPeriod.Visible = view == View.Calendar;
         archive.Visible = view is View.Search or View.Changes;
-        loadIndicators.Visible = view == View.Indicators;
+        loadIndicators.Visible = loadEurostatIndicators.Visible = view == View.Indicators;
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
         var picture = view is View.Places or View.Relations or View.Trend;      // a drawing above the list of evidence
         drawing = view;
@@ -216,16 +221,23 @@ public sealed class AnalyticsForm : Form
                 case View.Indicators:
                     foreach (var o in observations)
                     {
-                        var name = o.SeriesId == EconomicCalendar.BlsCpiSeries
-                            ? T("ΔΤΚ ΗΠΑ (CPI-U, μη εποχικά διορθ.)", "US CPI-U (not seasonally adjusted)")
-                            : T("Ανεργία ΗΠΑ (εποχικά διορθ.)", "US unemployment (seasonally adjusted)");
+                        var name = o.SeriesId switch
+                        {
+                            EconomicCalendar.BlsCpiSeries => T("ΔΤΚ ΗΠΑ (CPI-U, μη εποχικά διορθ.)", "US CPI-U (not seasonally adjusted)"),
+                            EconomicCalendar.BlsUnemploymentSeries => T("Ανεργία ΗΠΑ (εποχικά διορθ.)", "US unemployment (seasonally adjusted)"),
+                            EconomicCalendar.EurostatInflationSeries => T("ΕΕ-27 HICP (ετήσια μεταβολή)", "EU-27 HICP (annual change)"),
+                            EconomicCalendar.EurostatUnemploymentSeries => T("ΕΕ-27 ανεργία (εποχικά διορθ.)", "EU-27 unemployment (seasonally adjusted)"),
+                            _ => o.SeriesId
+                        };
+                        var source = IsEurostatObservation(o) ? "Eurostat" : "BLS";
                         var unit = o.Unit == "%" ? "%" : T("δείκτης (1982–84=100)", "index (1982–84=100)");
                         Add(name + " · " + o.Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
-                            $"{o.Value:0.####} {unit} · BLS" + (o.Footnote.Length > 0 ? " · " + o.Footnote : ""), o.SourceUrl);
+                            $"{o.Value:0.####} {unit} · {source}" + (o.Footnote.Length > 0 ? " · " + o.Footnote : ""), o.SourceUrl);
                     }
                     note.Text = T("Μήνας αναφοράς, όχι ημερομηνία ανακοίνωσης. Επίσημες δημοσιευμένες τιμές, όχι προβλέψεις. Λήψη μόνο κατόπιν επιλογής.",
                         "Reference month, not release date. Official published values, not forecasts. Fetch on request only.")
-                        + (observationFetchedAt is { } fetched ? T(" · Λήψη: ", " · Retrieved: ") + fetched.ToLocalTime().ToString("dd/MM HH:mm") : "");
+                        + (observationFetchedAt is { } fetched ? " · BLS: " + fetched.ToLocalTime().ToString("dd/MM HH:mm") : "")
+                        + (eurostatFetchedAt is { } euFetched ? " · Eurostat: " + euFetched.ToLocalTime().ToString("dd/MM HH:mm") : "");
                     break;
                 case View.Search:
                     if (!host.Config.ArchiveNews) note.Text = T("Το αρχείο είναι κλειστό: εμφανίζονται μόνο οι τρέχουσες ειδήσεις.", "The archive is off: only the current news are searched.");
@@ -441,19 +453,26 @@ public sealed class AnalyticsForm : Form
         FitColumns();
     }
 
-    private async Task LoadIndicatorsAsync()
+    private static bool IsEurostatObservation(EconomicObservation o) =>
+        o.SeriesId is EconomicCalendar.EurostatInflationSeries or EconomicCalendar.EurostatUnemploymentSeries;
+
+    private async Task LoadIndicatorsAsync(bool eurostat)
     {
         if (indicatorRequest is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex != (int)View.Indicators) return;
         using var request = new CancellationTokenSource();
         indicatorRequest = request;
-        loadIndicators.Enabled = false;
-        note.Text = T("Λήψη δημοσιευμένων τιμών BLS…", "Fetching published BLS values…");
+        loadIndicators.Enabled = loadEurostatIndicators.Enabled = false;
+        var provider = eurostat ? "Eurostat" : "BLS";
+        note.Text = T($"Λήψη δημοσιευμένων τιμών {provider}…", $"Fetching published {provider} values…");
         try
         {
-            var result = await EconomicCalendar.FetchBlsObservationsAsync(request.Token);
+            var result = eurostat ? await EconomicCalendar.FetchEurostatObservationsAsync(request.Token)
+                : await EconomicCalendar.FetchBlsObservationsAsync(request.Token);
             if (request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex != (int)View.Indicators) return;
-            observations = result;
-            observationFetchedAt = DateTimeOffset.Now;
+            observations = observations.Where(o => IsEurostatObservation(o) != eurostat).Concat(result)
+                .OrderBy(o => o.SeriesId, StringComparer.Ordinal).ThenByDescending(o => o.Month).ToArray();
+            if (eurostat) eurostatFetchedAt = DateTimeOffset.Now;
+            else observationFetchedAt = DateTimeOffset.Now;
             Reload();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
@@ -465,7 +484,7 @@ public sealed class AnalyticsForm : Form
         finally
         {
             indicatorRequest = null;
-            if (!IsDisposed && !Disposing) loadIndicators.Enabled = true;
+            if (!IsDisposed && !Disposing) loadIndicators.Enabled = loadEurostatIndicators.Enabled = true;
         }
     }
 
