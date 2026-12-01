@@ -22,10 +22,83 @@ public sealed record EconomicEvent(string Id, string Title, string Country, Date
 
 public sealed record EconomicScheduleUpdate(IReadOnlyList<EconomicEvent> Events, IReadOnlySet<string> CancelledIds);
 
+/// <summary>Published monthly observation, not a calendar release date or forecast.</summary>
+public sealed record EconomicObservation(string SeriesId, DateOnly Month, decimal Value, string Unit, string Footnote)
+{
+    public string SourceUrl => "https://data.bls.gov/timeseries/" + SeriesId;
+}
+
 public static class EconomicCalendar
 {
     public const string BlsScheduleUrl = "https://www.bls.gov/schedule/news_release/bls.ics";
     public const string EurostatScheduleUrl = "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2";
+    public const string BlsDataUrl = "https://api.bls.gov/publicAPI/v1/timeseries/data/";
+    public const string BlsCpiSeries = "CUUR0000SA0"; // CPI-U all items, US city average, not seasonally adjusted
+    public const string BlsUnemploymentSeries = "LNS14000000"; // civilian unemployment rate, seasonally adjusted
+
+    // Shared bounded HTTP policy for explicit economic data requests.
+    private static HttpClient CreateDataClient(HttpMessageHandler? handler)
+    {
+        var http = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+        {
+            Timeout = TimeSpan.FromSeconds(20),
+            MaxResponseContentBufferSize = 1_000_000
+        };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler/0.30.1");
+        return http;
+    }
+
+    /// <summary>Request two public BLS series in one explicitly initiated request; no keys, polling or persisted data.</summary>
+    public static async Task<IReadOnlyList<EconomicObservation>> FetchBlsObservationsAsync(
+        CancellationToken ct = default, HttpMessageHandler? handler = null)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        using var http = CreateDataClient(handler);
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        using var body = new StringContent(JsonSerializer.Serialize(new { seriesid = new[] { BlsCpiSeries, BlsUnemploymentSeries } }), Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync(BlsDataUrl, body, deadline.Token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
+        if (bytes.Length > 1_000_000) throw new InvalidDataException("BLS response exceeds 1 MB.");
+        using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 24 });
+        var root = document.RootElement;
+        static string Read(JsonElement element, string name) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? "" : "";
+        if (Read(root, "status") != "REQUEST_SUCCEEDED" || !root.TryGetProperty("Results", out var results))
+            throw new InvalidDataException("BLS did not return successful series data.");
+        IEnumerable<JsonElement> groups = results.ValueKind == JsonValueKind.Array ? results.EnumerateArray().ToArray() : new[] { results };
+        var observations = new Dictionary<(string, DateOnly), EconomicObservation>();
+        foreach (var group in groups.Take(4))
+        {
+            if (group.ValueKind != JsonValueKind.Object || !group.TryGetProperty("series", out var series) || series.ValueKind != JsonValueKind.Array) continue;
+            foreach (var entry in series.EnumerateArray().Take(8))
+            {
+                var id = Read(entry, "seriesID");
+                var unit = id switch { BlsCpiSeries => "index (1982–84=100)", BlsUnemploymentSeries => "%", _ => null };
+                if (unit is null || !entry.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array) continue;
+                foreach (var row in data.EnumerateArray().Take(120))
+                {
+                    var year = Read(row, "year");
+                    var period = Read(row, "period");
+                    if (year.Length != 4 || period.Length != 3 || period[0] != 'M' ||
+                        !DateOnly.TryParseExact(year + "-" + period[1..] + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month) ||
+                        !decimal.TryParse(Read(row, "value"), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ||
+                        value < 0 || (id == BlsUnemploymentSeries && value > 100)) continue;
+                    var footnote = row.TryGetProperty("footnotes", out var notes) && notes.ValueKind == JsonValueKind.Array
+                        ? string.Join("; ", notes.EnumerateArray().Take(8).Select(n => Read(n, "text")).Where(n => n.Length > 0)) : "";
+                    if (footnote.Length > 300) footnote = footnote[..300];
+                    observations.TryAdd((id, month), new EconomicObservation(id, month, value, unit, footnote));
+                }
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+        if (!observations.Values.Any(o => o.SeriesId == BlsCpiSeries) || !observations.Values.Any(o => o.SeriesId == BlsUnemploymentSeries))
+            throw new InvalidDataException("BLS response is missing one or both requested series.");
+        return observations.Values.GroupBy(o => o.SeriesId).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .SelectMany(g => g.OrderByDescending(o => o.Month).Take(36)).ToArray();
+    }
 
     /// <summary>Fetch the official BLS publication schedule on explicit request. No background polling.
     /// A failed or empty response is never applied to the user's existing calendar.</summary>
@@ -45,16 +118,7 @@ public static class EconomicCalendar
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
-        using var http = new HttpClient(handler ?? new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false
-        })
-        {
-            Timeout = TimeSpan.FromSeconds(20),
-            MaxResponseContentBufferSize = 1_000_000
-        };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler/0.30.1");
+        using var http = CreateDataClient(handler);
         // Standard content negotiation: some calendar downloads are served as files or plain text.
         // Never retry access denials, impersonate browsers or bypass provider controls.
         http.DefaultRequestHeaders.Accept.ParseAdd("text/calendar, application/octet-stream;q=0.9, text/plain;q=0.8, */*;q=0.1");
