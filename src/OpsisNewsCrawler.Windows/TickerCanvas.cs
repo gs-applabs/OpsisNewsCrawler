@@ -686,7 +686,9 @@ internal sealed class TickerCanvas : Control
         var partial = !resized && dirty is { } region && region.Width > 0 && region.Height > 0 &&
                       region.Width * 2 < Width && !edgeFade && OutlineRadius == 0 && !divider;
 
-        using (var g = Graphics.FromImage(buffer))
+        // The resize branch above allocates the buffer whenever it was null.
+        var frame = buffer ?? throw new InvalidOperationException("Frame buffer was not allocated.");
+        using (var g = Graphics.FromImage(frame))
         {
             if (partial)
             {
@@ -704,11 +706,11 @@ internal sealed class TickerCanvas : Control
             if (toastText is not null && Environment.TickCount64 < toastUntil) DrawToast(g);
         }
 
-        if (edgeFade && !editHint && IsScrollable() && solidFill is null) ApplyEdgeFade(buffer);
+        if (edgeFade && !editHint && IsScrollable() && solidFill is null) ApplyEdgeFade(frame);
 
         if (OutlineRadius > 0)
         {
-            using var g3 = Graphics.FromImage(buffer);
+            using var g3 = Graphics.FromImage(frame);
             g3.SmoothingMode = SmoothingMode.AntiAlias;
             using var outline = RoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), OutlineRadius);
             using var outlinePen = new Pen(Color.FromArgb(120, titleColor), 1.2f);
@@ -717,7 +719,7 @@ internal sealed class TickerCanvas : Control
 
         if (divider)
         {
-            using var g2 = Graphics.FromImage(buffer);
+            using var g2 = Graphics.FromImage(frame);
             using var pen = new Pen(Color.FromArgb(110, titleColor), 1f);
             g2.DrawLine(pen, Width - 1, 8, Width - 1, Height - 8);
         }
