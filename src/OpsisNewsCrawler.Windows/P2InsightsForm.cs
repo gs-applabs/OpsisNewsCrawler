@@ -119,9 +119,9 @@ public sealed class P2InsightsForm : Form
             : new[]{ "Next 7 days", "Next 30 days", "Next 90 days", "Previous 30 days" },2);
         calendarImpact.SetItems(Loc.IsGreek ? new[]{ "Όλες οι επιπτώσεις", "Επίπεδο 1+", "Επίπεδο 2+", "Επίπεδο 3" }
             : new[]{ "All impact levels", "Level 1+", "Level 2+", "Level 3" },0);
-        calendarCategory.SetItems(Loc.IsGreek ? new[]{"Όλες οι κατηγορίες","Αποτελέσματα","Μέρισμα: αποκοπή","Μέρισμα: πληρωμή","Μακροοικονομικά","Άλλο"}
-            : new[]{"All categories","Results","Dividend: ex-date","Dividend: payment","Macro","Other"},0);
-        calendarCategory.AccessibleName=Loc.IsGreek?"Κατηγορία γεγονότος":"Event category";
+        calendarCategory.SetItems(new[]{Loc.T("calendar.category.all"),Loc.T("calendar.category.results"),
+            Loc.T("calendar.category.ex"),Loc.T("calendar.category.pay"),Loc.T("calendar.category.macro"),Loc.T("calendar.category.other")},0);
+        calendarCategory.AccessibleName=Loc.T("calendar.import.category");
         calendarCategory.SelectedIndexChanged+=(_,_)=>Reload();
         backupCalendar.Text=Loc.IsGreek?"Πλήρες αντίγραφο JSON":"Full JSON backup";
         backupCalendar.Click+=(_,_)=>ExportCalendar(true);
@@ -503,11 +503,10 @@ public sealed class P2InsightsForm : Form
     private bool ChooseIcsMetadata(out string source,out string country,out string category)
     {
         source=country=category="";
-        string T(string el,string en)=>Loc.IsGreek?el:en;
-        var sourceLabel=T("Πηγή (δήλωση χρήστη)","Source (user supplied)");
-        var countryLabel=T("Χώρα ή περιοχή","Country or region");
-        var categoryLabel=T("Κατηγορία γεγονότος","Event category");
-        using var dialog=new Form { Text=T("Κατηγοριοποίηση τοπικού ημερολογίου","Classify local calendar"), StartPosition=FormStartPosition.CenterParent,
+        var sourceLabel=Loc.T("calendar.import.source");
+        var countryLabel=Loc.T("calendar.import.country");
+        var categoryLabel=Loc.T("calendar.import.category");
+        using var dialog=new Form { Text=Loc.T("calendar.import.metadata"), StartPosition=FormStartPosition.CenterParent,
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             ClientSize=new Size(470,270), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
             BackColor=Theme.Background, ForeColor=Theme.Text, RightToLeft=Loc.IsRtl?RightToLeft.Yes:RightToLeft.No,
@@ -516,11 +515,11 @@ public sealed class P2InsightsForm : Form
         using var src=new TextBox { Dock=DockStyle.Top, MaxLength=300, Text="iCalendar import", AccessibleName=sourceLabel };
         using var region=new TextBox { Dock=DockStyle.Top, MaxLength=100, Text="—", AccessibleName=countryLabel };
         using var kind=new ComboBox { Dock=DockStyle.Top, DropDownStyle=ComboBoxStyle.DropDownList, AccessibleName=categoryLabel };
-        kind.Items.AddRange(new[] {T("Άλλο / χωρίς κατηγορία","Other / unclassified"),T("Μακροοικονομικά","Macro"),T("Εταιρικά αποτελέσματα","Company results"),
-            T("Μέρισμα: αποκοπή","Dividend: ex-date"),T("Μέρισμα: πληρωμή","Dividend: payment")});
+        kind.Items.AddRange(new[] {Loc.T("calendar.category.other"),Loc.T("calendar.category.macro"),Loc.T("calendar.category.results"),
+            Loc.T("calendar.category.ex"),Loc.T("calendar.category.pay")});
         kind.SelectedIndex=0;
         using var submit=new Button { Text=Loc.T("settings.import"), DialogResult=DialogResult.OK, AutoSize=true };
-        using var cancel=new Button { Text=T("Ακύρωση","Cancel"), DialogResult=DialogResult.Cancel, AutoSize=true };
+        using var cancel=new Button { Text=Loc.T("calendar.import.cancel"), DialogResult=DialogResult.Cancel, AutoSize=true };
         using var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, FlowDirection=FlowDirection.RightToLeft };
         buttons.Controls.AddRange(new Control[]{cancel,submit});
         panel.Controls.Add(new Label { Text=sourceLabel, AutoSize=true });
