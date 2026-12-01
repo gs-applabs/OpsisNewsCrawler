@@ -79,6 +79,56 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void CalendarToolbarKeepsNavigationAndFiltersAvailableAtMinimumSize() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-calendar-layout-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            var now = DateTimeOffset.UtcNow;
+            var config = new AppConfig { BarsEnabled = false, CheckForUpdates = false, HistoryFromYahoo = false };
+            config.EconomicEvents = new()
+            {
+                new EconomicEvent("macro","Macro","GR",now.AddDays(1),"Fixture") {Category="macro"},
+                new EconomicEvent("result","Result","GR",now.AddDays(1),"Fixture") {Category="results"}
+            };
+            config.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var form = new P2InsightsForm(host) { ShowInTaskbar=false, StartPosition=FormStartPosition.Manual,
+                Location=new System.Drawing.Point(-4000,0), Size=new System.Drawing.Size(720,460) };
+            object Field(string name) => typeof(P2InsightsForm).GetField(name,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(form)!;
+            void Select(string name,int index)
+            {
+                var control=Field(name);
+                control.GetType().GetProperty("SelectedIndex")!.SetValue(control,index);
+                Application.DoEvents();
+            }
+            form.Show(); Application.DoEvents();
+            var toolbar=(FlowLayoutPanel)Field("bar");
+            Assert.True(toolbar.AutoScroll);
+            Assert.Same(Field("views"),toolbar.Controls[0]);
+            Assert.False(((Control)Field("corporateCalendar")).Visible);
+            Select("views",4);
+            Assert.True(((Control)Field("corporateCalendar")).Visible);
+            Assert.True(((Control)Field("backupCalendar")).Visible);
+            Assert.False(((Control)Field("exportWeekly")).Visible);
+            Select("calendarCategory",1);
+            Assert.Equal("result",Assert.Single((List<EconomicEvent>)Field("displayedEvents")).Id);
+            Select("calendarCategory",4);
+            Assert.Equal("macro",Assert.Single((List<EconomicEvent>)Field("displayedEvents")).Id);
+            toolbar.ScrollControlIntoView((Control)Field("backupCalendar"));
+            Assert.True(toolbar.ClientRectangle.IntersectsWith(((Control)Field("backupCalendar")).Bounds));
+            Select("views",0);
+            Assert.False(((Control)Field("backupCalendar")).Visible);
+            Assert.True(((Control)Field("exportWeekly")).Visible);
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir,true); } catch(IOException) { } }
+    });
+
+    [Fact]
     public void CalendarAutoRefreshTimerExistsOnlyForVisibleOptInView() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-calendar-ui-" + Guid.NewGuid().ToString("N"));
