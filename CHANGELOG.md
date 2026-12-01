@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 45 (2026-12-01)
+
+- Real OPSIS development compatibility run 46582910182 PASS against frozen Crawler Pass 42 and corrected Chronikologio producer `76d45f3079c02dbdba07288ccb14a904cf039065`: ar-SA/th-TH/el-GR each produced and consumed 12 actual feed lines, unchanged writes suppressed, expiry and native-feed precedence passed. Host loaded both plugins and calendar replacement, shared ABI 1.0.0.0. Core 304 and plugin 95 Chronikologio tests; Crawler 775/88. Does not certify SDK2 or full bidirectional IPC.
+- Existing calendar Merge storage cap previously kept the latest 1,000 dates, potentially dropping today's and nearby releases under large imports. Reuse its sole stable-ID merge, keep 1,000 cap, rank next 90 days then prior 90 days then nearest remaining dates on overflow; date-only uses local date, timed uses UTC date, impact/stable ID tie break. Chronological stored order, last same-ID update wins, no extra data/store/timer/provider. Deterministic clock test covers overflow, recent and near-term retention, date-only versus timed, update and idempotence. Existing config normalization, import, provider refresh and backup use the same owner. No guarantee that >1,000 near-term events can all fit. Prior verified overlap report retained. Pass 44 live free-source gate passed, other exact gates still pending at preflight. Pass 45 staged separately, exact tests pending. No merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 44 (2026-12-01)
 
 - Frozen Pass 42 source `5f98bfdb6e9ae7e790fa49c7d5dab92a890265f8` retains full prior automated certification: 775 core + 88 plugin tests, eight live free sources, nine installer jobs, resource soak, source-built OPSIS 3600, security rerun 46580884506 (414 commits, no leaks; Defender and trace/checksums clean; six NuGet projects no known vulnerabilities). PR #30 remains frozen; this new work is separate. Overlap audit 15453594197 found zero exact duplicate files and one independent UI fixture clone; no parallel owner added.

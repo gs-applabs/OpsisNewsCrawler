@@ -254,10 +254,37 @@ public static partial class EconomicCalendar
         return new EconomicScheduleUpdate(entries, cancelled);
     }
 
-    /// <summary>Stable-ID update of one calendar; the most recent dates fit the existing storage cap.</summary>
-    public static List<EconomicEvent> Merge(IEnumerable<EconomicEvent> existing, IEnumerable<EconomicEvent> incoming) =>
-        existing.Concat(incoming).Where(IsValid).GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.Last()).OrderBy(x => x.StartsAt).TakeLast(1000).ToList();
+    public const int StoredEventLimit = 1000;
+
+    /// <summary>Stable-ID update; under capacity pressure preserve near-term releases and recent history,
+    /// not arbitrarily distant dates. The optional clock is for deterministic tests.</summary>
+    public static List<EconomicEvent> Merge(IEnumerable<EconomicEvent> existing, IEnumerable<EconomicEvent> incoming,
+        DateTimeOffset? now = null)
+    {
+        var unique = existing.Concat(incoming).Where(IsValid).GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.Last()).ToList();
+        if (unique.Count > StoredEventLimit)
+        {
+            var clock = now ?? DateTimeOffset.Now;
+            var localDay = DateOnly.FromDateTime(clock.DateTime);
+            var utcDay = DateOnly.FromDateTime(clock.UtcDateTime);
+            int Distance(EconomicEvent e) => e.ScheduledDate is { } day
+                ? day.DayNumber - localDay.DayNumber
+                : DateOnly.FromDateTime(e.StartsAt.UtcDateTime).DayNumber - utcDay.DayNumber;
+            // Keep the entire forward 90-day display window first when possible, then
+            // the recent 90-day history. Beyond those windows prefer nearer dates.
+            static int Priority(int distance) => distance is >= 0 and <= 90 ? 0
+                : distance is >= -90 and < 0 ? 1 : 2;
+            unique = unique.Select(e => (Event: e, Distance: Distance(e)))
+                .OrderBy(x => Priority(x.Distance)).ThenBy(x => Math.Abs(x.Distance))
+                .ThenByDescending(x => x.Distance >= 0)
+                .ThenByDescending(x => x.Event.Impact)
+                .ThenBy(x => x.Event.Id, StringComparer.OrdinalIgnoreCase)
+                .Take(StoredEventLimit).Select(x => x.Event).ToList();
+        }
+        // Preserve the established chronological storage format and deterministic ID tie-break.
+        return unique.OrderBy(x => x.StartsAt).ThenBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList();
+    }
 
     /// <summary>Apply explicit provider cancellations only; never infer cancellation from an absent entry.</summary>
     public static List<EconomicEvent> ApplyUpdate(IEnumerable<EconomicEvent> existing, EconomicScheduleUpdate update)

@@ -249,6 +249,35 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void CalendarRetentionPreservesNearTermAndRecentHistoryBeforeDistantDates()
+    {
+        var day = new DateOnly(2026, 12, 1);
+        var now = new DateTimeOffset(2026, 12, 1, 23, 30, 0, TimeSpan.FromHours(-5));
+        EconomicEvent Entry(string id, int offset)
+        {
+            var date = day.AddDays(offset);
+            return new EconomicEvent(id, id, "GR", new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), "Fixture")
+            { ScheduledDate = date };
+        }
+        var distant = Enumerable.Range(100, 1200).Select(i => Entry("future-" + i, i)).ToArray();
+        var near = Entry("today", 0);
+        var upcoming = Entry("upcoming", 90);
+        var recent = Entry("recent", -90);
+        var timed = new EconomicEvent("timed", "Timed", "GR", now.AddMinutes(10), "Fixture");
+        var revised = near with { Title = "Updated release" };
+        var result = EconomicCalendar.Merge(distant.Concat(new[] { near, upcoming, recent, timed }), new[] { revised }, now);
+        Assert.Equal(EconomicCalendar.StoredEventLimit, result.Count);
+        Assert.Contains(revised, result);
+        Assert.Contains(upcoming, result);
+        Assert.Contains(recent, result);
+        Assert.Contains(timed, result);
+        Assert.DoesNotContain(result, e => e.Id == "future-1299");
+        Assert.Equal(result.Select(e=>e.StartsAt).OrderBy(x=>x),result.Select(e=>e.StartsAt));
+        Assert.Equal(result,EconomicCalendar.Merge(result,Array.Empty<EconomicEvent>(),now));
+        Assert.Equal(result,EconomicCalendar.Merge(distant.Reverse().Concat(new[]{near,upcoming,recent,timed}),new[]{revised},now));
+    }
+
+    [Fact]
     public void CalendarMergeRejectsMalformedConfigurationRows()
     {
         var valid = new EconomicEvent("valid","CPI","GR",Now,"Source");
