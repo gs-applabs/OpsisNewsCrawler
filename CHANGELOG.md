@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 39 (2026-12-01)
+
+- N22/N23/N29 UI completion: inspected Pass 38 existing calendar, analytics, shared store, source docs, requirement file and test paths. Put navigation first in existing scrollable toolbar, show calendar-only and digest controls on relevant pages, add explicit category filter and complete JSON backup of stored calendar (not the filtered 300-item view), fit event/details columns to available width. Preserve existing ICS/filtered JSON export, automatic refresh lifecycle and atomic writer. Add STA minimum-window layout/filter regression and reject corporate responses echoing a credential of at least eight characters; regression included. No second UI/store/service or ABI. Full visual multi-DPI/translated UI and real corporate key acceptance remain open. Prior audit artifact metadata checked but overlap contents not independently reviewed; no full source-audit claim. Pass 38 ABI and live macro sources green, build/soak still running at preflight. Existing source-policy documentation updated; exact Pass 39 CI pending. No merge/release.
+
+
 ## Unreleased — post-0.30.1 Pass 38 (2026-12-01)
 
 - Pass 37 e1595616bfec504c4b94ce6cbbb46aa6dad95f5c: all four Windows gates passed. Core 768, plugin 86, live BLS 66 and Eurostat 71 monthly observations; calendar 313/463 events. CPU active 0.90%, idle 0.01%, private delta -0.62/+0.08 MiB, GDI delta 0. 

@@ -196,6 +196,8 @@ public sealed class Analytics030Tests
         Assert.Equal("USD/share",earnings.Unit);
         Assert.Null(earnings.Actual);
         Assert.DoesNotContain("fixture-key",EconomicCalendar.ExportJson(new[]{earnings}));
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchCorporateCalendarAsync("IBM","fixture-key",false,
+            handler:new CalendarFixtureHandler(csv.Replace("International Business, Machines","fixture-key"))));
         const string json = """{"symbol":"IBM","data":[{"ex_dividend_date":"2026-12-01","payment_date":"2026-12-15","amount":"1.75"},{"ex_dividend_date":"bad","amount":"3"}]}""";
         var dividends = await EconomicCalendar.FetchCorporateCalendarAsync("IBM","fixture-key",true,handler:new CalendarFixtureHandler(json));
         Assert.Equal(2,dividends.Count);

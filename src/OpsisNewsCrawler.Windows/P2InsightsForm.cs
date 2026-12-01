@@ -25,6 +25,10 @@ public sealed class P2InsightsForm : Form
     private readonly FlatComboBox calendarRange = new() { Width=180 };
     private readonly FlatComboBox calendarImpact = new() { Width=180 };
     private readonly FlatComboBox calendarCountry = new() { Width=180 };
+    private readonly FlatComboBox calendarCategory = new() { Width=190 };
+    private readonly FlatButton backupCalendar = new();
+    private readonly FlowLayoutPanel bar = new() { Dock=DockStyle.Top, Height=195, FlowDirection=FlowDirection.LeftToRight,
+        WrapContents=true, AutoScroll=true, Padding=new Padding(10,8,8,0) };
     private readonly FlatButton relatedCalendarNews = new();
     private readonly List<EconomicEvent> displayedEvents = new();
     private readonly List<string> calendarCountries = new() { "" };
@@ -65,7 +69,8 @@ public sealed class P2InsightsForm : Form
         lines.Columns.Add(Loc.IsGreek ? "Πηγή / στοιχεία" : "Source / details",290);
         lines.AccessibleRole=AccessibleRole.List;
         lines.AccessibleName=Loc.IsGreek ? "Ροή πληροφοριών" : "Intelligence feed";
-        var bar=new FlowLayoutPanel { Dock=DockStyle.Top, Height=54,FlowDirection=FlowDirection.LeftToRight,WrapContents=false,Padding=new Padding(10,8,8,0)};
+        // Navigation stays first; the scrollable toolbar keeps every action reachable at minimum size.
+        bar.Controls.Add(views);
         views.SetItems(Loc.IsGreek ?
             new[]{"Χρονολόγιο","Ομάδες ειδήσεων","Παρακολούθηση θεμάτων","Συναλλαγές χαρτοφυλακίου","Οικονομικό ημερολόγιο"}
             :new[]{"Timeline","Story clusters","Topic watchlist","Portfolio transactions","Economic calendar"},0);
@@ -106,18 +111,24 @@ public sealed class P2InsightsForm : Form
             : new[]{ "Next 7 days", "Next 30 days", "Next 90 days", "Previous 30 days" },2);
         calendarImpact.SetItems(Loc.IsGreek ? new[]{ "Όλες οι επιπτώσεις", "Επίπεδο 1+", "Επίπεδο 2+", "Επίπεδο 3" }
             : new[]{ "All impact levels", "Level 1+", "Level 2+", "Level 3" },0);
+        calendarCategory.SetItems(Loc.IsGreek ? new[]{"Όλες οι κατηγορίες","Αποτελέσματα","Μέρισμα: αποκοπή","Μέρισμα: πληρωμή","Μακροοικονομικά"}
+            : new[]{"All categories","Results","Dividend: ex-date","Dividend: payment","Macro"},0);
+        calendarCategory.AccessibleName=Loc.IsGreek?"Κατηγορία γεγονότος":"Event category";
+        calendarCategory.SelectedIndexChanged+=(_,_)=>Reload();
+        backupCalendar.Text=Loc.IsGreek?"Πλήρες αντίγραφο JSON":"Full JSON backup";
+        backupCalendar.Click+=(_,_)=>ExportCalendar(true);
         calendarRange.SelectedIndexChanged+=(_,_)=>Reload();
         calendarImpact.SelectedIndexChanged+=(_,_)=>Reload();
         calendarCountry.SelectedIndexChanged+=(_,_)=>{if(!updatingCountries)Reload();};
         relatedCalendarNews.Text=Loc.IsGreek?"Συναφείς ειδήσεις":"Related headlines";
         relatedCalendarNews.Click+=(_,_)=>ShowRelatedCalendarNews();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,calendarAuto})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,calendarAuto,backupCalendar})
         {control.Visible=false;bar.Controls.Add(control);}
         exportCalendar.Text=Loc.IsGreek?"Εξαγωγή ημερολογίου":"Export calendar";
         exportCalendar.Click+=(_,_)=>ExportCalendar();
         bar.WrapContents=true;
         bar.Height=105;
-        bar.Controls.Add(views);bar.Controls.Add(clusterFilter);bar.Controls.Add(refresh);bar.Controls.Add(export);
+        bar.Controls.Add(clusterFilter);bar.Controls.Add(refresh);bar.Controls.Add(export);
         evidence.Text=Loc.IsGreek?"Σύγκριση πηγών":"Compare sources";
         evidence.Click+=(_,_)=>CompareSelectedStory();
         newTransaction.Text=Loc.IsGreek?"Νέα συναλλαγή":"Add trade";
@@ -146,10 +157,19 @@ public sealed class P2InsightsForm : Form
         bar.Controls.Add(evidence);bar.Controls.Add(newTransaction);bar.Controls.Add(openPortfolio);bar.Controls.Add(openAnalysis);bar.Controls.Add(mediaPlaylist);
         bar.Height=195;
         Controls.Add(lines);Controls.Add(summary);Controls.Add(bar);
+        lines.SizeChanged+=(_,_)=>FitColumns();
         lines.DoubleClick+=(_,_)=>OpenSelected();
         lines.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){OpenSelected();e.Handled=true;}};
         Theme.Changed+=ApplyLook;
-        Shown+=(_,_)=>{ApplyLook();Reload();};
+        Shown+=(_,_)=>{ApplyLook();Reload();FitColumns();};
+    }
+
+    private void FitColumns()
+    {
+        if(lines.Columns.Count!=2 || lines.ClientSize.Width<300)return;
+        var width=lines.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4;
+        lines.Columns[0].Width=Math.Max(120,width*45/100);
+        lines.Columns[1].Width=Math.Max(120,width-lines.Columns[0].Width);
     }
 
     private void ApplyLook()
@@ -166,10 +186,13 @@ public sealed class P2InsightsForm : Form
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,calendarAuto})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,calendarAuto,backupCalendar})
             control.Visible=views.SelectedIndex==4;
+        importCalendar.Visible=exportCalendar.Visible=views.SelectedIndex==4;
+        var digestView=views.SelectedIndex is 0 or 1 or 2;
+        export.Visible=exportWeekly.Visible=digestScope.Visible=digestDate.Visible=mediaPlaylist.Visible=digestView;
         clusterFilter.Visible=views.SelectedIndex==1;
-        evidence.Enabled=views.SelectedIndex==1;
+        evidence.Visible=evidence.Enabled=views.SelectedIndex==1;
         storyTimeline.Visible=views.SelectedIndex==1;
         searchBox.Visible=views.SelectedIndex is 1 or 2;
         focusReader.Visible=views.SelectedIndex is 1 or 2;
@@ -604,7 +627,8 @@ public sealed class P2InsightsForm : Form
     {
         var days=calendarRange.SelectedIndex switch {0=>7,1=>30,3=>30,_=>90};
         var country=calendarCountry.SelectedIndex>=0 && calendarCountry.SelectedIndex<calendarCountries.Count?calendarCountries[calendarCountry.SelectedIndex]:"";
-        return EconomicCalendar.Select(host.Config.EconomicEvents,DateTimeOffset.Now,days,calendarImpact.SelectedIndex,country,calendarRange.SelectedIndex==3);
+        var category=calendarCategory.SelectedIndex switch {1=>"results",2=>"dividend-ex",3=>"dividend-pay",4=>"macro",_=>null};
+        return EconomicCalendar.Select(host.Config.EconomicEvents,DateTimeOffset.Now,days,calendarImpact.SelectedIndex,country,calendarRange.SelectedIndex==3,category);
     }
 
     private void ShowRelatedCalendarNews()
@@ -619,15 +643,15 @@ public sealed class P2InsightsForm : Form
         using var form=new P3EvidenceForm(cluster);form.ShowDialog(this);
     }
 
-    private void ExportCalendar()
+    private void ExportCalendar(bool fullBackup=false)
     {
-        using var save=new SaveFileDialog {Filter="iCalendar (*.ics)|*.ics|JSON (*.json)|*.json",DefaultExt="ics",
-            FileName="OpsisEconomicCalendar.ics"};
+        using var save=new SaveFileDialog {Filter=fullBackup?"JSON (*.json)|*.json":"iCalendar (*.ics)|*.ics|JSON (*.json)|*.json",
+            DefaultExt=fullBackup?"json":"ics", FileName=fullBackup?"OpsisEconomicCalendar-backup.json":"OpsisEconomicCalendar.ics"};
         if(save.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            var entries=views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90);
-            var json=save.FilterIndex==2 || Path.GetExtension(save.FileName).Equals(".json",StringComparison.OrdinalIgnoreCase);
+            var entries=fullBackup?host.Config.EconomicEvents:views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90);
+            var json=fullBackup || save.FilterIndex==2 || Path.GetExtension(save.FileName).Equals(".json",StringComparison.OrdinalIgnoreCase);
             SafeFile.WriteAllText(save.FileName,json?EconomicCalendar.ExportJson(entries):EconomicCalendar.ExportIcs(entries));
             summary.Text=save.FileName;
         }

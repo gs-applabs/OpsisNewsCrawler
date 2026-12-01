@@ -35,6 +35,10 @@ public static partial class EconomicCalendar
             if (bytes.Length > 1_000_000) throw new InvalidDataException("Corporate data exceeds limit.");
             using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
             var text = reader.ReadToEnd();
+            // The adapter only persists whitelisted numeric/date/currency fields and fixed source labels.
+            // Reject a provider response that echoes the supplied credential, rather than storing it.
+            if (text.Contains(apiKey, StringComparison.Ordinal) && apiKey.Length >= 8)
+                throw new InvalidDataException("Corporate provider response contains unexpected credential data.");
             var events = dividends ? ParseCorporateDividends(text, symbol) : ParseCorporateEarnings(text, symbol);
             ct.ThrowIfCancellationRequested();
             return events;
