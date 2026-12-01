@@ -7,11 +7,11 @@ namespace OpsisNewsCrawler.Windows;
 
 /// <summary>
 /// One window for the 0.30.0 analytics (N07, N09, N11-N16, N19-N30, N39). Every view only reads data the program already holds (news in memory or the
-/// opt-in local archive, stored prices, the ledger, the imported calendar). Nothing is fetched here and nothing is investment advice.
+/// opt-in local archive, stored prices, the ledger, the imported calendar), except explicitly requested BLS monthly observations. Nothing is investment advice.
 /// </summary>
 public sealed class AnalyticsForm : Form
 {
-    private enum View { Entities, Relations, Coverage, Trend, Places, Mosaic, Heatmap, Risk, Allocation, NearMoves, Calendar, Search, Changes }
+    private enum View { Entities, Relations, Coverage, Trend, Places, Mosaic, Heatmap, Risk, Allocation, NearMoves, Calendar, Search, Changes, Indicators }
 
     private readonly TickerHost host;
     private readonly FlatComboBox views = new() { Width = 300 };
@@ -19,6 +19,10 @@ public sealed class AnalyticsForm : Form
     private readonly FlatText benchmark = new() { Width = 180 };
     private readonly FlatComboBox category = new() { Width = 190 };
     private readonly FlatComboBox calendarPeriod = new() { Width = 200 };
+    private readonly FlatButton loadIndicators = new();
+    private CancellationTokenSource? indicatorRequest;
+    private IReadOnlyList<EconomicObservation> observations = Array.Empty<EconomicObservation>();
+    private DateTimeOffset? observationFetchedAt;
     private readonly CheckBox archive = new() { AutoSize = true, Margin = new Padding(8, 8, 8, 0) };
     private readonly ListView lines = new() { Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly Panel canvas = new() { Dock = DockStyle.Fill, Visible = false, AutoScroll = true };
@@ -50,9 +54,14 @@ public sealed class AnalyticsForm : Form
             T("Χάρτης αγορών", "Market heatmap"), T("Κίνδυνος: μεταβλητότητα, υποχώρηση", "Risk: volatility, drawdown"),
             T("Κατανομή χαρτοφυλακίου και απόδοση", "Portfolio allocation and return"), T("Ειδήσεις γύρω από κινήσεις", "News around price moves"),
             T("Ημερολόγιο: αποτελέσματα, μερίσματα, δείκτες", "Calendar: results, dividends, indicators"),
-            T("Αναζήτηση αρχείου", "Archive search"), T("Αλλαγές τίτλων", "Headline changes")
+            T("Αναζήτηση αρχείου", "Archive search"), T("Αλλαγές τίτλων", "Headline changes"),
+            T("Πραγματικές τιμές δεικτών BLS", "Published BLS indicator values")
         }, 0);
-        views.SelectedIndexChanged += (_, _) => Reload();
+        views.SelectedIndexChanged += (_, _) => { if (views.SelectedIndex != (int)View.Indicators) indicatorRequest?.Cancel(); Reload(); };
+        loadIndicators.Text = T("Λήψη επίσημων τιμών BLS", "Fetch official BLS values");
+        loadIndicators.Click += async (_, _) => await LoadIndicatorsAsync();
+        loadIndicators.Visible = false;
+        VisibleChanged += (_, _) => { if (!Visible) indicatorRequest?.Cancel(); };
         box.TextValueChanged += (_, _) => Reload();
         benchmark.TextValueChanged += (_, _) => Reload();
         box.AccessibleName = T("Όρος αναζήτησης", "Search term");
@@ -67,7 +76,7 @@ public sealed class AnalyticsForm : Form
         archive.Checked = host.Config.ArchiveNews;
         archive.CheckedChanged += (_, _) => SetArchive(archive.Checked);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(10, 8, 8, 0), WrapContents = true };
-        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive });
+        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators });
         lines.Columns.Add(T("Στοιχείο", "Item"), 520);
         lines.Columns.Add(T("Στοιχεία", "Figures"), 460);
         lines.AccessibleName = T("Αποτελέσματα ανάλυσης", "Analytics results");
@@ -86,7 +95,7 @@ public sealed class AnalyticsForm : Form
         canvas.Paint += PaintTiles;
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
         Theme.Changed += ApplyLook;
-        FormClosed += (_, _) => Theme.Changed -= ApplyLook;
+        FormClosed += (_, _) => { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; };
         Shown += (_, _) => { ApplyLook(); Reload(); };
     }
 
@@ -127,6 +136,7 @@ public sealed class AnalyticsForm : Form
         benchmark.Visible = view == View.Risk;
         category.Visible = calendarPeriod.Visible = view == View.Calendar;
         archive.Visible = view is View.Search or View.Changes;
+        loadIndicators.Visible = view == View.Indicators;
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
         var picture = view is View.Places or View.Relations or View.Trend;      // a drawing above the list of evidence
         drawing = view;
@@ -202,6 +212,20 @@ public sealed class AnalyticsForm : Form
                     }
                     note.Text = T("JSON/ICS ή πρόγραμμα BLS/Eurostat. Αποκλίσεις = πραγματική τιμή μείον πρόβλεψη/προηγούμενη, μόνο από αριθμητικά στοιχεία με δηλωμένη μονάδα. Όχι ζωντανές τιμές.",
                         "JSON/ICS or BLS/Eurostat schedules. Deltas = actual minus forecast/previous, only from numeric fields with an explicit unit. Not live values.");
+                    break;
+                case View.Indicators:
+                    foreach (var o in observations)
+                    {
+                        var name = o.SeriesId == EconomicCalendar.BlsCpiSeries
+                            ? T("ΔΤΚ ΗΠΑ (CPI-U, μη εποχικά διορθ.)", "US CPI-U (not seasonally adjusted)")
+                            : T("Ανεργία ΗΠΑ (εποχικά διορθ.)", "US unemployment (seasonally adjusted)");
+                        var unit = o.Unit == "%" ? "%" : T("δείκτης (1982–84=100)", "index (1982–84=100)");
+                        Add(name + " · " + o.Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+                            $"{o.Value:0.####} {unit} · BLS" + (o.Footnote.Length > 0 ? " · " + o.Footnote : ""), o.SourceUrl);
+                    }
+                    note.Text = T("Μήνας αναφοράς, όχι ημερομηνία ανακοίνωσης. Επίσημες δημοσιευμένες τιμές, όχι προβλέψεις. Λήψη μόνο κατόπιν επιλογής.",
+                        "Reference month, not release date. Official published values, not forecasts. Fetch on request only.")
+                        + (observationFetchedAt is { } fetched ? T(" · Λήψη: ", " · Retrieved: ") + fetched.ToLocalTime().ToString("dd/MM HH:mm") : "");
                     break;
                 case View.Search:
                     if (!host.Config.ArchiveNews) note.Text = T("Το αρχείο είναι κλειστό: εμφανίζονται μόνο οι τρέχουσες ειδήσεις.", "The archive is off: only the current news are searched.");
@@ -415,6 +439,40 @@ public sealed class AnalyticsForm : Form
         else if (canvas.Visible) lines.Height = Math.Max(140, ClientSize.Height * 2 / 5);
         canvas.Invalidate();
         FitColumns();
+    }
+
+    private async Task LoadIndicatorsAsync()
+    {
+        if (indicatorRequest is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex != (int)View.Indicators) return;
+        using var request = new CancellationTokenSource();
+        indicatorRequest = request;
+        loadIndicators.Enabled = false;
+        note.Text = T("Λήψη δημοσιευμένων τιμών BLS…", "Fetching published BLS values…");
+        try
+        {
+            var result = await EconomicCalendar.FetchBlsObservationsAsync(request.Token);
+            if (request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex != (int)View.Indicators) return;
+            observations = result;
+            observationFetchedAt = DateTimeOffset.Now;
+            Reload();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if (!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex == (int)View.Indicators)
+                note.Text = T("Η λήψη απέτυχε. Οι προηγούμενες τιμές της συνεδρίας διατηρήθηκαν.", "Fetch failed. Previous session values retained.");
+        }
+        finally
+        {
+            indicatorRequest = null;
+            if (!IsDisposed && !Disposing) loadIndicators.Enabled = true;
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; }
+        base.Dispose(disposing);
     }
 
     private void OpenSelected()
