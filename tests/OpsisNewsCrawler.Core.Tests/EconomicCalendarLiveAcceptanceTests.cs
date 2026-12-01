@@ -7,6 +7,20 @@ namespace OpsisNewsCrawler.Core.Tests;
 /// <summary>Opt-in live acceptance; ordinary CI must not contact external providers.</summary>
 public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(AppConfig.AthensIssuerFeed)]
+    [InlineData(AppConfig.AthensCorporateActionsFeed)]
+    [InlineData(AppConfig.AthensFinancialDataFeed)]
+    public async Task OfficialAthensFeedsAreReadableWithoutCredentials(string url)
+    {
+        if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
+        using var provider = new RssNewsProvider(requestDeadline: TimeSpan.FromSeconds(20));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var result = await provider.TestAsync(url, deadline.Token);
+        output.WriteLine($"Athens public RSS {url}: {result.Count} items; {result.Error}");
+        Assert.True(result.Ok, result.Error);
+    }
+
     [Fact]
     public async Task PublicDividendEndpointNeedsNoCredentials()
     {
