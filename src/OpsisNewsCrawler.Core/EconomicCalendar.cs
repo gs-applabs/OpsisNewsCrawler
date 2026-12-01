@@ -33,7 +33,7 @@ public sealed record EconomicObservation(string SeriesId, DateOnly Month, decima
     };
 }
 
-public static class EconomicCalendar
+public static partial class EconomicCalendar
 {
     public const string BlsScheduleUrl = "https://www.bls.gov/schedule/news_release/bls.ics";
     public const string EurostatScheduleUrl = "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2";
