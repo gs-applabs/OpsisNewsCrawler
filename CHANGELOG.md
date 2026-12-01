@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 47 (2026-12-01)
+
+- N22/N23 and documentation: migrate Pass 46 bilingual ICS classification dialog/filter and candidate guide/history into the existing Loc resource system. Added 13 keys in each of 14 embedded locale JSONs (182 translations), including accessible names and cancel label. Greek/English and 12 other languages share one lookup; preserve stable category IDs, RTL dialog and original published history. New translation strings are assistant-authored; native-speaker and full interactive layout review remain open. Regression checks presence/nonempty values and unique guide/history across 14 languages; no new translation engine or data service.
+- Pass 46 CI still running at preflight. Previously certified Pass 45 and frozen Pass 42 remain unchanged. Automatic future earnings dates, SDK2/full return communication, coordinated UI upgrade, physical tests and signing remain open. Exact Pass 47 gates pending. No merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 46 (2026-12-01)
 
 - Passes 44/45 all four exact Windows gates passed. Pass 45 run 46583603930: 781 core + 88 plugin tests, zero failures; live sources 46583603844 and ABI 46583603894 passed; soak 46583603923 active CPU 0.68%, private delta -1.01 MiB, idle CPU 0.02%, private +0.09 MiB, GDI 0, idle demand guard passed. Frozen Pass 42 installer/security and OPSIS checks remain historical evidence, not automatically certification of newer source.
