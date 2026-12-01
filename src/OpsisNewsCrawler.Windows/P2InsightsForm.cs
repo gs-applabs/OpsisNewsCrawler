@@ -110,7 +110,7 @@ public sealed class P2InsightsForm : Form
         relatedCalendarNews.Click+=(_,_)=>ShowRelatedCalendarNews();
         foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,calendarAuto})
         {control.Visible=false;bar.Controls.Add(control);}
-        exportCalendar.Text="ICS";
+        exportCalendar.Text=Loc.IsGreek?"Εξαγωγή ημερολογίου":"Export calendar";
         exportCalendar.Click+=(_,_)=>ExportCalendar();
         bar.WrapContents=true;
         bar.Height=105;
@@ -450,8 +450,9 @@ public sealed class P2InsightsForm : Form
                 ? EconomicCalendar.ImportIcs(content,allowDateOnly:true) : EconomicCalendar.ImportJson(content);
             var existing=host.Config.EconomicEvents;
             // Duplicates are replaced by stable ID; imported data never triggers automatic downloads.
-            host.Config.EconomicEvents=EconomicCalendar.Merge(existing,imported);
-            host.SaveConfig(); views.SelectedIndex=4;Reload();
+            if(imported.Count==0)throw new InvalidDataException(Loc.IsGreek?"Δεν βρέθηκαν έγκυρα γεγονότα.":"No valid events found.");
+            SaveCalendar(EconomicCalendar.Merge(existing,imported));
+            views.SelectedIndex=4;Reload();
             summary.Text=Loc.IsGreek?$"Εισαγωγή: {imported.Count} γεγονότα":$"Imported {imported.Count} calendar events";
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
@@ -502,11 +503,7 @@ public sealed class P2InsightsForm : Form
             var update=await EconomicCalendar.FetchUpdateAsync(eurostat,request.Token);
             if(request.IsCancellationRequested || IsDisposed || Disposing || views.SelectedIndex!=4)return;
             var merged=EconomicCalendar.ApplyUpdate(host.Config.EconomicEvents,update);
-            if(!host.Config.EconomicEvents.SequenceEqual(merged))
-            {
-                host.Config.EconomicEvents=merged;
-                host.SaveConfig();
-            }
+            SaveCalendar(merged);
             Reload();
             summary.Text=Loc.IsGreek?$"{provider}: {update.Events.Count} ανακοινώσεις · {update.CancelledIds.Count} ακυρώσεις πηγής":$"{provider}: {update.Events.Count} releases · {update.CancelledIds.Count} source cancellations";
         }
@@ -521,6 +518,16 @@ public sealed class P2InsightsForm : Form
             calendarDownload=null;
             if(!IsDisposed && !Disposing)onlineCalendar.Enabled=eurostatCalendar.Enabled=true;
         }
+    }
+
+    private void SaveCalendar(List<EconomicEvent> merged)
+    {
+        var previous=host.Config.EconomicEvents;
+        if(previous.SequenceEqual(merged))return;
+        host.Config.EconomicEvents=merged;
+        if(host.TrySaveConfig())return;
+        host.Config.EconomicEvents=previous;
+        throw new IOException(Loc.IsGreek?"Η αποθήκευση απέτυχε. Το υπάρχον ημερολόγιο διατηρήθηκε.":"Save failed. Existing calendar retained.");
     }
 
     private void RefreshCalendarCountries()
@@ -555,16 +562,17 @@ public sealed class P2InsightsForm : Form
 
     private void ExportCalendar()
     {
-        using var save=new SaveFileDialog {Filter="iCalendar (*.ics)|*.ics",DefaultExt="ics",
+        using var save=new SaveFileDialog {Filter="iCalendar (*.ics)|*.ics|JSON (*.json)|*.json",DefaultExt="ics",
             FileName="OpsisEconomicCalendar.ics"};
         if(save.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            File.WriteAllText(save.FileName,
-                EconomicCalendar.ExportIcs(views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90)));
+            var entries=views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90);
+            var json=save.FilterIndex==2 || Path.GetExtension(save.FileName).Equals(".json",StringComparison.OrdinalIgnoreCase);
+            SafeFile.WriteAllText(save.FileName,json?EconomicCalendar.ExportJson(entries):EconomicCalendar.ExportIcs(entries));
             summary.Text=save.FileName;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
             MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);
         }
