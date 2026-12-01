@@ -131,6 +131,33 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void ScheduleRefreshPreservesEnrichmentOnlyForUnchangedRelease()
+    {
+        var schedule = new EconomicEvent("bls-ics-one","CPI","US",Now,"BLS") { Category="macro" };
+        var enriched = schedule with { Actual="2.5", Forecast="2.2", Previous="2.8", Unit="%", Period="2026-10", Revised="2.7" };
+        EconomicScheduleUpdate Update(EconomicEvent item) => new(new[]{item},new HashSet<string>());
+        var preserved = Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule)));
+        Assert.Equal(enriched,preserved);
+        Assert.Equal(enriched,Assert.Single(EconomicCalendar.ImportJson(EconomicCalendar.ExportJson(new[]{enriched}))));
+        var moved = Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule with {StartsAt=Now.AddDays(1)})));
+        Assert.Null(moved.Actual);
+        Assert.Null(moved.Period);
+        Assert.Null(Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule with {Title="Other release"}))).Forecast);
+        Assert.Equal("3.1",Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule with {Actual="3.1"}))).Actual);
+        var cancelled = new EconomicScheduleUpdate(Array.Empty<EconomicEvent>(),new HashSet<string>{schedule.Id});
+        Assert.Empty(EconomicCalendar.ApplyUpdate(new[]{enriched},cancelled));
+    }
+
+    [Fact]
+    public void CalendarMergeRejectsMalformedConfigurationRows()
+    {
+        var valid = new EconomicEvent("valid","CPI","GR",Now,"Source");
+        var bad = valid with { Id = null! };
+        var badCountry = valid with { Id = "bad", Country = null! };
+        Assert.Equal(valid,Assert.Single(EconomicCalendar.Merge(new[]{bad,badCountry,valid},Array.Empty<EconomicEvent>())));
+    }
+
+    [Fact]
     public void ReleaseDeltasRequireNumericDataAndExplicitUnit()
     {
         var e = new EconomicEvent("1","CPI","GR",Now,"Source",Actual:"2.5",Forecast:"2.2",Previous:"2.8") { Unit = "%" };
