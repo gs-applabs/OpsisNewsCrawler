@@ -748,5 +748,18 @@
   "guide.intelligence": "Erstellen und aktivieren Sie Stichwortlisten. Das Nachrichtenzentrum bietet gruppierte Meldungen, Quellenvergleich, Zeitachsen, Analysen, Archivsuche und HTML-Zusammenfassungen. Vergleiche sind Hinweise, keine Faktenprüfung.",
   "plugin.inactive.safeMode": "Crawler ist im abgesicherten Modus von Opsis deaktiviert.",
   "plugin.inactive.standalone": "Crawler läuft eigenständig. Beenden Sie ihn und wählen Sie Crawler öffnen.",
-  "plugin.inactive.stopped": "Crawler ist inaktiv. Wählen Sie im Menü Crawler öffnen."
+  "plugin.inactive.stopped": "Crawler ist inaktiv. Wählen Sie im Menü Crawler öffnen.",
+  "calendar.import.metadata": "Lokalen Kalender klassifizieren",
+  "calendar.import.source": "Quelle (Benutzereingabe)",
+  "calendar.import.country": "Land oder Region",
+  "calendar.import.category": "Ereigniskategorie",
+  "calendar.category.all": "Alle Kategorien",
+  "calendar.category.other": "Sonstige / nicht klassifiziert",
+  "calendar.category.macro": "Makroökonomie",
+  "calendar.category.results": "Unternehmensergebnisse",
+  "calendar.category.ex": "Dividende: Ex-Tag",
+  "calendar.category.pay": "Dividende: Zahlung",
+  "calendar.import.cancel": "Abbrechen",
+  "guide.calendar.candidate": "Wirtschaftskalender: kostenlose BLS-/Eurostat-Termine, erklärte Dividenden US-notierter Titel, lokale JSON-/ICS-Dateien mit Quelle, Land und Kategorie. Analysen → Indikatoren: Monatsdiagramme. Kein API-Schlüssel für diese Quellen. Veröffentlichungsdaten sind keine zukünftigen Ergebnistermine.",
+  "history.candidate": "Unveröffentlichter Kandidat nach 0.30.1: Quellen ohne Schlüssel, klassifizierter Import, Monatsdiagramme, Speicherbegrenzung und Schutz bei Zugriffsverweigerung."
 }
