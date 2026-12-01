@@ -399,6 +399,19 @@ public static partial class EconomicCalendar
     public static IReadOnlyList<EconomicEvent> ImportIcs(string ics, string source = "iCalendar import", string country = "—", bool allowDateOnly = false) =>
         ParseIcs(ics, source, country, allowDateOnly).Events;
 
+    /// <summary>Classify a local calendar explicitly; never infer corporate or macro status from a headline.</summary>
+    public static IReadOnlyList<EconomicEvent> ImportClassifiedIcs(string ics, string source, string country, string category)
+    {
+        source = (source ?? "").Trim();
+        country = (country ?? "").Trim();
+        category = (category ?? "").Trim().ToLowerInvariant();
+        if (source.Length is < 1 or > 300 || country.Length is < 1 or > 100 ||
+            category is not ("macro" or "results" or "dividend-ex" or "dividend-pay" or "other"))
+            throw new InvalidDataException("Invalid calendar import metadata.");
+        return ImportIcs(ics, source, country, allowDateOnly: true)
+            .Select(e => e with { Category = category }).ToArray();
+    }
+
     private static EconomicScheduleUpdate ParseIcs(string ics, string source, string country, bool allowDateOnly,
         string? defaultZone = null, bool requireEvents = false)
     {
