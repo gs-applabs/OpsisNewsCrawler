@@ -25,7 +25,12 @@ public sealed record EconomicScheduleUpdate(IReadOnlyList<EconomicEvent> Events,
 /// <summary>Published monthly observation, not a calendar release date or forecast.</summary>
 public sealed record EconomicObservation(string SeriesId, DateOnly Month, decimal Value, string Unit, string Footnote)
 {
-    public string SourceUrl => "https://data.bls.gov/timeseries/" + SeriesId;
+    public string SourceUrl => SeriesId switch
+    {
+        EconomicCalendar.EurostatInflationSeries => "https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_minr/default/table?lang=en",
+        EconomicCalendar.EurostatUnemploymentSeries => "https://ec.europa.eu/eurostat/databrowser/view/une_rt_m/default/table?lang=en",
+        _ => "https://data.bls.gov/timeseries/" + SeriesId
+    };
 }
 
 public static class EconomicCalendar
@@ -35,6 +40,11 @@ public static class EconomicCalendar
     public const string BlsDataUrl = "https://api.bls.gov/publicAPI/v1/timeseries/data/";
     public const string BlsCpiSeries = "CUUR0000SA0"; // CPI-U all items, US city average, not seasonally adjusted
     public const string BlsUnemploymentSeries = "LNS14000000"; // civilian unemployment rate, seasonally adjusted
+
+    public const string EurostatInflationSeries = "EU27_2020-HICP-RCH_A";
+    public const string EurostatUnemploymentSeries = "EU27_2020-UNEMP-SA";
+    public const string EurostatInflationUrl = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?lang=en&freq=M&geo=EU27_2020&unit=RCH_A&coicop18=TOTAL&lastTimePeriod=36";
+    public const string EurostatUnemploymentUrl = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/une_rt_m?lang=en&freq=M&geo=EU27_2020&s_adj=SA&age=TOTAL&sex=T&unit=PC_ACT&lastTimePeriod=36";
 
     // Shared bounded HTTP policy for explicit economic data requests.
     private static HttpClient CreateDataClient(HttpMessageHandler? handler)
@@ -98,6 +108,93 @@ public static class EconomicCalendar
             throw new InvalidDataException("BLS response is missing one or both requested series.");
         return observations.Values.GroupBy(o => o.SeriesId).OrderBy(g => g.Key, StringComparer.Ordinal)
             .SelectMany(g => g.OrderByDescending(o => o.Month).Take(36)).ToArray();
+    }
+
+    /// <summary>Two fixed, narrowly filtered Eurostat series; no arbitrary dataset requests or periodic polling.</summary>
+    public static async Task<IReadOnlyList<EconomicObservation>> FetchEurostatObservationsAsync(
+        CancellationToken ct = default, HttpMessageHandler? handler = null)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        using var http = CreateDataClient(handler);
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        async Task<IReadOnlyList<EconomicObservation>> Fetch(string url, string id)
+        {
+            using var response = await http.GetAsync(url, deadline.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
+            if (bytes.Length > 1_000_000) throw new InvalidDataException("Eurostat response exceeds 1 MB.");
+            using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 24 });
+            return ParseEurostatObservations(document.RootElement, id);
+        }
+        var inflation = await Fetch(EurostatInflationUrl, EurostatInflationSeries).ConfigureAwait(false);
+        var unemployment = await Fetch(EurostatUnemploymentUrl, EurostatUnemploymentSeries).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return inflation.Concat(unemployment).ToArray();
+    }
+
+    private static IReadOnlyList<EconomicObservation> ParseEurostatObservations(JsonElement root, string id)
+    {
+        // JSON-stat positions are flat offsets, not chronological object enumeration order.
+        // Our query fixes every dimension except time; reject unexpected dimensions instead of mixing series.
+        InvalidDataException Invalid() => new("Unexpected Eurostat series dimensions or missing monthly observations.");
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("id", out var ids) || ids.ValueKind != JsonValueKind.Array ||
+            !root.TryGetProperty("size", out var sizes) || sizes.ValueKind != JsonValueKind.Array ||
+            !root.TryGetProperty("dimension", out var dimensions) || dimensions.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("value", out var values) || ids.GetArrayLength() != sizes.GetArrayLength() ||
+            ids.GetArrayLength() is < 2 or > 12) throw Invalid();
+        var expected = id == EurostatInflationSeries
+            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["freq"]="M", ["geo"]="EU27_2020", ["unit"]="RCH_A", ["coicop18"]="TOTAL" }
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["freq"]="M", ["geo"]="EU27_2020", ["unit"]="PC_ACT", ["s_adj"]="SA", ["age"]="TOTAL", ["sex"]="T" };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var months = new Dictionary<int, DateOnly>();
+        var timeSize = 0;
+        for (var i = 0; i < ids.GetArrayLength(); i++)
+        {
+            if (ids[i].ValueKind != JsonValueKind.String || sizes[i].ValueKind != JsonValueKind.Number || !sizes[i].TryGetInt32(out var count))
+                throw Invalid();
+            var name = ids[i].GetString()!;
+            if (!seen.Add(name) || !dimensions.TryGetProperty(name, out var dim) || dim.ValueKind != JsonValueKind.Object ||
+                !dim.TryGetProperty("category", out var category) || category.ValueKind != JsonValueKind.Object ||
+                !category.TryGetProperty("index", out var index) || index.ValueKind != JsonValueKind.Object) throw Invalid();
+            if (name.Equals("time", StringComparison.OrdinalIgnoreCase))
+            {
+                if (count is < 1 or > 36) throw Invalid();
+                timeSize = count;
+                foreach (var item in index.EnumerateObject())
+                {
+                    if (item.Value.ValueKind != JsonValueKind.Number || !item.Value.TryGetInt32(out var position) ||
+                        position < 0 || position >= count ||
+                        !DateOnly.TryParseExact(item.Name + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month) ||
+                        !months.TryAdd(position, month)) throw Invalid();
+                }
+                if (months.Count != count || months.Values.Distinct().Count() != count) throw Invalid();
+            }
+            else if (!expected.TryGetValue(name, out var code) || count != 1 ||
+                     index.EnumerateObject().Count() != 1 || !index.TryGetProperty(code, out var position) ||
+                     position.ValueKind != JsonValueKind.Number || !position.TryGetInt32(out var zero) || zero != 0) throw Invalid();
+        }
+        if (timeSize == 0 || !expected.Keys.All(seen.Contains)) throw Invalid();
+        static JsonElement Cell(JsonElement cells, int position)
+        {
+            if (cells.ValueKind == JsonValueKind.Array && position < cells.GetArrayLength()) return cells[position];
+            if (cells.ValueKind == JsonValueKind.Object && cells.TryGetProperty(position.ToString(CultureInfo.InvariantCulture), out var value)) return value;
+            return default;
+        }
+        root.TryGetProperty("status", out var status);
+        var result = new List<EconomicObservation>();
+        foreach (var (position, month) in months)
+        {
+            var cell = Cell(values, position);
+            if (cell.ValueKind != JsonValueKind.Number || !cell.TryGetDecimal(out var number) ||
+                (id == EurostatUnemploymentSeries && (number < 0 || number > 100))) continue;
+            var flag = Cell(status, position);
+            var note = flag.ValueKind == JsonValueKind.String ? flag.GetString() ?? "" : "";
+            if (note.Length > 80) note = note[..80];
+            result.Add(new EconomicObservation(id, month, number, "%", note));
+        }
+        if (result.Count == 0) throw Invalid();
+        return result.OrderByDescending(o => o.Month).ToArray();
     }
 
     /// <summary>Fetch the official BLS publication schedule on explicit request. No background polling.
