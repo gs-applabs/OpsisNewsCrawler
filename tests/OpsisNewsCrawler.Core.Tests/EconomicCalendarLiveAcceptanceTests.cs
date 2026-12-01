@@ -8,6 +8,17 @@ namespace OpsisNewsCrawler.Core.Tests;
 public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output)
 {
     [Fact]
+    public async Task PublicDividendEndpointNeedsNoCredentials()
+    {
+        if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var result = await EconomicCalendar.FetchFreeDividendsAsync(new DateOnly(2026,12,1),deadline.Token);
+        Assert.NotEmpty(result);
+        Assert.All(result,e=>{Assert.Equal("SmarterDividends",e.Source);Assert.NotNull(e.ScheduledDate);});
+        output.WriteLine($"Free public dividends: {result.Count} declared ex-date/payment entries, no key.");
+    }
+
+    [Fact]
     public async Task OfficialBlsDataReturnsBothMonthlySeries()
     {
         if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
