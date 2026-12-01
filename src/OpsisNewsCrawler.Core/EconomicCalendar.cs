@@ -81,8 +81,31 @@ public static class EconomicCalendar
             .Select(g => g.Last()).OrderBy(x => x.StartsAt).TakeLast(1000).ToList();
 
     /// <summary>Apply explicit provider cancellations only; never infer cancellation from an absent entry.</summary>
-    public static List<EconomicEvent> ApplyUpdate(IEnumerable<EconomicEvent> existing, EconomicScheduleUpdate update) =>
-        Merge(existing.Where(e => !update.CancelledIds.Contains(e.Id)), update.Events.Where(e => !update.CancelledIds.Contains(e.Id)));
+    public static List<EconomicEvent> ApplyUpdate(IEnumerable<EconomicEvent> existing, EconomicScheduleUpdate update)
+    {
+        var retained = existing.Where(IsValid).Where(e => !update.CancelledIds.Contains(e.Id)).ToList();
+        var byId = retained.GroupBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
+        var incoming = update.Events.Where(IsValid).Where(e => !update.CancelledIds.Contains(e.Id)).Select(e =>
+        {
+            // A schedule does not carry release figures. Preserve explicitly imported enrichment
+            // only when the identity, source, title and release time still describe the same event.
+            if (!byId.TryGetValue(e.Id, out var old) ||
+                !string.Equals(old.Source, e.Source, StringComparison.Ordinal) ||
+                !string.Equals(old.Country, e.Country, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(old.Title, e.Title, StringComparison.Ordinal) ||
+                old.StartsAt != e.StartsAt || old.ScheduledDate != e.ScheduledDate ||
+                (e.Period is not null && old.Period != e.Period) ||
+                (e.Unit is not null && old.Unit != e.Unit)) return e;
+            return e with
+            {
+                Actual = e.Actual ?? old.Actual, Forecast = e.Forecast ?? old.Forecast,
+                Previous = e.Previous ?? old.Previous, Unit = e.Unit ?? old.Unit,
+                Period = e.Period ?? old.Period, Revised = e.Revised ?? old.Revised
+            };
+        });
+        return Merge(retained, incoming);
+    }
 
     public static IReadOnlyList<EconomicEvent> Upcoming(IEnumerable<EconomicEvent> entries,
         DateTimeOffset now, int days = 14) =>
@@ -154,6 +177,16 @@ public static class EconomicCalendar
             new JsonSerializerOptions { MaxDepth = 32 }) ?? new();
         if (data.Count > 2000) throw new InvalidDataException("Too many events.");
         return data.Where(IsValid).Select(x => x!).ToArray();
+    }
+
+    /// <summary>Round-trip the existing calendar schema including numerical enrichment and provenance.</summary>
+    public static string ExportJson(IEnumerable<EconomicEvent> entries)
+    {
+        var json = JsonSerializer.Serialize(Merge(Array.Empty<EconomicEvent>(), entries),
+            new JsonSerializerOptions { WriteIndented = true });
+        if (Encoding.UTF8.GetByteCount(json) > 1_000_000)
+            throw new InvalidDataException("Calendar exceeds 1 MB.");
+        return json;
     }
 
     /// <summary>Import bounded non-recurring timed VEVENT entries; no network or executable content.</summary>

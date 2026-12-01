@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 35 (2026-12-01)
+
+- Development-host certification: OPSIS PR #38 run 46505464819 passed against OPSIS e43036fef15d3717e3d581ef2f2af7be64859474, Crawler 3c0fd713bd7a9f1a47b208bdfe3d33c52c77c154 and Chronikologio da439bed3751024483e945ecd129c845f123c194. Actual host log: plugins=2, replaced=True, widget=calendar, both DLLs 1.0.0.0, feeds=san-simera. Crawler 759 core/86 plugin, Chronikologio 301 core/95 plugin, prior Electron Media Suite 152 tests. This is a source-built 3600 development host, not an installed release, SDK2 or native Media Suite certification.
+- Pass 34 c1ec0638ec560edd87318d15cca917b035c2549a: 761 core and 86 plugin tests, ABI/soak and live sources passed; 313 BLS/463 Eurostat events. Pass 35 extends the existing calendar store and export: retain imported numerical enrichment on a same-source, same-title, same-time schedule update; do not carry it to changed release identity/time/period/unit. Export selected calendar entries as JSON preserving the existing schema, including figures/provenance, alongside ICS. Use existing atomic SafeFile writer and TrySaveConfig with rollback on false; normalize configuration through existing Merge, including null IDs. Tests for enrichment, cancellation, roundtrip and malformed rows. No automatic financial figure or corporate calendar provider, no new store/ABI or service. New Windows gates pending; not merged or released.
+
+
 ## Unreleased — post-0.30.1 Pass 34 (2026-11-30)
 
 - N14/N15: fixed term-trend undercount caused by reusing the 300-result display limit; existing NewsSearch exact matcher now exposes an internal bounded result path (maximum 5,000 input news, unchanged display cap). Limit to selected time window before ranking; reject terms without supported tokens. Regression covers 420 matching headlines and empty/short queries.
