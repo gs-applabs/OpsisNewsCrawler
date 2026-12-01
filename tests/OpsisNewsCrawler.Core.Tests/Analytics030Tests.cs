@@ -130,6 +130,25 @@ public sealed class Analytics030Tests
         Assert.Equal(0, NewsAnalytics.Trend(items, "missing", Now).Sum(b => b.Reports));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BlsObservationsUseKnownSeriesAndReferenceMonth(bool arrayResults)
+    {
+        const string group = """{"series":[{"seriesID":"CUUR0000SA0","data":[{"year":"2026","period":"M10","value":"320.125","footnotes":[{"text":"Preliminary"}]},{"year":"2026","period":"M13","value":"999"},{"year":"2026","period":"M09","value":"-"}]},{"seriesID":"LNS14000000","data":[{"year":"2026","period":"M10","value":"4.2"},{"year":"2026","period":"M09","value":"101"}]},{"seriesID":"UNKNOWN","data":[{"year":"2026","period":"M10","value":"1"}]}]}""";
+        var json = "{\"status\":\"REQUEST_SUCCEEDED\",\"Results\":" + (arrayResults ? "[" + group + "]" : group) + "}";
+        var handler = new CalendarFixtureHandler(json);
+        var rows = await EconomicCalendar.FetchBlsObservationsAsync(handler: handler);
+        Assert.Equal(EconomicCalendar.BlsDataUrl, handler.RequestUrl);
+        Assert.Equal(2, rows.Count);
+        var cpi = rows.Single(x => x.SeriesId == EconomicCalendar.BlsCpiSeries);
+        Assert.Equal(new DateOnly(2026, 10, 1), cpi.Month);
+        Assert.Equal(320.125m, cpi.Value);
+        Assert.Equal("Preliminary", cpi.Footnote);
+        Assert.Equal("%", rows.Single(x => x.SeriesId == EconomicCalendar.BlsUnemploymentSeries).Unit);
+        await Assert.ThrowsAsync<InvalidDataException>(() => EconomicCalendar.FetchBlsObservationsAsync(handler: new CalendarFixtureHandler("{\"status\":\"REQUEST_NOT_PROCESSED\"}")));
+    }
+
     [Fact]
     public void ScheduleRefreshPreservesEnrichmentOnlyForUnchangedRelease()
     {
