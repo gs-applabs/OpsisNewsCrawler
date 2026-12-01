@@ -14,6 +14,18 @@ public sealed class Analytics030Tests
     private static DatedClose[] Closes(params decimal[] values) =>
         values.Select((v, i) => new DatedClose(new DateOnly(2026, 1, 1).AddDays(i), v)).ToArray();
 
+    [Theory]
+    [InlineData(401,true)]
+    [InlineData(403,true)]
+    [InlineData(429,true)]
+    [InlineData(404,false)]
+    [InlineData(503,false)]
+    public void EconomicAccessRefusalIsNotATransientProviderError(int status, bool refused)
+    {
+        Assert.Equal(refused,EconomicCalendar.IsAccessRefused((System.Net.HttpStatusCode)status));
+        Assert.False(EconomicCalendar.IsAccessRefused(null));
+    }
+
     [Fact]
     public void IndicatorSeriesKeepsUnitsAndGapsWithoutMixingProviders()
     {
