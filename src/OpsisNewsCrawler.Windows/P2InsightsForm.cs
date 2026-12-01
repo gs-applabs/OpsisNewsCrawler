@@ -27,6 +27,7 @@ public sealed class P2InsightsForm : Form
     private readonly FlatComboBox calendarAuto = new() { Width=230 };
     private System.Windows.Forms.Timer? calendarTimer;
     private bool autoRefreshRunning;
+    private bool blsScheduleBlocked, eurostatScheduleBlocked;
     private readonly FlatComboBox calendarRange = new() { Width=180 };
     private readonly FlatComboBox calendarImpact = new() { Width=180 };
     private readonly FlatComboBox calendarCountry = new() { Width=180 };
@@ -494,9 +495,29 @@ public sealed class P2InsightsForm : Form
         }
     }
 
+    private bool ScheduleBlocked(bool eurostat) => eurostat ? eurostatScheduleBlocked : blsScheduleBlocked;
+
+    private void UpdateCalendarButtons()
+    {
+        var idle=calendarDownload is null;
+        onlineCalendar.Enabled=idle && !blsScheduleBlocked;
+        eurostatCalendar.Enabled=idle && !eurostatScheduleBlocked;
+        corporateCalendar.Enabled=idle;
+    }
+
+    private void BlockScheduleProvider(bool eurostat)
+    {
+        if(eurostat)eurostatScheduleBlocked=true;
+        else blsScheduleBlocked=true;
+        UpdateCalendarButtons();
+        ConfigureCalendarTimer();
+    }
+
     private void ConfigureCalendarTimer()
     {
-        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarAuto.SelectedIndex<=0)
+        var selected=calendarAuto.SelectedIndex;
+        var allowed=(selected is 1 or 3 && !blsScheduleBlocked) || (selected is 2 or 3 && !eurostatScheduleBlocked);
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || !allowed)
         {
             calendarTimer?.Stop();
             calendarTimer?.Dispose();
@@ -516,8 +537,8 @@ public sealed class P2InsightsForm : Form
         var selection=calendarAuto.SelectedIndex;
         try
         {
-            if(selection is 1 or 3)await UpdateOnlineCalendarAsync(false);
-            if(!IsDisposed && !Disposing && Visible && views.SelectedIndex==4 && calendarAuto.SelectedIndex==selection && selection is 2 or 3)
+            if(selection is 1 or 3 && !blsScheduleBlocked)await UpdateOnlineCalendarAsync(false);
+            if(!IsDisposed && !Disposing && Visible && views.SelectedIndex==4 && calendarAuto.SelectedIndex==selection && selection is 2 or 3 && !eurostatScheduleBlocked)
                 await UpdateOnlineCalendarAsync(true);
         }
         finally {autoRefreshRunning=false;}
@@ -525,10 +546,10 @@ public sealed class P2InsightsForm : Form
 
     private async Task UpdateOnlineCalendarAsync(bool eurostat)
     {
-        if(calendarDownload is not null || IsDisposed || views.SelectedIndex!=4)return;
+        if(calendarDownload is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || ScheduleBlocked(eurostat))return;
         using var request=new CancellationTokenSource();
         calendarDownload=request;
-        onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=false;
+        UpdateCalendarButtons();
         var provider=eurostat?"Eurostat":"BLS";
         summary.Text=Loc.IsGreek?$"Λήψη ημερολογίου {provider}…":$"Downloading {provider} schedule…";
         try
@@ -541,6 +562,15 @@ public sealed class P2InsightsForm : Form
             summary.Text=Loc.IsGreek?$"{provider}: {update.Events.Count} ανακοινώσεις · {update.CancelledIds.Count} ακυρώσεις πηγής":$"{provider}: {update.Events.Count} releases · {update.CancelledIds.Count} source cancellations";
         }
         catch(OperationCanceledException) when(request.IsCancellationRequested) { }
+        catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
+        {
+            if(!IsDisposed && !Disposing)
+            {
+                BlockScheduleProvider(eurostat);
+                if(Visible && views.SelectedIndex==4)
+                    summary.Text=Loc.IsGreek?$"{provider}: άρνηση πρόσβασης. Η πηγή σταμάτησε για το παρόν παράθυρο.":$"{provider}: access refused. This source is stopped for the current window.";
+            }
+        }
         catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
         {
             if(!IsDisposed && !Disposing && views.SelectedIndex==4 && !request.IsCancellationRequested)
@@ -549,7 +579,7 @@ public sealed class P2InsightsForm : Form
         finally
         {
             calendarDownload=null;
-            if(!IsDisposed && !Disposing)onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=true;
+            if(!IsDisposed && !Disposing)UpdateCalendarButtons();
         }
     }
 
@@ -582,7 +612,7 @@ public sealed class P2InsightsForm : Form
         if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null)return;
         using var request=new CancellationTokenSource();
         calendarDownload=request;
-        onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=false;
+        UpdateCalendarButtons();
         try
         {
             var now=DateTimeOffset.UtcNow;
@@ -606,7 +636,7 @@ public sealed class P2InsightsForm : Form
             summary.Text=Loc.IsGreek?$"SmarterDividends: {events.Count} δηλωμένες εγγραφές":$"SmarterDividends: {events.Count} declared entries";
         }
         catch(OperationCanceledException) when(request.IsCancellationRequested) { }
-        catch(HttpRequestException ex) when(ex.StatusCode is System.Net.HttpStatusCode.TooManyRequests or System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
         {
             nextDividendRequest=DateTimeOffset.UtcNow.AddDays(1);
             if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
@@ -620,7 +650,7 @@ public sealed class P2InsightsForm : Form
         finally
         {
             calendarDownload=null;
-            if(!IsDisposed && !Disposing)onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=true;
+            if(!IsDisposed && !Disposing)UpdateCalendarButtons();
         }
     }
 
