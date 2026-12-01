@@ -35,6 +35,20 @@ public sealed record EconomicObservation(string SeriesId, DateOnly Month, decima
 
 public static partial class EconomicCalendar
 {
+    /// <summary>One homogeneous monthly series, ordered by observation month. Missing months stay missing.</summary>
+    public static IReadOnlyList<EconomicObservation> ObservationSeries(IEnumerable<EconomicObservation> observations, string seriesId)
+    {
+        if (seriesId is not (BlsCpiSeries or BlsUnemploymentSeries or EurostatInflationSeries or EurostatUnemploymentSeries))
+            return Array.Empty<EconomicObservation>();
+        var unit = seriesId == BlsCpiSeries ? "index (1982–84=100)" : "%";
+        return observations.Where(o => o.SeriesId == seriesId && o.Unit == unit && o.Month.Day == 1)
+            .GroupBy(o => o.Month).Select(g => g.Last()).OrderByDescending(o => o.Month).Take(36).OrderBy(o => o.Month).ToArray();
+    }
+
+    /// <summary>Never connect two observations across a missing reference month.</summary>
+    public static bool AdjacentObservationMonths(DateOnly a, DateOnly b) =>
+        (b.Year - a.Year) * 12 + b.Month - a.Month == 1;
+
     public const string BlsScheduleUrl = "https://www.bls.gov/schedule/news_release/bls.ics";
     public const string EurostatScheduleUrl = "https://ec.europa.eu/eurostat/o/calendars/eventsIcal?theme=0&category=2";
     public const string BlsDataUrl = "https://api.bls.gov/publicAPI/v1/timeseries/data/";
