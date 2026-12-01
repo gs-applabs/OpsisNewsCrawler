@@ -150,6 +150,42 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task EurostatObservationsValidateDimensionsAndSparseCells()
+    {
+        const string inflation = """{"id":["freq","unit","coicop18","geo","time"],"size":[1,1,1,1,3],"dimension":{"freq":{"category":{"index":{"M":0}}},"unit":{"category":{"index":{"RCH_A":0}}},"coicop18":{"category":{"index":{"TOTAL":0}}},"geo":{"category":{"index":{"EU27_2020":0}}},"time":{"category":{"index":{"2026-10":2,"2026-08":0,"2026-09":1}}}},"value":{"2":2.4,"0":-0.1},"status":{"2":"p"}}""";
+        const string unemployment = """{"id":["time","geo","unit","freq","s_adj","age","sex"],"size":[3,1,1,1,1,1,1],"dimension":{"time":{"category":{"index":{"2026-08":0,"2026-09":1,"2026-10":2}}},"geo":{"category":{"index":{"EU27_2020":0}}},"unit":{"category":{"index":{"PC_ACT":0}}},"freq":{"category":{"index":{"M":0}}},"s_adj":{"category":{"index":{"SA":0}}},"age":{"category":{"index":{"TOTAL":0}}},"sex":{"category":{"index":{"T":0}}}},"value":[6.1,null,6.2]}""";
+        var handler = new EurostatFixtureHandler(inflation, unemployment);
+        var rows = await EconomicCalendar.FetchEurostatObservationsAsync(handler: handler);
+        Assert.Equal(4, rows.Count);
+        Assert.Equal(2, handler.Requests);
+        var latest = rows.First();
+        Assert.Equal(new DateOnly(2026, 10, 1), latest.Month);
+        Assert.Equal(2.4m, latest.Value);
+        Assert.Equal("p", latest.Footnote);
+        Assert.Contains(rows, o => o.Value == -0.1m);
+        Assert.All(rows, o => Assert.Contains("ec.europa.eu", o.SourceUrl));
+        await Assert.ThrowsAsync<InvalidDataException>(() => EconomicCalendar.FetchEurostatObservationsAsync(handler:
+            new EurostatFixtureHandler(inflation.Replace("EU27_2020", "US"), unemployment)));
+    }
+
+    private sealed class EurostatFixtureHandler(string inflation, string unemployment) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Requests++;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            var url = request.RequestUri!.AbsoluteUri;
+            Assert.Contains(url, new[] { EconomicCalendar.EurostatInflationUrl, EconomicCalendar.EurostatUnemploymentUrl });
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(url == EconomicCalendar.EurostatInflationUrl ? inflation : unemployment)
+            });
+        }
+    }
+
+    [Fact]
     public void ScheduleRefreshPreservesEnrichmentOnlyForUnchangedRelease()
     {
         var schedule = new EconomicEvent("bls-ics-one","CPI","US",Now,"BLS") { Category="macro" };
