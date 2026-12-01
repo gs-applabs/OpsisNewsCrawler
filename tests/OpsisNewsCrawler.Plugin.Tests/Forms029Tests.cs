@@ -210,6 +210,21 @@ public sealed class Forms029Tests
             Assert.Null(Field("calendarTimer"));
             form.Show(); Application.DoEvents();
             Assert.NotNull(Field("calendarTimer"));
+            Select("calendarAuto",3);
+            // Refusal must stop only the affected provider; no network needed for the lifecycle test.
+            var block=typeof(P2InsightsForm).GetMethod("BlockScheduleProvider",System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            block.Invoke(form,new object[]{false});
+            Assert.False(((Control)Field("onlineCalendar")!).Enabled);
+            Assert.True(((Control)Field("eurostatCalendar")!).Enabled);
+            Assert.NotNull(Field("calendarTimer"));
+            Select("calendarAuto",1);
+            Assert.Null(Field("calendarTimer"));
+            Select("calendarAuto",3);
+            Assert.NotNull(Field("calendarTimer"));
+            block.Invoke(form,new object[]{true});
+            Assert.False(((Control)Field("eurostatCalendar")!).Enabled);
+            Assert.True(((Control)Field("corporateCalendar")!).Enabled);
+            Assert.Null(Field("calendarTimer"));
             form.Close(); Application.DoEvents();
             Assert.Null(Field("calendarTimer"));
         }
