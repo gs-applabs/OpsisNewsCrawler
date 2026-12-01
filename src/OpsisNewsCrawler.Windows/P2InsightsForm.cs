@@ -119,8 +119,8 @@ public sealed class P2InsightsForm : Form
             : new[]{ "Next 7 days", "Next 30 days", "Next 90 days", "Previous 30 days" },2);
         calendarImpact.SetItems(Loc.IsGreek ? new[]{ "Όλες οι επιπτώσεις", "Επίπεδο 1+", "Επίπεδο 2+", "Επίπεδο 3" }
             : new[]{ "All impact levels", "Level 1+", "Level 2+", "Level 3" },0);
-        calendarCategory.SetItems(Loc.IsGreek ? new[]{"Όλες οι κατηγορίες","Αποτελέσματα","Μέρισμα: αποκοπή","Μέρισμα: πληρωμή","Μακροοικονομικά"}
-            : new[]{"All categories","Results","Dividend: ex-date","Dividend: payment","Macro"},0);
+        calendarCategory.SetItems(Loc.IsGreek ? new[]{"Όλες οι κατηγορίες","Αποτελέσματα","Μέρισμα: αποκοπή","Μέρισμα: πληρωμή","Μακροοικονομικά","Άλλο"}
+            : new[]{"All categories","Results","Dividend: ex-date","Dividend: payment","Macro","Other"},0);
         calendarCategory.AccessibleName=Loc.IsGreek?"Κατηγορία γεγονότος":"Event category";
         calendarCategory.SelectedIndexChanged+=(_,_)=>Reload();
         backupCalendar.Text=Loc.IsGreek?"Πλήρες αντίγραφο JSON":"Full JSON backup";
@@ -480,8 +480,13 @@ public sealed class P2InsightsForm : Form
             var bytes=BoundedLocalFile.Read(open.FileName,1_000_000) ?? throw new InvalidDataException("Calendar exceeds 1 MB.");
             using var reader=new StreamReader(new MemoryStream(bytes,writable:false));
             var content=reader.ReadToEnd();
-            var imported=Path.GetExtension(open.FileName).Equals(".ics",StringComparison.OrdinalIgnoreCase)
-                ? EconomicCalendar.ImportIcs(content,allowDateOnly:true) : EconomicCalendar.ImportJson(content);
+            IReadOnlyList<EconomicEvent> imported;
+            if(Path.GetExtension(open.FileName).Equals(".ics",StringComparison.OrdinalIgnoreCase))
+            {
+                if(!ChooseIcsMetadata(out var source,out var country,out var category))return;
+                imported=EconomicCalendar.ImportClassifiedIcs(content,source,country,category);
+            }
+            else imported=EconomicCalendar.ImportJson(content);
             var existing=host.Config.EconomicEvents;
             // Duplicates are replaced by stable ID; imported data never triggers automatic downloads.
             if(imported.Count==0)throw new InvalidDataException(Loc.IsGreek?"Δεν βρέθηκαν έγκυρα γεγονότα.":"No valid events found.");
@@ -493,6 +498,42 @@ public sealed class P2InsightsForm : Form
         {
             MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
+    }
+
+    private bool ChooseIcsMetadata(out string source,out string country,out string category)
+    {
+        source=country=category="";
+        string T(string el,string en)=>Loc.IsGreek?el:en;
+        var sourceLabel=T("Πηγή (δήλωση χρήστη)","Source (user supplied)");
+        var countryLabel=T("Χώρα ή περιοχή","Country or region");
+        var categoryLabel=T("Κατηγορία γεγονότος","Event category");
+        using var dialog=new Form { Text=T("Κατηγοριοποίηση τοπικού ημερολογίου","Classify local calendar"), StartPosition=FormStartPosition.CenterParent,
+            FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
+            ClientSize=new Size(470,270), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
+            BackColor=Theme.Background, ForeColor=Theme.Text, RightToLeft=Loc.IsRtl?RightToLeft.Yes:RightToLeft.No,
+            RightToLeftLayout=Loc.IsRtl };
+        using var panel=new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(12), ColumnCount=1, RowCount=7, AutoScroll=true };
+        using var src=new TextBox { Dock=DockStyle.Top, MaxLength=300, Text="iCalendar import", AccessibleName=sourceLabel };
+        using var region=new TextBox { Dock=DockStyle.Top, MaxLength=100, Text="—", AccessibleName=countryLabel };
+        using var kind=new ComboBox { Dock=DockStyle.Top, DropDownStyle=ComboBoxStyle.DropDownList, AccessibleName=categoryLabel };
+        kind.Items.AddRange(new[] {T("Άλλο / χωρίς κατηγορία","Other / unclassified"),T("Μακροοικονομικά","Macro"),T("Εταιρικά αποτελέσματα","Company results"),
+            T("Μέρισμα: αποκοπή","Dividend: ex-date"),T("Μέρισμα: πληρωμή","Dividend: payment")});
+        kind.SelectedIndex=0;
+        using var submit=new Button { Text=Loc.T("settings.import"), DialogResult=DialogResult.OK, AutoSize=true };
+        using var cancel=new Button { Text=T("Ακύρωση","Cancel"), DialogResult=DialogResult.Cancel, AutoSize=true };
+        using var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, FlowDirection=FlowDirection.RightToLeft };
+        buttons.Controls.AddRange(new Control[]{cancel,submit});
+        panel.Controls.Add(new Label { Text=sourceLabel, AutoSize=true });
+        panel.Controls.Add(src);
+        panel.Controls.Add(new Label { Text=countryLabel, AutoSize=true });
+        panel.Controls.Add(region);
+        panel.Controls.Add(new Label { Text=categoryLabel, AutoSize=true });
+        panel.Controls.Add(kind);
+        panel.Controls.Add(buttons);dialog.Controls.Add(panel);dialog.AcceptButton=submit;dialog.CancelButton=cancel;
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+        source=src.Text;country=region.Text;
+        category=kind.SelectedIndex switch {1=>"macro",2=>"results",3=>"dividend-ex",4=>"dividend-pay",_=>"other"};
+        return true;
     }
 
     private bool ScheduleBlocked(bool eurostat) => eurostat ? eurostatScheduleBlocked : blsScheduleBlocked;
@@ -679,7 +720,7 @@ public sealed class P2InsightsForm : Form
     {
         var days=calendarRange.SelectedIndex switch {0=>7,1=>30,3=>30,_=>90};
         var country=calendarCountry.SelectedIndex>=0 && calendarCountry.SelectedIndex<calendarCountries.Count?calendarCountries[calendarCountry.SelectedIndex]:"";
-        var category=calendarCategory.SelectedIndex switch {1=>"results",2=>"dividend-ex",3=>"dividend-pay",4=>"macro",_=>null};
+        var category=calendarCategory.SelectedIndex switch {1=>"results",2=>"dividend-ex",3=>"dividend-pay",4=>"macro",5=>"other",_=>null};
         return EconomicCalendar.Select(host.Config.EconomicEvents,DateTimeOffset.Now,days,calendarImpact.SelectedIndex,country,calendarRange.SelectedIndex==3,category);
     }
 
