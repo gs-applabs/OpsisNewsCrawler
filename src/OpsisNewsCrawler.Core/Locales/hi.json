@@ -748,5 +748,18 @@
   "guide.intelligence": "कीवर्ड सूचियाँ बनाएँ और सक्रिय करें। समाचार केंद्र में समूहबद्ध खबरें, स्रोत तुलना, समयरेखा, विश्लेषण, संग्रह खोज और HTML सारांश मिलते हैं। तुलनाएँ संकेत हैं, तथ्य-जाँच नहीं।",
   "plugin.inactive.safeMode": "Opsis के सुरक्षित मोड में Crawler अक्षम है।",
   "plugin.inactive.standalone": "स्वतंत्र Crawler चल रहा है। उसे बंद करें और Crawler खोलें चुनें।",
-  "plugin.inactive.stopped": "Crawler निष्क्रिय है। मेनू से Crawler खोलें चुनें।"
+  "plugin.inactive.stopped": "Crawler निष्क्रिय है। मेनू से Crawler खोलें चुनें।",
+  "calendar.import.metadata": "स्थानीय कैलेंडर का वर्गीकरण",
+  "calendar.import.source": "स्रोत (उपयोगकर्ता द्वारा दिया गया)",
+  "calendar.import.country": "देश या क्षेत्र",
+  "calendar.import.category": "घटना की श्रेणी",
+  "calendar.category.all": "सभी श्रेणियाँ",
+  "calendar.category.other": "अन्य / अवर्गीकृत",
+  "calendar.category.macro": "समष्टि अर्थशास्त्र",
+  "calendar.category.results": "कंपनी परिणाम",
+  "calendar.category.ex": "लाभांश: एक्स-तिथि",
+  "calendar.category.pay": "लाभांश: भुगतान",
+  "calendar.import.cancel": "रद्द करें",
+  "guide.calendar.candidate": "आर्थिक कैलेंडर: निःशुल्क BLS/Eurostat कार्यक्रम, अमेरिकी सूचीबद्ध प्रतिभूतियों के घोषित लाभांश, स्रोत, देश और श्रेणी सहित स्थानीय JSON/ICS आयात। मासिक चार्ट के लिए विश्लेषण → संकेतक। इन स्रोतों के लिए API कुंजी नहीं चाहिए। प्रकाशन तिथियाँ भविष्य के परिणामों की घोषणा की तिथियाँ नहीं हैं।",
+  "history.candidate": "0.30.1 के बाद अप्रकाशित उम्मीदवार: बिना कुंजी के स्रोत, वर्गीकृत आयात, मासिक चार्ट, संग्रहण सीमा और पहुँच अस्वीकृति से सुरक्षा।"
 }
