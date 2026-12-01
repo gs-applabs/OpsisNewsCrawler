@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 44 (2026-12-01)
+
+- Frozen Pass 42 source `5f98bfdb6e9ae7e790fa49c7d5dab92a890265f8` retains full prior automated certification: 775 core + 88 plugin tests, eight live free sources, nine installer jobs, resource soak, source-built OPSIS 3600, security rerun 46580884506 (414 commits, no leaks; Defender and trace/checksums clean; six NuGet projects no known vulnerabilities). PR #30 remains frozen; this new work is separate. Overlap audit 15453594197 found zero exact duplicate files and one independent UI fixture clone; no parallel owner added.
+- Free-source policy gap: BLS/Eurostat view requests previously could repeat automatically after HTTP 401/403/429. Reuse existing view request state/timer and shared status predicate; latch affected endpoint for current window lifetime, disable its manual button, keep other source available, dispose timer if selected providers all blocked, preserve data. Existing keyless dividend path reuses predicate. Indicators likewise stop only affected endpoint. No new timer/service/storage; transient errors keep existing behavior. Added status and STA lifecycle regression.
+- Cross-app compatibility: host SDK2 work already exists in OPSIS development branches; do not fork its ABI. Fixed real Chronikologio FeedExchange schema-1 Gregorian producer dates in san-shmera PR #35 SHA `76d45f3079c02dbdba07288ccb14a904cf039065` (ar-SA/th-TH/el-GR fixtures); existing Crawler reader is invariant already. OPSIS PR #38 SHA `8d8ebc6dab9074ea64eb9069592fff4694003a40` pins new producer and adds real producer-to-reader Windows probe for actual data, expiry, no unchanged writes and native ownership. Existing registry operations remain non-atomic; full SDK2/return events, native Media Suite, installed physical lifecycle and release still open. New exact tests pending, no merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 42 (2026-12-01)
 
 - Pass 41 actual live Windows run 46577614182: all three official Athens RSS feeds returned 20 records each, SmarterDividends 222 declared entries, BLS/Eurostat observations 66/71 and schedules 313/463. No credentials. ABI passed; other exact checks still running at preflight. Publication dates are not forecast earnings dates.
