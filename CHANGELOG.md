@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 41 (2026-12-01)
+
+- Pass 40 exact 6aee3deb548c49caf29961ecdbfa2340c38625aa: 770 core and 87 plugin tests passed; live BLS/Eurostat and public SmarterDividends passed, 222 declared ex-date/payment entries without credentials; ABI passed, soak still running at preflight.
+- Free-provider audit: Pyth official upgrade documentation requires credentials for Hermes prices since 2026-08-26; remove its active network request and retry path in the existing FredEnergyProvider, retain public FRED/EIA and existing opt-in Yahoo compatibility. Preserve historical parser/tests and constructor signature; no new quote service. Official Athens RSS page publishes issuer announcements, corporate actions and financial data links; add three optional presets to existing AppConfig.PresetFeeds (not defaults), reuse existing RSS engine and tests. Add real opt-in endpoint tests; web retrieval of XML was inconclusive, no live RSS acceptance claimed yet. Earnings date extraction and broader coverage remain open. Legacy optional Anthropic assistant requires a key, separate from data sources; not removed without scope confirmation. Source documentation updated. Exact CI pending; no merge/release.
+
+
 ## Unreleased — post-0.30.1 Pass 40 (2026-12-01)
 
 - Owner corrected scope: free means no API key, registration, trial, subscription or payment. Alpha Vantage was an assistant-initiated choice and is rejected, not a feature to finish. Replace its active adapter, credential UI and tests with one public SmarterDividends date lookup for declared US-listed dividends, source attribution and link, bounded response, session reuse and conservative cooldown; no paid fallback or scraping. Verified public JSON endpoint (115 rows on 2026-12-01) and published free terms before implementation; exact Windows production parser test pending. Add direct official Euronext Athens announcements link without claiming automated earnings ingestion. Preserve imported earnings/dividends, categories, existing store and ABI. Corporate earnings automatic coverage remains open, not artificially marked done. Enforce owner rule in CLAUDE.md and source docs; historical entries retained only as history. Pass 39 exact Windows build/ABI/soak green. No merge or release.
