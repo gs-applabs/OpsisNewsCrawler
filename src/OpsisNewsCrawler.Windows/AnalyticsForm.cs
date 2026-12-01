@@ -21,6 +21,10 @@ public sealed class AnalyticsForm : Form
     private readonly FlatComboBox calendarPeriod = new() { Width = 200 };
     private readonly FlatButton loadIndicators = new();
     private readonly FlatButton loadEurostatIndicators = new();
+    private readonly FlatComboBox indicatorSeries = new() { Width = 250 };
+    private static readonly string[] IndicatorIds = { EconomicCalendar.BlsCpiSeries, EconomicCalendar.BlsUnemploymentSeries,
+        EconomicCalendar.EurostatInflationSeries, EconomicCalendar.EurostatUnemploymentSeries };
+    private IReadOnlyList<EconomicObservation> indicatorChart = Array.Empty<EconomicObservation>();
     private CancellationTokenSource? indicatorRequest;
     private IReadOnlyList<EconomicObservation> observations = Array.Empty<EconomicObservation>();
     private DateTimeOffset? observationFetchedAt;
@@ -64,6 +68,11 @@ public sealed class AnalyticsForm : Form
         loadIndicators.Click += async (_, _) => await LoadIndicatorsAsync(false);
         loadEurostatIndicators.Text = T("Λήψη επίσημων τιμών Eurostat", "Fetch official Eurostat values");
         loadEurostatIndicators.Click += async (_, _) => await LoadIndicatorsAsync(true);
+        indicatorSeries.SetItems(new[] { T("ΔΤΚ ΗΠΑ (CPI-U)", "US CPI-U"), T("Ανεργία ΗΠΑ", "US unemployment"),
+            T("Πληθωρισμός ΕΕ-27 (HICP)", "EU-27 inflation (HICP)"), T("Ανεργία ΕΕ-27", "EU-27 unemployment") }, 0);
+        indicatorSeries.AccessibleName = T("Δείκτης προς απεικόνιση", "Indicator series to plot");
+        indicatorSeries.SelectedIndexChanged += (_, _) => Reload();
+        indicatorSeries.Visible = false;
         loadEurostatIndicators.Visible = false;
         loadIndicators.Visible = false;
         VisibleChanged += (_, _) => { if (!Visible) indicatorRequest?.Cancel(); };
@@ -80,8 +89,8 @@ public sealed class AnalyticsForm : Form
         archive.Text = T("Τοπικό αρχείο ειδήσεων (30 ημέρες, έως 5.000)", "Local news archive (30 days, up to 5,000)");
         archive.Checked = host.Config.ArchiveNews;
         archive.CheckedChanged += (_, _) => SetArchive(archive.Checked);
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(10, 8, 8, 0), WrapContents = true };
-        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators });
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 112, Padding = new Padding(10, 8, 8, 0), WrapContents = true, AutoScroll = true };
+        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators, indicatorSeries });
         lines.Columns.Add(T("Στοιχείο", "Item"), 520);
         lines.Columns.Add(T("Στοιχεία", "Figures"), 460);
         lines.AccessibleName = T("Αποτελέσματα ανάλυσης", "Analytics results");
@@ -141,9 +150,9 @@ public sealed class AnalyticsForm : Form
         benchmark.Visible = view == View.Risk;
         category.Visible = calendarPeriod.Visible = view == View.Calendar;
         archive.Visible = view is View.Search or View.Changes;
-        loadIndicators.Visible = loadEurostatIndicators.Visible = view == View.Indicators;
+        loadIndicators.Visible = loadEurostatIndicators.Visible = indicatorSeries.Visible = view == View.Indicators;
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
-        var picture = view is View.Places or View.Relations or View.Trend;      // a drawing above the list of evidence
+        var picture = view is View.Places or View.Relations or View.Trend or View.Indicators;      // a drawing above the list of evidence
         drawing = view;
         canvas.Visible = drawn || picture; lines.Visible = !drawn;
         lines.Dock = picture ? DockStyle.Bottom : DockStyle.Fill;
@@ -152,6 +161,7 @@ public sealed class AnalyticsForm : Form
         Controls.SetChildIndex(lines, picture ? 1 : 0);
         if (picture) lines.Height = Math.Max(140, ClientSize.Height * 2 / 5);
         places = Array.Empty<PlaceCount>(); relations = Array.Empty<EntityLink>(); trend = Array.Empty<TrendBucket>();
+        indicatorChart = Array.Empty<EconomicObservation>();
         lines.BeginUpdate();
         lines.Items.Clear(); links.Clear(); tiles.Clear();
         var news = host.RecentNews;
@@ -219,23 +229,16 @@ public sealed class AnalyticsForm : Form
                         "JSON/ICS or BLS/Eurostat schedules. Deltas = actual minus forecast/previous, only from numeric fields with an explicit unit. Not live values.");
                     break;
                 case View.Indicators:
-                    foreach (var o in observations)
+                    var seriesId = IndicatorIds[Math.Clamp(indicatorSeries.SelectedIndex, 0, IndicatorIds.Length - 1)];
+                    indicatorChart = EconomicCalendar.ObservationSeries(observations, seriesId);
+                    foreach (var o in indicatorChart.Reverse())
                     {
-                        var name = o.SeriesId switch
-                        {
-                            EconomicCalendar.BlsCpiSeries => T("ΔΤΚ ΗΠΑ (CPI-U, μη εποχικά διορθ.)", "US CPI-U (not seasonally adjusted)"),
-                            EconomicCalendar.BlsUnemploymentSeries => T("Ανεργία ΗΠΑ (εποχικά διορθ.)", "US unemployment (seasonally adjusted)"),
-                            EconomicCalendar.EurostatInflationSeries => T("ΕΕ-27 HICP (ετήσια μεταβολή)", "EU-27 HICP (annual change)"),
-                            EconomicCalendar.EurostatUnemploymentSeries => T("ΕΕ-27 ανεργία (εποχικά διορθ.)", "EU-27 unemployment (seasonally adjusted)"),
-                            _ => o.SeriesId
-                        };
                         var source = IsEurostatObservation(o) ? "Eurostat" : "BLS";
-                        var unit = o.Unit == "%" ? "%" : T("δείκτης (1982–84=100)", "index (1982–84=100)");
-                        Add(name + " · " + o.Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
-                            $"{o.Value:0.####} {unit} · {source}" + (o.Footnote.Length > 0 ? " · " + o.Footnote : ""), o.SourceUrl);
+                        Add(IndicatorName(o.SeriesId) + " · " + o.Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
+                            $"{o.Value:0.####} {IndicatorUnit(o)} · {source}" + (o.Footnote.Length > 0 ? " · " + o.Footnote : ""), o.SourceUrl);
                     }
-                    note.Text = T("Μήνας αναφοράς, όχι ημερομηνία ανακοίνωσης. Επίσημες δημοσιευμένες τιμές, όχι προβλέψεις. Λήψη μόνο κατόπιν επιλογής.",
-                        "Reference month, not release date. Official published values, not forecasts. Fetch on request only.")
+                    note.Text = T("Μήνας αναφοράς, όχι ημερομηνία ανακοίνωσης. Κενά μηνών δεν συμπληρώνονται. Επίσημες τιμές, όχι προβλέψεις.",
+                        "Reference month, not release date. Missing months are not filled. Published values, not forecasts.")
                         + (observationFetchedAt is { } fetched ? " · BLS: " + fetched.ToLocalTime().ToString("dd/MM HH:mm") : "")
                         + (eurostatFetchedAt is { } euFetched ? " · Eurostat: " + euFetched.ToLocalTime().ToString("dd/MM HH:mm") : "");
                     break;
@@ -333,6 +336,7 @@ public sealed class AnalyticsForm : Form
         if (drawing == View.Places) { PaintMap(g); return; }
         if (drawing == View.Relations) { PaintGraph(g); return; }
         if (drawing == View.Trend) { PaintTrend(g); return; }
+        if (drawing == View.Indicators) { PaintIndicators(g); return; }
         g.TranslateTransform(0, canvas.AutoScrollPosition.Y);
         var columns = TileColumns();
         var width = (canvas.ClientSize.Width - 12) / columns;
@@ -434,10 +438,74 @@ public sealed class AnalyticsForm : Form
         }
     }
 
-    /// <summary>The second column takes the rest of the width (no bare header corner).</summary>
+    private static string IndicatorName(string id) => id switch
+    {
+        EconomicCalendar.BlsCpiSeries => T("ΔΤΚ ΗΠΑ (CPI-U, μη εποχικά διορθ.)", "US CPI-U (not seasonally adjusted)"),
+        EconomicCalendar.BlsUnemploymentSeries => T("Ανεργία ΗΠΑ (εποχικά διορθ.)", "US unemployment (seasonally adjusted)"),
+        EconomicCalendar.EurostatInflationSeries => T("ΕΕ-27 HICP (ετήσια μεταβολή)", "EU-27 HICP (annual change)"),
+        EconomicCalendar.EurostatUnemploymentSeries => T("ΕΕ-27 ανεργία (εποχικά διορθ.)", "EU-27 unemployment (seasonally adjusted)"),
+        _ => id
+    };
+
+    private static string IndicatorUnit(EconomicObservation observation) => observation.Unit == "%" ? "%" :
+        T("δείκτης (1982–84=100)", "index (1982–84=100)");
+
+    private void PaintIndicators(Graphics g)
+    {
+        var rows = indicatorChart;
+        var area = canvas.ClientRectangle;
+        if (rows.Count == 0)
+        {
+            TextRenderer.DrawText(g, T("Επίλεξε λήψη της αντίστοιχης πηγής.", "Fetch the selected source to view its observations."),
+                Font, area, Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            return;
+        }
+        var scale = DeviceDpi / 96f;
+        int Px(float n) => (int)Math.Ceiling(n * scale);
+        var plot = new Rectangle(Px(70), Px(30), area.Width - Px(90), area.Height - Px(62));
+        if (plot.Width < 30 || plot.Height < 20) return;
+        var min = (double)rows.Min(o => o.Value);
+        var max = (double)rows.Max(o => o.Value);
+        if (max == min) { var pad = Math.Max(0.1, Math.Abs(min) * 0.01); min -= pad; max += pad; }
+        var first = rows[0].Month;
+        int Offset(DateOnly month) => (month.Year - first.Year) * 12 + month.Month - first.Month;
+        var span = Math.Max(1, Offset(rows[^1].Month));
+        PointF Point(EconomicObservation o) => new(plot.Left + (float)(Offset(o.Month) / (double)span * plot.Width),
+            plot.Bottom - (float)(((double)o.Value - min) / (max - min) * plot.Height));
+        using var grid = new Pen(SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Border);
+        using var pen = new Pen(SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Accent, Math.Max(1.5f, 2 * scale));
+        using var dot = new SolidBrush(pen.Color);
+        TextRenderer.DrawText(g, IndicatorName(rows[0].SeriesId) + " · " + IndicatorUnit(rows[0]), Font,
+            new Rectangle(Px(8), Px(4), area.Width - Px(16), Px(22)), Ink, TextFormatFlags.EndEllipsis);
+        for (int i = 0; i <= 2; i++)
+        {
+            var y = plot.Bottom - plot.Height * i / 2;
+            g.DrawLine(grid, plot.Left, y, plot.Right, y);
+            TextRenderer.DrawText(g, (min + (max - min) * i / 2).ToString("0.##"), Font,
+                new Rectangle(0, y - Font.Height / 2, plot.Left - Px(5), Font.Height), Ink, TextFormatFlags.Right);
+        }
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var p = Point(rows[i]);
+            if (i > 0 && EconomicCalendar.AdjacentObservationMonths(rows[i-1].Month, rows[i].Month))
+                g.DrawLine(pen, Point(rows[i-1]), p);
+            var radius = Math.Max(2, Px(2));
+            g.FillEllipse(dot, p.X - radius, p.Y - radius, radius * 2, radius * 2);
+        }
+        TextRenderer.DrawText(g, first.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), Font,
+            new Point(plot.Left, plot.Bottom + Px(5)), Ink);
+        if (rows.Count > 1)
+            TextRenderer.DrawText(g, rows[^1].Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), Font,
+                new Rectangle(plot.Left, plot.Bottom + Px(5), plot.Width, Font.Height + Px(3)), Ink, TextFormatFlags.Right);
+    }
+
+    /// <summary>Keep both evidence columns visible in narrow windows.</summary>
     private void FitColumns()
     {
-        if (lines.Columns.Count == 2) lines.Columns[1].Width = Math.Max(200, lines.ClientSize.Width - lines.Columns[0].Width - 2);
+        if (lines.Columns.Count != 2 || lines.ClientSize.Width < 300) return;
+        var width = lines.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
+        lines.Columns[0].Width = Math.Max(120, width * 45 / 100);
+        lines.Columns[1].Width = Math.Max(120, width - lines.Columns[0].Width);
     }
 
     private static Color Blend(Color a, Color b, double t) =>
@@ -473,6 +541,8 @@ public sealed class AnalyticsForm : Form
                 .OrderBy(o => o.SeriesId, StringComparer.Ordinal).ThenByDescending(o => o.Month).ToArray();
             if (eurostat) eurostatFetchedAt = DateTimeOffset.Now;
             else observationFetchedAt = DateTimeOffset.Now;
+            if ((indicatorSeries.SelectedIndex >= 2) != eurostat)
+                indicatorSeries.SelectedIndex = eurostat ? 2 : 0;
             Reload();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }

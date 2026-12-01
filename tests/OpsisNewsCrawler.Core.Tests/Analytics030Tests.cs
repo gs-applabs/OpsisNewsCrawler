@@ -15,6 +15,22 @@ public sealed class Analytics030Tests
         values.Select((v, i) => new DatedClose(new DateOnly(2026, 1, 1).AddDays(i), v)).ToArray();
 
     [Fact]
+    public void IndicatorSeriesKeepsUnitsAndGapsWithoutMixingProviders()
+    {
+        var id = EconomicCalendar.BlsCpiSeries;
+        var january = new EconomicObservation(id, new DateOnly(2026,1,1), 300, "index (1982–84=100)", "");
+        var march = january with { Month = new DateOnly(2026,3,1), Value = 302 };
+        var rows = EconomicCalendar.ObservationSeries(new[] { march, january, january with { Value=301 },
+            march with { Unit="%" }, march with { SeriesId=EconomicCalendar.EurostatInflationSeries, Unit="%" },
+            march with { Month=new DateOnly(2026,3,2) } }, id);
+        Assert.Equal(new[] {301m,302m}, rows.Select(o=>o.Value));
+        Assert.False(EconomicCalendar.AdjacentObservationMonths(rows[0].Month, rows[1].Month));
+        Assert.True(EconomicCalendar.AdjacentObservationMonths(new DateOnly(2025,12,1), rows[0].Month));
+        Assert.Empty(EconomicCalendar.ObservationSeries(rows, "unknown"));
+        Assert.Equal(36, EconomicCalendar.ObservationSeries(Enumerable.Range(0,40).Select(i=>january with {Month=january.Month.AddMonths(-i)}),id).Count);
+    }
+
+    [Fact]
     public void SeriesSkipsBadRowsAndKeepsOnePerDay()
     {
         var s = MarketMetrics.Series(new[]

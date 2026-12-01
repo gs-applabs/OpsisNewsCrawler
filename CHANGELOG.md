@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 42 (2026-12-01)
+
+- Pass 41 actual live Windows run 46577614182: all three official Athens RSS feeds returned 20 records each, SmarterDividends 222 declared entries, BLS/Eurostat observations 66/71 and schedules 313/463. No credentials. ABI passed; other exact checks still running at preflight. Publication dates are not forecast earnings dates.
+- Existing AnalyticsForm indicator view now has selectable individual monthly series, plotted using the existing drawing surface and a chronological reference-month axis. Do not mix CPI index points and percentages, interpolate missing months or fetch when switching series. Preserve underlying rows, attribution and flags. Supports negative and constant values, independent source refresh, DPI-aware axis margins, scrollable toolbar, responsive columns. Core series helper and STA rendering/filter regression added. No new provider, credentials, data store, or scheduler. Exact Windows tests pending. No claim of full visual acceptance, SDK2 or release.
+
+
 ## Unreleased — post-0.30.1 Pass 41 (2026-12-01)
 
 - Pass 40 exact 6aee3deb548c49caf29961ecdbfa2340c38625aa: 770 core and 87 plugin tests passed; live BLS/Eurostat and public SmarterDividends passed, 222 declared ex-date/payment entries without credentials; ABI passed, soak still running at preflight.

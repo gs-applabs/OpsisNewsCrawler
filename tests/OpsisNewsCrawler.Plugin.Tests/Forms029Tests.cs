@@ -129,6 +129,48 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void IndicatorChartSelectsOneSeriesAndRetainsEvidenceRows() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-indicator-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { BarsEnabled=false, CheckForUpdates=false, HistoryFromYahoo=false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var form = new AnalyticsForm(host) { ShowInTaskbar=false, StartPosition=FormStartPosition.Manual,
+                Location=new System.Drawing.Point(-4000,0), Size=new System.Drawing.Size(850,600) };
+            var flags=System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            object Field(string name)=>typeof(AnalyticsForm).GetField(name,flags)!.GetValue(form)!;
+            var rows=new EconomicObservation[] {
+                new(EconomicCalendar.BlsCpiSeries,new DateOnly(2026,1,1),300,"index (1982–84=100)",""),
+                new(EconomicCalendar.BlsCpiSeries,new DateOnly(2026,3,1),302,"index (1982–84=100)",""),
+                new(EconomicCalendar.EurostatInflationSeries,new DateOnly(2026,3,1),2.1m,"%","p")
+            };
+            typeof(AnalyticsForm).GetField("observations",flags)!.SetValue(form,rows);
+            form.Show(); Application.DoEvents();
+            var view=Field("views");
+            view.GetType().GetProperty("SelectedIndex")!.SetValue(view,13);
+            Application.DoEvents();
+            Assert.True(((Control)Field("canvas")).Visible);
+            Assert.Equal(2,((ListView)Field("lines")).Items.Count);
+            var selector=Field("indicatorSeries");
+            selector.GetType().GetProperty("SelectedIndex")!.SetValue(selector,2);
+            Application.DoEvents();
+            Assert.Equal(EconomicCalendar.EurostatInflationSeries,Assert.Single((IReadOnlyList<EconomicObservation>)Field("indicatorChart")).SeriesId);
+            Assert.Single(((ListView)Field("lines")).Items.Cast<ListViewItem>());
+            var chart=(Panel)Field("canvas");
+            using var bitmap=new System.Drawing.Bitmap(Math.Max(1,chart.Width),Math.Max(1,chart.Height));
+            chart.DrawToBitmap(bitmap,chart.ClientRectangle);
+            view.GetType().GetProperty("SelectedIndex")!.SetValue(view,0);
+            Application.DoEvents();
+            Assert.False(((Control)selector).Visible);
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir,true); } catch(IOException) { } }
+    });
+
+    [Fact]
     public void CalendarAutoRefreshTimerExistsOnlyForVisibleOptInView() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-calendar-ui-" + Guid.NewGuid().ToString("N"));
