@@ -7,6 +7,18 @@ namespace OpsisNewsCrawler.Core.Tests;
 /// <summary>Opt-in live acceptance; ordinary CI must not contact external providers.</summary>
 public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output)
 {
+    [Fact]
+    public async Task OfficialBlsDataReturnsBothMonthlySeries()
+    {
+        if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var result = await EconomicCalendar.FetchBlsObservationsAsync(deadline.Token);
+        Assert.Contains(result, o => o.SeriesId == EconomicCalendar.BlsCpiSeries);
+        Assert.Contains(result, o => o.SeriesId == EconomicCalendar.BlsUnemploymentSeries);
+        Assert.All(result, o => Assert.Equal(1, o.Month.Day));
+        output.WriteLine($"BLS public data: {result.Count} monthly observations across two series.");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
