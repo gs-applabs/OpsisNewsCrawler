@@ -29,6 +29,7 @@ public sealed class AnalyticsForm : Form
     private IReadOnlyList<EconomicObservation> observations = Array.Empty<EconomicObservation>();
     private DateTimeOffset? observationFetchedAt;
     private DateTimeOffset? eurostatFetchedAt;
+    private bool blsIndicatorsBlocked, eurostatIndicatorsBlocked;
     private readonly CheckBox archive = new() { AutoSize = true, Margin = new Padding(8, 8, 8, 0) };
     private readonly ListView lines = new() { Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly Panel canvas = new() { Dock = DockStyle.Fill, Visible = false, AutoScroll = true };
@@ -524,12 +525,19 @@ public sealed class AnalyticsForm : Form
     private static bool IsEurostatObservation(EconomicObservation o) =>
         o.SeriesId is EconomicCalendar.EurostatInflationSeries or EconomicCalendar.EurostatUnemploymentSeries;
 
+    private void UpdateIndicatorButtons()
+    {
+        loadIndicators.Enabled = indicatorRequest is null && !blsIndicatorsBlocked;
+        loadEurostatIndicators.Enabled = indicatorRequest is null && !eurostatIndicatorsBlocked;
+    }
+
     private async Task LoadIndicatorsAsync(bool eurostat)
     {
-        if (indicatorRequest is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex != (int)View.Indicators) return;
+        if (indicatorRequest is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex != (int)View.Indicators ||
+            (eurostat ? eurostatIndicatorsBlocked : blsIndicatorsBlocked)) return;
         using var request = new CancellationTokenSource();
         indicatorRequest = request;
-        loadIndicators.Enabled = loadEurostatIndicators.Enabled = false;
+        UpdateIndicatorButtons();
         var provider = eurostat ? "Eurostat" : "BLS";
         note.Text = T($"Λήψη δημοσιευμένων τιμών {provider}…", $"Fetching published {provider} values…");
         try
@@ -546,6 +554,13 @@ public sealed class AnalyticsForm : Form
             Reload();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (HttpRequestException ex) when (EconomicCalendar.IsAccessRefused(ex.StatusCode))
+        {
+            if (eurostat) eurostatIndicatorsBlocked = true;
+            else blsIndicatorsBlocked = true;
+            if (!IsDisposed && !Disposing && Visible && views.SelectedIndex == (int)View.Indicators)
+                note.Text = T($"{provider}: άρνηση πρόσβασης. Η πηγή σταμάτησε για το παρόν παράθυρο.", $"{provider}: access refused. This source is stopped for the current window.");
+        }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException)
         {
             if (!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex == (int)View.Indicators)
@@ -554,7 +569,7 @@ public sealed class AnalyticsForm : Form
         finally
         {
             indicatorRequest = null;
-            if (!IsDisposed && !Disposing) loadIndicators.Enabled = loadEurostatIndicators.Enabled = true;
+            if (!IsDisposed && !Disposing) UpdateIndicatorButtons();
         }
     }
 
