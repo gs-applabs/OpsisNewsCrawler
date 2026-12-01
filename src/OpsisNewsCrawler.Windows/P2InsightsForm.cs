@@ -17,6 +17,7 @@ public sealed class P2InsightsForm : Form
     private readonly FlatButton importCalendar = new();
     private readonly FlatButton onlineCalendar = new();
     private readonly FlatButton eurostatCalendar = new();
+    private readonly FlatButton corporateCalendar = new();
     private CancellationTokenSource? calendarDownload;
     private readonly FlatComboBox calendarAuto = new() { Width=230 };
     private System.Windows.Forms.Timer? calendarTimer;
@@ -92,6 +93,8 @@ public sealed class P2InsightsForm : Form
         onlineCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(false);
         eurostatCalendar.Text=Loc.IsGreek?"Ενημέρωση Eurostat (ΕΕ)":"Update Eurostat (EU)";
         eurostatCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(true);
+        corporateCalendar.Text=Loc.IsGreek?"Εταιρικές ανακοινώσεις (API)":"Corporate calendar (API)";
+        corporateCalendar.Click+=async (_,_)=>await UpdateCorporateCalendarAsync();
         eurostatCalendar.Visible=false;
         onlineCalendar.Visible=false;
         calendarAuto.SetItems(Loc.IsGreek ? new[]{"Αυτόματη ενημέρωση: όχι","Ανά ώρα: BLS","Ανά ώρα: Eurostat","Ανά ώρα: και οι δύο"}
@@ -108,7 +111,7 @@ public sealed class P2InsightsForm : Form
         calendarCountry.SelectedIndexChanged+=(_,_)=>{if(!updatingCountries)Reload();};
         relatedCalendarNews.Text=Loc.IsGreek?"Συναφείς ειδήσεις":"Related headlines";
         relatedCalendarNews.Click+=(_,_)=>ShowRelatedCalendarNews();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,calendarAuto})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,calendarAuto})
         {control.Visible=false;bar.Controls.Add(control);}
         exportCalendar.Text=Loc.IsGreek?"Εξαγωγή ημερολογίου":"Export calendar";
         exportCalendar.Click+=(_,_)=>ExportCalendar();
@@ -163,7 +166,7 @@ public sealed class P2InsightsForm : Form
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,calendarAuto})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,calendarAuto})
             control.Visible=views.SelectedIndex==4;
         clusterFilter.Visible=views.SelectedIndex==1;
         evidence.Enabled=views.SelectedIndex==1;
@@ -495,7 +498,7 @@ public sealed class P2InsightsForm : Form
         if(calendarDownload is not null || IsDisposed || views.SelectedIndex!=4)return;
         using var request=new CancellationTokenSource();
         calendarDownload=request;
-        onlineCalendar.Enabled=eurostatCalendar.Enabled=false;
+        onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=false;
         var provider=eurostat?"Eurostat":"BLS";
         summary.Text=Loc.IsGreek?$"Λήψη ημερολογίου {provider}…":$"Downloading {provider} schedule…";
         try
@@ -516,7 +519,63 @@ public sealed class P2InsightsForm : Form
         finally
         {
             calendarDownload=null;
-            if(!IsDisposed && !Disposing)onlineCalendar.Enabled=eurostatCalendar.Enabled=true;
+            if(!IsDisposed && !Disposing)onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=true;
+        }
+    }
+
+    private async Task UpdateCorporateCalendarAsync()
+    {
+        if(calendarDownload is not null || IsDisposed || views.SelectedIndex!=4)return;
+        // Credentials are entered only for the current request, never written to AppConfig.
+        using var dialog=new Form { Text=Loc.IsGreek?"Εταιρικές ανακοινώσεις — Alpha Vantage":"Corporate calendar — Alpha Vantage",
+            StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
+            ClientSize=new Size(440,245), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
+            BackColor=Theme.Background, ForeColor=Theme.Text };
+        using var panel=new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(12), ColumnCount=1, RowCount=7 };
+        using var symbol=new TextBox { Dock=DockStyle.Top, MaxLength=32, AccessibleName=Loc.IsGreek?"Χρηματιστηριακό σύμβολο":"Stock symbol" };
+        using var key=new TextBox { Dock=DockStyle.Top, MaxLength=128, UseSystemPasswordChar=true, AccessibleName="Alpha Vantage API key" };
+        using var kind=new ComboBox { Dock=DockStyle.Top, DropDownStyle=ComboBoxStyle.DropDownList };
+        kind.Items.AddRange(Loc.IsGreek?new[]{"Αναμενόμενα αποτελέσματα","Δηλωμένα μερίσματα"}:new[]{"Expected earnings","Declared dividends"});
+        kind.SelectedIndex=0;
+        using var submit=new Button { Text=Loc.IsGreek?"Λήψη":"Fetch", DialogResult=DialogResult.OK, AutoSize=true };
+        using var cancel=new Button { Text=Loc.IsGreek?"Ακύρωση":"Cancel", DialogResult=DialogResult.Cancel, AutoSize=true };
+        using var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, FlowDirection=FlowDirection.RightToLeft };
+        buttons.Controls.AddRange(new Control[]{cancel,submit});
+        panel.Controls.Add(new Label { Text=Loc.IsGreek?"Σύμβολο (π.χ. IBM)":"Stock symbol (e.g. IBM)", AutoSize=true });
+        panel.Controls.Add(symbol);
+        panel.Controls.Add(new Label { Text=Loc.IsGreek?"Προσωπικό API key (δεν αποθηκεύεται)":"Personal API key (not stored)", AutoSize=true });
+        panel.Controls.Add(key);
+        panel.Controls.Add(kind);
+        panel.Controls.Add(new Label { Text=Loc.IsGreek?"Ισχύουν τα όρια και οι όροι του παρόχου.":"Provider limits and terms apply.", AutoSize=true });
+        panel.Controls.Add(buttons); dialog.Controls.Add(panel); dialog.AcceptButton=submit; dialog.CancelButton=cancel;
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+        var ticker=symbol.Text;
+        var secret=key.Text;
+        var dividends=kind.SelectedIndex==1;
+        key.Clear();
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null)return;
+        using var request=new CancellationTokenSource();
+        calendarDownload=request;
+        onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=false;
+        try
+        {
+            var events=await EconomicCalendar.FetchCorporateCalendarAsync(ticker,secret,dividends,request.Token);
+            if(request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4)return;
+            SaveCalendar(EconomicCalendar.Merge(host.Config.EconomicEvents,events));
+            Reload();
+            summary.Text=Loc.IsGreek?$"Alpha Vantage: {events.Count} εταιρικές εγγραφές":$"Alpha Vantage: {events.Count} corporate entries";
+        }
+        catch(OperationCanceledException) when(request.IsCancellationRequested) { }
+        catch(Exception ex) when(ex is ArgumentException or IOException or InvalidDataException or HttpRequestException or OperationCanceledException)
+        {
+            if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
+                summary.Text=Loc.IsGreek?"Η λήψη απέτυχε. Ελέγξτε σύμβολο, API key και όρια παρόχου.":"Fetch failed. Check symbol, API key and provider limits.";
+        }
+        finally
+        {
+            secret="";
+            calendarDownload=null;
+            if(!IsDisposed && !Disposing)onlineCalendar.Enabled=eurostatCalendar.Enabled=corporateCalendar.Enabled=true;
         }
     }
 

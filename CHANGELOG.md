@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 38 (2026-12-01)
+
+- Pass 37 e1595616bfec504c4b94ce6cbbb46aa6dad95f5c: all four Windows gates passed. Core 768, plugin 86, live BLS 66 and Eurostat 71 monthly observations; calendar 313/463 events. CPU active 0.90%, idle 0.01%, private delta -0.62/+0.08 MiB, GDI delta 0. 
+- N22/N23: optional Alpha Vantage documented EARNINGS_CALENDAR (CSV, expected dates and EPS estimates) and DIVIDENDS (JSON, declared ex/payment dates). One explicitly requested symbol and endpoint per call, shared bounded HTTP policy, no redirects, no key storage, no polling; masked per-request key dialog in existing calendar view. Date-only records, source labels, stable IDs, no inferred dividend currency or confirmed earnings timestamp, no actual EPS fabricated. Uses existing merge/save and category views. Regression covers quoted CSV, mismatched symbols, unknown units, missing dates, provider error and input rejection. The demo endpoint returned a key-required response, so real corporate provider acceptance remains blocked without a valid user key; no claim of live certification. No new store or ABI. Official docs: https://www.alphavantage.co/documentation/ . New exact CI pending. No main merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 37 (2026-12-01)
 
 - Pass 36 exact 8cc08ab5249ab4ed0ac8db95d2788c5e535418c9: 766 core/86 plugin tests, ABI and resource soak passed; live BLS data 66 observations, BLS calendar 313 and Eurostat calendar 463 events. Active CPU 0.61%, private delta -0.95 MiB, idle CPU 0.02%, private delta +0.08 MiB, GDI delta 0. Pass 35 installer nine jobs and source-built OPSIS 3600 compatibility passed (46569354930 and 46569412299).
