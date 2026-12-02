@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 53 (2026-12-02)
+
+- Pass 52 exact source 7128eeb0c83627756dabaaf2097a873991a02eda: Windows core 784 and plugin 89 tests passed (46911307302 job 143567180372; remaining settings capture pending at observation). Live 46911307504 completed success, all nine actual endpoint tests passed including production parser XOOMAR 99 estimated dates, SmarterDividends 35 declared entries. No data rows logged. Distribution permission remains unresolved; free licence personal/internal only, no dataset redistribution (https://xoomar.com/terms reviewed 2026-12-02).
+- Fix cross-window corporate provider admission in existing P2InsightsForm: atomic independent process-wide request budgets, 1 hour XOOMAR and 1 minute SmarterDividends; explicit refusal persists until process exit, including reopening windows. Existing cache, single hourly timer, cancellation and session-only data retained. No new service, persistence, parallel engine or credentials. Regression tests atomic admission under 32 concurrent attempts and independent refusal. New exact gates pending.
+- Opsis.UI R37 retest 46910756450 failed with unavailable logs; canonical earlier 0.6.1 proof retained. Parallel R39 reports similar hosted job failures/no steps (docs/cinematic-engine/REMAINING-GATES.md at b07869aa1f79787e22ae4bddf124d792bf6a728f), not conclusive evidence of shared cause. No deployed DLL replacement. Consolidated Pass 51 unchanged; security rerun 46911634973 not complete at observation. No release.
+
+
 ## Unreleased — post-0.30.1 Pass 52 (2026-12-02)
 
 - Exact consolidated Pass 51 7c1b11b4ac50332e65e6f3c5e5b960d450e15685 passed all five aggregate gates including installer 46891404772 (9/9, hidden upgrade now passed), Windows 46891404851, live 46891404606, ABI 46891404921, soak 46891404625. Earlier fully certified RC preserved. UI patch rebase run 46890904751 failed; job log unavailable (HTTP 404 BlobNotFound), no root-cause claim. Previous exact UI 0.6.1 host proof retained; explicit library-project tests and durable diagnostics requested in UI PR #6, latest dev OPSIS 3600 pins verified same ABI.
