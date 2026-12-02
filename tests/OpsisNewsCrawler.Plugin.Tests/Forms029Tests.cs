@@ -225,6 +225,17 @@ public sealed class Forms029Tests
             Assert.False(((Control)Field("eurostatCalendar")!).Enabled);
             Assert.True(((Control)Field("corporateCalendar")!).Enabled);
             Assert.Null(Field("calendarTimer"));
+            Select("calendarAuto",4);
+            Assert.NotNull(Field("calendarTimer"));
+            Select("calendarAuto",5);
+            Assert.NotNull(Field("calendarTimer")); // dividends remain when macro providers refuse
+            var next=typeof(P2InsightsForm).GetMethod("NextAutomaticDividendDay",System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var today=new DateOnly(2026,12,2);
+            for(var i=0;i<8;i++)Assert.Equal(today.AddDays(i%7),(DateOnly)next.Invoke(form,new object[]{today})!);
+            Assert.Equal(today.AddDays(1),(DateOnly)next.Invoke(form,new object[]{today.AddDays(1)})!);
+            typeof(P2InsightsForm).GetMethod("BlockDividendProvider",System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(form,null);
+            Assert.False(((Control)Field("corporateCalendar")!).Enabled);
+            Assert.Null(Field("calendarTimer"));
             form.Close(); Application.DoEvents();
             Assert.Null(Field("calendarTimer"));
         }
