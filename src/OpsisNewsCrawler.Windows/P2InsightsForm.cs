@@ -21,12 +21,15 @@ public sealed class P2InsightsForm : Form
     private readonly FlatButton officialAnnouncements = new();
     private readonly FlatButton personalEarnings = new();
     private bool personalEarningsEnabled, personalEarningsBlocked;
-    private DateTimeOffset nextPersonalEarningsRequest;
+    // One budget per provider for this process, shared across every calendar window.
+    private static readonly CorporateRequestBudget personalEarningsBudget = new(TimeSpan.FromHours(1));
+    private static readonly CorporateRequestBudget dividendBudget = new(TimeSpan.FromMinutes(1));
+    private bool PersonalEarningsUnavailable => personalEarningsBlocked || personalEarningsBudget.IsRefused;
+    private bool DividendUnavailable => dividendBlocked || dividendBudget.IsRefused;
     private IReadOnlyList<PersonalEarningsEstimate> personalEstimates = Array.Empty<PersonalEarningsEstimate>();
     private DateOnly? cachedDividendDay;
     private DateTimeOffset cachedDividendAt;
     private IReadOnlyList<EconomicEvent> cachedDividends = Array.Empty<EconomicEvent>();
-    private DateTimeOffset nextDividendRequest;
     private bool dividendBlocked;
     private DateOnly? autoDividendBase;
     private int autoDividendOffset;
@@ -200,6 +203,8 @@ public sealed class P2InsightsForm : Form
     private void Reload()
     {
         if(IsDisposed || !IsHandleCreated)return;
+        if(personalEarningsEnabled && PersonalEarningsUnavailable)ClearPersonalEarnings();
+        UpdateCalendarButtons();
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
@@ -551,8 +556,8 @@ public sealed class P2InsightsForm : Form
         var idle=calendarDownload is null;
         onlineCalendar.Enabled=idle && !blsScheduleBlocked;
         eurostatCalendar.Enabled=idle && !eurostatScheduleBlocked;
-        corporateCalendar.Enabled=idle && !dividendBlocked;
-        personalEarnings.Enabled=idle && !personalEarningsBlocked;
+        corporateCalendar.Enabled=idle && !DividendUnavailable;
+        personalEarnings.Enabled=idle && !PersonalEarningsUnavailable;
     }
 
     private void BlockScheduleProvider(bool eurostat)
@@ -595,7 +600,7 @@ public sealed class P2InsightsForm : Form
 
     private async Task TogglePersonalEarningsAsync()
     {
-        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || personalEarningsBlocked || calendarDownload is not null)return;
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || PersonalEarningsUnavailable || calendarDownload is not null)return;
         if(personalEarningsEnabled)
         {
             ClearPersonalEarnings();ConfigureCalendarTimer();Reload();return;
@@ -611,9 +616,13 @@ public sealed class P2InsightsForm : Form
 
     private async Task RefreshPersonalEarningsAsync()
     {
-        if(!personalEarningsEnabled || personalEarningsBlocked || calendarDownload is not null ||
-            IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || DateTimeOffset.UtcNow<nextPersonalEarningsRequest)return;
-        nextPersonalEarningsRequest=DateTimeOffset.UtcNow.AddHours(1);
+        if(!personalEarningsEnabled || PersonalEarningsUnavailable || calendarDownload is not null ||
+            IsDisposed || Disposing || !Visible || views.SelectedIndex!=4)return;
+        if(!personalEarningsBudget.TryReserve(DateTimeOffset.UtcNow))
+        {
+            summary.Text=Loc.IsGreek?"Ισχύει προσωρινό όριο αιτημάτων XOOMAR για τη διεργασία.":"XOOMAR process-wide request cooldown is active.";
+            return;
+        }
         using var request=new CancellationTokenSource();
         calendarDownload=request;UpdateCalendarButtons();
         try
@@ -627,6 +636,7 @@ public sealed class P2InsightsForm : Form
         catch(OperationCanceledException) when(request.IsCancellationRequested) { }
         catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
         {
+            personalEarningsBudget.Refuse();
             personalEarningsBlocked=true;
             if(!IsDisposed && !Disposing)
             {
@@ -654,7 +664,7 @@ public sealed class P2InsightsForm : Form
         var selected=calendarAuto.SelectedIndex;
         var allowed=(selected is 1 or 3 or 5 && !blsScheduleBlocked) ||
             (selected is 2 or 3 or 5 && !eurostatScheduleBlocked) ||
-            (selected is 4 or 5 && !dividendBlocked) || (personalEarningsEnabled && !personalEarningsBlocked);
+            (selected is 4 or 5 && !DividendUnavailable) || (personalEarningsEnabled && !PersonalEarningsUnavailable);
         if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || !allowed)
         {
             calendarTimer?.Stop();
@@ -671,6 +681,9 @@ public sealed class P2InsightsForm : Form
     private async Task RefreshSelectedCalendarsAsync()
     {
         if(autoRefreshRunning || calendarDownload is not null || IsDisposed || !Visible || views.SelectedIndex!=4)return;
+        if(personalEarningsEnabled && PersonalEarningsUnavailable){ClearPersonalEarnings();Reload();}
+        UpdateCalendarButtons();ConfigureCalendarTimer();
+        if(calendarTimer is null)return;
         autoRefreshRunning=true;
         var selection=calendarAuto.SelectedIndex;
         try
@@ -679,9 +692,9 @@ public sealed class P2InsightsForm : Form
             bool StillSelected()=>!IsDisposed && !Disposing && Visible && views.SelectedIndex==4 && calendarAuto.SelectedIndex==selection;
             if(StillSelected() && selection is 2 or 3 or 5 && !eurostatScheduleBlocked)
                 await UpdateOnlineCalendarAsync(true);
-            if(StillSelected() && selection is 4 or 5 && !dividendBlocked && DateTimeOffset.UtcNow>=nextDividendRequest)
+            if(StillSelected() && selection is 4 or 5 && !DividendUnavailable && dividendBudget.CanReserve(DateTimeOffset.UtcNow))
                 await FetchDividendDayAsync(NextAutomaticDividendDay(DateOnly.FromDateTime(DateTime.Today)));
-            if(StillSelected() && personalEarningsEnabled && !personalEarningsBlocked)
+            if(StillSelected() && personalEarningsEnabled && !PersonalEarningsUnavailable)
                 await RefreshPersonalEarningsAsync();
         }
         finally {autoRefreshRunning=false;}
@@ -734,7 +747,7 @@ public sealed class P2InsightsForm : Form
 
     private async Task UpdateCorporateCalendarAsync()
     {
-        if(calendarDownload is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || dividendBlocked)return;
+        if(calendarDownload is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || DividendUnavailable)return;
         using var dialog=new Form { Text=Loc.IsGreek?"Δωρεάν μερίσματα — SmarterDividends":"Free dividends — SmarterDividends",
             StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             ClientSize=new Size(440,180), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
@@ -756,7 +769,7 @@ public sealed class P2InsightsForm : Form
 
     private async Task FetchDividendDayAsync(DateOnly day)
     {
-        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null || dividendBlocked)return;
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null || DividendUnavailable)return;
         using var request=new CancellationTokenSource();
         calendarDownload=request;
         UpdateCalendarButtons();
@@ -767,12 +780,11 @@ public sealed class P2InsightsForm : Form
             if(cachedDividendDay==day && now-cachedDividendAt<TimeSpan.FromHours(1))events=cachedDividends;
             else
             {
-                if(now<nextDividendRequest)
+                if(!dividendBudget.TryReserve(now))
                 {
                     summary.Text=Loc.IsGreek?"Ισχύει προσωρινό όριο αιτημάτων της πηγής.":"Provider request cooldown is active.";
                     return;
                 }
-                nextDividendRequest=now.AddMinutes(1);
                 events=await EconomicCalendar.FetchFreeDividendsAsync(day,request.Token);
                 if(request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4)return;
                 cachedDividendDay=day;cachedDividendAt=DateTimeOffset.UtcNow;cachedDividends=events;
@@ -785,7 +797,7 @@ public sealed class P2InsightsForm : Form
         catch(OperationCanceledException) when(request.IsCancellationRequested) { }
         catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
         {
-            nextDividendRequest=DateTimeOffset.UtcNow.AddDays(1);
+            dividendBudget.Refuse();
             if(!IsDisposed && !Disposing)BlockDividendProvider();
             if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
                 summary.Text=Loc.IsGreek?"Η πηγή αρνήθηκε πρόσβαση. Η λήψη σταμάτησε για τη συνεδρία.":"Provider refused access. Fetching stopped for the session.";
@@ -884,6 +896,31 @@ public sealed class P2InsightsForm : Form
         {
             MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);
         }
+    }
+
+    /// <summary>In-memory admission only: no timer, retry, disk or credentials.
+    /// Reserve before starting I/O so multiple windows cannot race the rate limit.
+    /// Explicit refusal stops requests for this process, even after reopening a window.</summary>
+    internal sealed class CorporateRequestBudget(TimeSpan interval)
+    {
+        private readonly object sync = new();
+        private DateTimeOffset next;
+        private bool refused;
+        internal bool IsRefused { get { lock(sync)return refused; } }
+        internal bool CanReserve(DateTimeOffset now)
+        {
+            lock(sync)return !refused && now>=next;
+        }
+        internal bool TryReserve(DateTimeOffset now)
+        {
+            lock(sync)
+            {
+                if(refused || now<next)return false;
+                next=now+interval;
+                return true;
+            }
+        }
+        internal void Refuse() { lock(sync)refused=true; }
     }
 
     protected override void Dispose(bool disposing)
