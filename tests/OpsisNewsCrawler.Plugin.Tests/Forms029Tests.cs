@@ -171,6 +171,24 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void CorporateProviderBudgetIsAtomicAndRefusalPersists()
+    {
+        var now=new DateTimeOffset(2026,12,2,12,0,0,TimeSpan.Zero);
+        var budget=new P2InsightsForm.CorporateRequestBudget(TimeSpan.FromMinutes(1));
+        var independent=new P2InsightsForm.CorporateRequestBudget(TimeSpan.FromMinutes(1));
+        var accepted=0;
+        Parallel.For(0,32,_=>{if(budget.TryReserve(now))Interlocked.Increment(ref accepted);});
+        Assert.Equal(1,accepted);
+        Assert.False(budget.CanReserve(now.AddSeconds(59)));
+        Assert.True(budget.TryReserve(now.AddMinutes(1)));
+        budget.Refuse();
+        Assert.True(budget.IsRefused);
+        Assert.False(budget.CanReserve(now.AddDays(365)));
+        Assert.False(budget.TryReserve(now.AddDays(365)));
+        Assert.True(independent.TryReserve(now));
+    }
+
+    [Fact]
     public void CalendarAutoRefreshTimerExistsOnlyForVisibleOptInView() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-calendar-ui-" + Guid.NewGuid().ToString("N"));
