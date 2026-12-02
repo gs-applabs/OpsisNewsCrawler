@@ -278,6 +278,27 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task PersonalEarningsAcceptOnlyEstimatedDatesAndBoundedPublicResponse()
+    {
+        var day=new DateOnly(2026,12,2);
+        const string fixture = """
+        {"attribution":"XOOMAR","license":"personal use","data":[
+        {"ticker":"TEST","date":"2026-12-03","status":"estimated"},
+        {"ticker":"TEST","date":"2026-12-03","status":"estimated"},
+        {"ticker":"PAST","date":"2026-12-01","status":"estimated"},
+        {"ticker":"LATE","date":"2026-12-30","status":"estimated"},
+        {"ticker":"REPORTED","date":"2026-12-04","status":"reported"},
+        {"ticker":"bad/path","date":"2026-12-04","status":"estimated"}]}
+        """;
+        var handler=new CalendarFixtureHandler(fixture);
+        var entry=Assert.Single(await EconomicCalendar.FetchPersonalEarningsAsync(day,handler:handler));
+        Assert.Equal(new PersonalEarningsEstimate("TEST",day.AddDays(1)),entry);
+        Assert.Equal("https://xoomar.com/api/markets/earnings?from=2026-12-02&to=2026-12-16&status=estimated&limit=100",handler.RequestUrl);
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchPersonalEarningsAsync(day,handler:new CalendarFixtureHandler("{\"data\":[]}")));
+        await Assert.ThrowsAsync<HttpRequestException>(()=>EconomicCalendar.FetchPersonalEarningsAsync(day,handler:new CalendarFixtureHandler(fixture,System.Net.HttpStatusCode.Forbidden)));
+    }
+
+    [Fact]
     public void ClassifiedIcsImportKeepsStableUidAndExplicitProvenance()
     {
         const string ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:issuer-2026\r\nSUMMARY:Company results\r\nDTSTART;VALUE=DATE:20261210\r\nURL:https://example.com/results\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
