@@ -20,8 +20,8 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/snapshot-portfolio/snapshot-portfolio.png" alt="portfolio · portfolio" width="100%"/></a><br/><sub>portfolio · portfolio</sub></td>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/hazards/snapshot-hazard-icons.png" alt="hazards snapshot hazard icons" width="100%"/></a><br/><sub>hazards snapshot hazard icons</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/snapshot-portfolio/snapshot-portfolio.webp" alt="portfolio · portfolio" width="100%"/></a><br/><sub>portfolio · portfolio</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/hazards/snapshot-hazard-icons.webp" alt="hazards snapshot hazard icons" width="100%"/></a><br/><sub>hazards snapshot hazard icons</sub></td>
 </tr>
 </table>
 
@@ -68,7 +68,7 @@ See the [published release](https://github.com/gs-applabs/OpsisNewsCrawler/relea
 
 ## Full documentation / Αναλυτική τεκμηρίωση
 
-<p align="center"><img src="docs/img/icon-wide.png" width="560" alt="Opsis News Crawler"/></p>
+<p align="center"><img src="docs/img/icon-wide.webp" width="560" alt="Opsis News Crawler"/></p>
 
 <h1 align="center">Opsis News Crawler</h1>
 

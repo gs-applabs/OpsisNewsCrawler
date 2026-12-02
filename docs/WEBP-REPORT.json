@@ -1,0 +1,394 @@
+{
+  "count": 64,
+  "png_bytes": 3597137,
+  "webp_bytes": 1706360,
+  "source_commit": "db51c40dbaa357a333c7a4f9939359e825b8b3fa",
+  "pixel_comparison": "exact RGBA equality",
+  "legacy_png_retained": true,
+  "files": [
+    {
+      "source": "docs/img/icon-live-states.png",
+      "webp": "docs/img/icon-live-states.webp",
+      "png_bytes": 221407,
+      "webp_bytes": 69048
+    },
+    {
+      "source": "docs/img/icon-wide.png",
+      "webp": "docs/img/icon-wide.webp",
+      "png_bytes": 59175,
+      "webp_bytes": 26562
+    },
+    {
+      "source": "docs/img/icon.png",
+      "webp": "docs/img/icon.webp",
+      "png_bytes": 54747,
+      "webp_bytes": 24080
+    },
+    {
+      "source": "docs/img/social-preview.png",
+      "webp": "docs/img/social-preview.webp",
+      "png_bytes": 68592,
+      "webp_bytes": 41266
+    },
+    {
+      "source": "docs/product-snapshots/hazards/snapshot-hazard-bar.png",
+      "webp": "docs/product-snapshots/hazards/snapshot-hazard-bar.webp",
+      "png_bytes": 26955,
+      "webp_bytes": 15640
+    },
+    {
+      "source": "docs/product-snapshots/hazards/snapshot-hazard-icons.png",
+      "webp": "docs/product-snapshots/hazards/snapshot-hazard-icons.webp",
+      "png_bytes": 39793,
+      "webp_bytes": 25326
+    },
+    {
+      "source": "docs/product-snapshots/hazards/snapshot-live-icon.png",
+      "webp": "docs/product-snapshots/hazards/snapshot-live-icon.webp",
+      "png_bytes": 221407,
+      "webp_bytes": 69048
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-00.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-00.webp",
+      "png_bytes": 55769,
+      "webp_bytes": 22294
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-01.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-01.webp",
+      "png_bytes": 64807,
+      "webp_bytes": 46386
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-02.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-02.webp",
+      "png_bytes": 68316,
+      "webp_bytes": 50424
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-03.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-03.webp",
+      "png_bytes": 66652,
+      "webp_bytes": 47770
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-04.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-04.webp",
+      "png_bytes": 66551,
+      "webp_bytes": 29806
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-05.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-05.webp",
+      "png_bytes": 54346,
+      "webp_bytes": 22598
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-06.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-06.webp",
+      "png_bytes": 65625,
+      "webp_bytes": 26996
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-07.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-07.webp",
+      "png_bytes": 48310,
+      "webp_bytes": 21112
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-08.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-08.webp",
+      "png_bytes": 47734,
+      "webp_bytes": 21576
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-09.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-09.webp",
+      "png_bytes": 43208,
+      "webp_bytes": 19402
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-10.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-10.webp",
+      "png_bytes": 36676,
+      "webp_bytes": 16952
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-11.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-11.webp",
+      "png_bytes": 77244,
+      "webp_bytes": 31468
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-12.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-12.webp",
+      "png_bytes": 83073,
+      "webp_bytes": 33526
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-13.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-13.webp",
+      "png_bytes": 84890,
+      "webp_bytes": 35516
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-14.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-14.webp",
+      "png_bytes": 58447,
+      "webp_bytes": 23908
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-15.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-15.webp",
+      "png_bytes": 33797,
+      "webp_bytes": 15310
+    },
+    {
+      "source": "docs/product-snapshots/settings-full-height/tab-16.png",
+      "webp": "docs/product-snapshots/settings-full-height/tab-16.webp",
+      "png_bytes": 34588,
+      "webp_bytes": 15184
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab0.png",
+      "webp": "docs/product-snapshots/snapshot/tab0.webp",
+      "png_bytes": 60947,
+      "webp_bytes": 24576
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab1.png",
+      "webp": "docs/product-snapshots/snapshot/tab1.webp",
+      "png_bytes": 69974,
+      "webp_bytes": 49868
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab10.png",
+      "webp": "docs/product-snapshots/snapshot/tab10.webp",
+      "png_bytes": 43898,
+      "webp_bytes": 19488
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab11.png",
+      "webp": "docs/product-snapshots/snapshot/tab11.webp",
+      "png_bytes": 83512,
+      "webp_bytes": 34058
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab12.png",
+      "webp": "docs/product-snapshots/snapshot/tab12.webp",
+      "png_bytes": 88413,
+      "webp_bytes": 36280
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab13.png",
+      "webp": "docs/product-snapshots/snapshot/tab13.webp",
+      "png_bytes": 92527,
+      "webp_bytes": 38080
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab14.png",
+      "webp": "docs/product-snapshots/snapshot/tab14.webp",
+      "png_bytes": 66419,
+      "webp_bytes": 26656
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab15.png",
+      "webp": "docs/product-snapshots/snapshot/tab15.webp",
+      "png_bytes": 40003,
+      "webp_bytes": 17734
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab16.png",
+      "webp": "docs/product-snapshots/snapshot/tab16.webp",
+      "png_bytes": 40557,
+      "webp_bytes": 17490
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab2.png",
+      "webp": "docs/product-snapshots/snapshot/tab2.webp",
+      "png_bytes": 73254,
+      "webp_bytes": 53792
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab3.png",
+      "webp": "docs/product-snapshots/snapshot/tab3.webp",
+      "png_bytes": 71664,
+      "webp_bytes": 50872
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab4.png",
+      "webp": "docs/product-snapshots/snapshot/tab4.webp",
+      "png_bytes": 71848,
+      "webp_bytes": 32118
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab5.png",
+      "webp": "docs/product-snapshots/snapshot/tab5.webp",
+      "png_bytes": 59417,
+      "webp_bytes": 25356
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab6.png",
+      "webp": "docs/product-snapshots/snapshot/tab6.webp",
+      "png_bytes": 71603,
+      "webp_bytes": 29602
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab7.png",
+      "webp": "docs/product-snapshots/snapshot/tab7.webp",
+      "png_bytes": 54388,
+      "webp_bytes": 23324
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab8.png",
+      "webp": "docs/product-snapshots/snapshot/tab8.webp",
+      "png_bytes": 54352,
+      "webp_bytes": 24220
+    },
+    {
+      "source": "docs/product-snapshots/snapshot/tab9.png",
+      "webp": "docs/product-snapshots/snapshot/tab9.webp",
+      "png_bytes": 50241,
+      "webp_bytes": 21792
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-00.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-00.webp",
+      "png_bytes": 13965,
+      "webp_bytes": 6152
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-01.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-01.webp",
+      "png_bytes": 13533,
+      "webp_bytes": 5724
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-02.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-02.webp",
+      "png_bytes": 26428,
+      "webp_bytes": 9764
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-03.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-03.webp",
+      "png_bytes": 19102,
+      "webp_bytes": 6056
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-04.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-04.webp",
+      "png_bytes": 28808,
+      "webp_bytes": 14176
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-05.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-05.webp",
+      "png_bytes": 23754,
+      "webp_bytes": 9084
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-06.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-06.webp",
+      "png_bytes": 12564,
+      "webp_bytes": 5584
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-07.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-07.webp",
+      "png_bytes": 32611,
+      "webp_bytes": 8792
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-08.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-08.webp",
+      "png_bytes": 14688,
+      "webp_bytes": 6536
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-09.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-09.webp",
+      "png_bytes": 13661,
+      "webp_bytes": 6176
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-10.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-10.webp",
+      "png_bytes": 13657,
+      "webp_bytes": 6176
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-11.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-11.webp",
+      "png_bytes": 51236,
+      "webp_bytes": 14040
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-analytics/analytics-12.png",
+      "webp": "docs/product-snapshots/snapshot-analytics/analytics-12.webp",
+      "png_bytes": 14855,
+      "webp_bytes": 6850
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-bar/snapshot-bar.png",
+      "webp": "docs/product-snapshots/snapshot-bar/snapshot-bar.webp",
+      "png_bytes": 131595,
+      "webp_bytes": 78710
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-minimise/snapshot-minimise.png",
+      "webp": "docs/product-snapshots/snapshot-minimise/snapshot-minimise.webp",
+      "png_bytes": 156003,
+      "webp_bytes": 108042
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-portfolio/snapshot-portfolio.png",
+      "webp": "docs/product-snapshots/snapshot-portfolio/snapshot-portfolio.webp",
+      "png_bytes": 20060,
+      "webp_bytes": 9778
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-suite/snapshot-suite.png",
+      "webp": "docs/product-snapshots/snapshot-suite/snapshot-suite.webp",
+      "png_bytes": 81083,
+      "webp_bytes": 41908
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-welcome/welcome1.png",
+      "webp": "docs/product-snapshots/snapshot-welcome/welcome1.webp",
+      "png_bytes": 25088,
+      "webp_bytes": 14178
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-welcome/welcome2.png",
+      "webp": "docs/product-snapshots/snapshot-welcome/welcome2.webp",
+      "png_bytes": 25779,
+      "webp_bytes": 14466
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-welcome/welcome3.png",
+      "webp": "docs/product-snapshots/snapshot-welcome/welcome3.webp",
+      "png_bytes": 26574,
+      "webp_bytes": 14518
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-welcome/welcome4.png",
+      "webp": "docs/product-snapshots/snapshot-welcome/welcome4.webp",
+      "png_bytes": 25105,
+      "webp_bytes": 14002
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-welcome/welcome5.png",
+      "webp": "docs/product-snapshots/snapshot-welcome/welcome5.webp",
+      "png_bytes": 24917,
+      "webp_bytes": 14036
+    },
+    {
+      "source": "docs/product-snapshots/snapshot-welcome/welcome6.png",
+      "webp": "docs/product-snapshots/snapshot-welcome/welcome6.webp",
+      "png_bytes": 26945,
+      "webp_bytes": 15108
+    }
+  ]
+}
