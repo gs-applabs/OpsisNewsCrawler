@@ -4,8 +4,58 @@ using System.Text.Json;
 
 namespace OpsisNewsCrawler.Core;
 
+/// <summary>Session-only estimated date for personal viewing. This is intentionally not an EconomicEvent,
+/// and must not enter the persisted calendar, exports, feeds or news archive.</summary>
+public sealed record PersonalEarningsEstimate(string Ticker, DateOnly EstimatedDate);
+
 public static partial class EconomicCalendar
 {
+    public const string PersonalEarningsDataset = "https://xoomar.com/markets/earnings";
+    public const string PersonalEarningsTerms = "https://xoomar.com/terms";
+    public const int PersonalEarningsLimit = 100;
+
+    /// <summary>One keyless request for a local personal-use preview. Estimates are not confirmed announcements.
+    /// No persistence, pagination, sharing, retries or credential fallback.</summary>
+    public static async Task<IReadOnlyList<PersonalEarningsEstimate>> FetchPersonalEarningsAsync(DateOnly from,
+        CancellationToken ct = default, HttpMessageHandler? handler = null)
+    {
+        var to = from.AddDays(14);
+        var url = "https://xoomar.com/api/markets/earnings?from=" + from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            + "&to=" + to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "&status=estimated&limit=100";
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        using var http = CreateDataClient(handler);
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        using var response = await http.GetAsync(url, deadline.Token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
+        if (bytes.Length > 1_000_000) throw new InvalidDataException("Earnings response exceeds limit.");
+        using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 24 });
+        var root = doc.RootElement;
+        static string Read(JsonElement e, string key) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? "" : "";
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("data", out var rows) || rows.ValueKind != JsonValueKind.Array ||
+            rows.GetArrayLength() > PersonalEarningsLimit ||
+            string.IsNullOrWhiteSpace(Read(root,"attribution")) && (!root.TryGetProperty("attribution",out var credit) || credit.ValueKind != JsonValueKind.Object) ||
+            string.IsNullOrWhiteSpace(Read(root,"license")) && (!root.TryGetProperty("license",out var licence) || licence.ValueKind != JsonValueKind.Object))
+            throw new InvalidDataException("Unexpected earnings envelope or missing rights metadata.");
+        var result = new HashSet<PersonalEarningsEstimate>();
+        foreach (var row in rows.EnumerateArray())
+        {
+            if (Read(row, "status") != "estimated") continue;
+            var ticker = Read(row, "ticker").Trim().ToUpperInvariant();
+            if (ticker.Length is < 1 or > 32 || !ticker.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-')) continue;
+            if (!DateOnly.TryParseExact(Read(row,"date"),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date) ||
+                date < from || date > to) continue;
+            result.Add(new(ticker,date));
+        }
+        ct.ThrowIfCancellationRequested();
+        if (rows.GetArrayLength()>0 && result.Count==0) throw new InvalidDataException("No valid estimated dates in nonempty response.");
+        return result.OrderBy(x=>x.EstimatedDate).ThenBy(x=>x.Ticker,StringComparer.Ordinal).ToArray();
+    }
+
     public const string FreeDividendEndpoint = "https://smarterdividends.com/api/v1/ex-dividend/";
     private const string DividendSource = "SmarterDividends";
 

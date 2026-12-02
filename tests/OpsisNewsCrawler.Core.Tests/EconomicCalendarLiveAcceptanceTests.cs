@@ -22,6 +22,19 @@ public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output
     }
 
     [Fact]
+    public async Task PersonalEarningsProductionParserUsesAnonymousEstimatedDates()
+    {
+        if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
+        var day=DateOnly.FromDateTime(DateTime.UtcNow);
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var entries=await EconomicCalendar.FetchPersonalEarningsAsync(day,deadline.Token);
+        Assert.NotEmpty(entries);
+        Assert.InRange(entries.Count,1,EconomicCalendar.PersonalEarningsLimit);
+        Assert.All(entries,e=>Assert.InRange(e.EstimatedDate,day,day.AddDays(14)));
+        output.WriteLine($"XOOMAR personal view: {entries.Count} validated estimates; no row values recorded.");
+    }
+
+    [Fact]
     public async Task PublicDividendEndpointNeedsNoCredentials()
     {
         if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;

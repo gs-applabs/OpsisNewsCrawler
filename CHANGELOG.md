@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 52 (2026-12-02)
+
+- Exact consolidated Pass 51 7c1b11b4ac50332e65e6f3c5e5b960d450e15685 passed all five aggregate gates including installer 46891404772 (9/9, hidden upgrade now passed), Windows 46891404851, live 46891404606, ABI 46891404921, soak 46891404625. Earlier fully certified RC preserved. UI patch rebase run 46890904751 failed; job log unavailable (HTTP 404 BlobNotFound), no root-cause claim. Previous exact UI 0.6.1 host proof retained; explicit library-project tests and durable diagnostics requested in UI PR #6, latest dev OPSIS 3600 pins verified same ABI.
+- Research candidate only: direct XOOMAR keyless estimated earnings, personal/noncommercial session consent, one bounded request per hour on the existing visible-calendar timer, maximum 100 estimates, next 14 days, explicit attribution and dataset link, no persistent merge or export/IPC/related-story redistribution. Separate typed preview, projection only in view; clear on hide/exit/off and stop on refusal. Core fixture, STA export isolation/timer and live parser acceptance added. Terms reviewed 2026-12-02; public distribution permission not assumed, no release or main merge. No announced results or world coverage claimed. Exact new tests pending.
+
+
 ## Unreleased — post-0.30.1 Pass 51 (2026-12-02)
 
 - Pass 50 exact bf1612ec992dfb16aeb510fcbbff8ad6ff72da02: build/test 46830848181 PASS (782 core, 89 plugin), ABI 46830848017 PASS, soak 46830848021 PASS (active CPU 0.86%, private +1.71 MiB; idle 0.04%, +0.47 MiB, GDI 0 and idle demand guard PASS). Live 46830848006 PASS, XOOMAR research HTTP 200, 99 valid estimated dates, attribution/license present; no production integration. Official https://xoomar.com/terms (29 Sep 2026) permits personal/academic/internal use and attributed excerpts but not dataset redistribution or paid product use without agreement. Existing manual/automatic dividends and official Athens link remain; no unauthorized data export or paid fallback.
