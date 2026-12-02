@@ -19,6 +19,10 @@ public sealed class P2InsightsForm : Form
     private readonly FlatButton eurostatCalendar = new();
     private readonly FlatButton corporateCalendar = new();
     private readonly FlatButton officialAnnouncements = new();
+    private readonly FlatButton personalEarnings = new();
+    private bool personalEarningsEnabled, personalEarningsBlocked;
+    private DateTimeOffset nextPersonalEarningsRequest;
+    private IReadOnlyList<PersonalEarningsEstimate> personalEstimates = Array.Empty<PersonalEarningsEstimate>();
     private DateOnly? cachedDividendDay;
     private DateTimeOffset cachedDividendAt;
     private IReadOnlyList<EconomicEvent> cachedDividends = Array.Empty<EconomicEvent>();
@@ -83,7 +87,7 @@ public sealed class P2InsightsForm : Form
         views.SetItems(Loc.IsGreek ?
             new[]{"Χρονολόγιο","Ομάδες ειδήσεων","Παρακολούθηση θεμάτων","Συναλλαγές χαρτοφυλακίου","Οικονομικό ημερολόγιο"}
             :new[]{"Timeline","Story clusters","Topic watchlist","Portfolio transactions","Economic calendar"},0);
-        views.SelectedIndexChanged+=(_,_)=>{if(views.SelectedIndex!=4)calendarDownload?.Cancel();ConfigureCalendarTimer();Reload();};
+        views.SelectedIndexChanged+=(_,_)=>{if(views.SelectedIndex!=4){calendarDownload?.Cancel();ClearPersonalEarnings();}ConfigureCalendarTimer();Reload();};
         clusterFilter.SetItems(Loc.IsGreek ? new[]{ "Όλες οι ομάδες", "Πολλαπλές ομάδες εκδοτών", "Μία ή άγνωστη ομάδα" }
             : new[]{ "All clusters", "Multiple publisher groups", "One or unknown group" },0);
         clusterFilter.Visible=false;
@@ -111,13 +115,15 @@ public sealed class P2InsightsForm : Form
         corporateCalendar.Click+=async (_,_)=>await UpdateCorporateCalendarAsync();
         officialAnnouncements.Text=Loc.IsGreek?"Επίσημο ημερολόγιο ΧΑ":"Official Athens calendar";
         officialAnnouncements.Click+=(_,_)=>OpenOfficialAnnouncements();
+        UpdatePersonalEarningsButton();
+        personalEarnings.Click+=async (_,_)=>await TogglePersonalEarningsAsync();
         eurostatCalendar.Visible=false;
         onlineCalendar.Visible=false;
         calendarAuto.SetItems(Loc.IsGreek ? new[]{"Αυτόματη ενημέρωση: όχι","Ανά ώρα: BLS","Ανά ώρα: Eurostat","Ανά ώρα: και οι δύο","Ανά ώρα: μερίσματα (7 ημέρες)","Ανά ώρα: όλες οι πηγές"}
             : new[]{"Auto refresh: off","Hourly: BLS","Hourly: Eurostat","Hourly: both","Hourly: dividends (7 days)","Hourly: all sources"},0);
         calendarAuto.AccessibleName=Loc.IsGreek?"Αυτόματη ενημέρωση όσο είναι ανοιχτό το ημερολόγιο":"Auto refresh while calendar is open";
         calendarAuto.SelectedIndexChanged+=(_,_)=>{calendarDownload?.Cancel();ConfigureCalendarTimer();};
-        VisibleChanged+=(_,_)=>{if(!Visible)calendarDownload?.Cancel();ConfigureCalendarTimer();};
+        VisibleChanged+=(_,_)=>{if(!Visible){calendarDownload?.Cancel();ClearPersonalEarnings();if(!IsDisposed && !Disposing)Reload();}ConfigureCalendarTimer();};
         calendarRange.SetItems(Loc.IsGreek ? new[]{ "Επόμενες 7 ημέρες", "Επόμενες 30 ημέρες", "Επόμενες 90 ημέρες", "Προηγούμενες 30 ημέρες" }
             : new[]{ "Next 7 days", "Next 30 days", "Next 90 days", "Previous 30 days" },2);
         calendarImpact.SetItems(Loc.IsGreek ? new[]{ "Όλες οι επιπτώσεις", "Επίπεδο 1+", "Επίπεδο 2+", "Επίπεδο 3" }
@@ -133,7 +139,7 @@ public sealed class P2InsightsForm : Form
         calendarCountry.SelectedIndexChanged+=(_,_)=>{if(!updatingCountries)Reload();};
         relatedCalendarNews.Text=Loc.IsGreek?"Συναφείς ειδήσεις":"Related headlines";
         relatedCalendarNews.Click+=(_,_)=>ShowRelatedCalendarNews();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,officialAnnouncements,calendarAuto,backupCalendar})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,officialAnnouncements,personalEarnings,calendarAuto,backupCalendar})
         {control.Visible=false;bar.Controls.Add(control);}
         exportCalendar.Text=Loc.IsGreek?"Εξαγωγή ημερολογίου":"Export calendar";
         exportCalendar.Click+=(_,_)=>ExportCalendar();
@@ -197,7 +203,7 @@ public sealed class P2InsightsForm : Form
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,officialAnnouncements,calendarAuto,backupCalendar})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,officialAnnouncements,personalEarnings,calendarAuto,backupCalendar})
             control.Visible=views.SelectedIndex==4;
         importCalendar.Visible=exportCalendar.Visible=views.SelectedIndex==4;
         var digestView=views.SelectedIndex is 0 or 1 or 2;
@@ -239,7 +245,7 @@ public sealed class P2InsightsForm : Form
                 break;
             case 4:
                 RefreshCalendarCountries();
-                displayedEvents.AddRange(SelectedCalendarEvents());
+                displayedEvents.AddRange(DisplayCalendarEvents());
                 foreach(var entry in displayedEvents)
                     visible.Add((entry.Title,$"{EconomicCalendar.DisplayDate(entry,Loc.IsGreek)} · {entry.Country} · {entry.Source} · {entry.Impact}/3 · A: {entry.Actual??"—"} / F: {entry.Forecast??"—"} / P: {entry.Previous??"—"}",entry.Url));
                 break;
@@ -546,6 +552,7 @@ public sealed class P2InsightsForm : Form
         onlineCalendar.Enabled=idle && !blsScheduleBlocked;
         eurostatCalendar.Enabled=idle && !eurostatScheduleBlocked;
         corporateCalendar.Enabled=idle && !dividendBlocked;
+        personalEarnings.Enabled=idle && !personalEarningsBlocked;
     }
 
     private void BlockScheduleProvider(bool eurostat)
@@ -571,12 +578,83 @@ public sealed class P2InsightsForm : Form
         return day;
     }
 
+    private void UpdatePersonalEarningsButton()
+    {
+        personalEarnings.Text=Loc.IsGreek
+            ? (personalEarningsEnabled?"Προσωπικές εκτιμήσεις: ανά ώρα (διακοπή)":"Προσωπικές εκτιμήσεις: ενεργοποίηση")
+            : (personalEarningsEnabled?"Personal estimates: hourly (stop)":"Personal estimates: enable");
+        personalEarnings.AccessibleName=personalEarnings.Text;
+    }
+
+    private void ClearPersonalEarnings()
+    {
+        personalEarningsEnabled=false;
+        personalEstimates=Array.Empty<PersonalEarningsEstimate>();
+        UpdatePersonalEarningsButton();
+    }
+
+    private async Task TogglePersonalEarningsAsync()
+    {
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || personalEarningsBlocked || calendarDownload is not null)return;
+        if(personalEarningsEnabled)
+        {
+            ClearPersonalEarnings();ConfigureCalendarTimer();Reload();return;
+        }
+        var consent=Loc.IsGreek
+            ? "Προσωπική, μη εμπορική χρήση μόνο. Η XOOMAR παρέχει εκτιμήσεις, όχι επιβεβαιωμένες ημερομηνίες. Τα δεδομένα μένουν στη μνήμη και δεν εξάγονται, δεν αποθηκεύονται ούτε διανέμονται από την εφαρμογή. Έως 100 εγγραφές, ενημέρωση ανά ώρα όσο βλέπετε το ημερολόγιο. Όροι: https://xoomar.com/terms. Αποδέχεστε τους περιορισμούς;"
+            : "Personal, noncommercial use only. XOOMAR provides estimates, not confirmed dates. Data stays in memory; no export, persistence or redistribution by the app. Up to 100 rows, hourly only while viewing the calendar. Terms: https://xoomar.com/terms. Accept these limits?";
+        if(MessageBox.Show(this,consent,"XOOMAR",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null)return;
+        personalEarningsEnabled=true;UpdatePersonalEarningsButton();ConfigureCalendarTimer();
+        await RefreshPersonalEarningsAsync();
+    }
+
+    private async Task RefreshPersonalEarningsAsync()
+    {
+        if(!personalEarningsEnabled || personalEarningsBlocked || calendarDownload is not null ||
+            IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || DateTimeOffset.UtcNow<nextPersonalEarningsRequest)return;
+        nextPersonalEarningsRequest=DateTimeOffset.UtcNow.AddHours(1);
+        using var request=new CancellationTokenSource();
+        calendarDownload=request;UpdateCalendarButtons();
+        try
+        {
+            var data=await EconomicCalendar.FetchPersonalEarningsAsync(DateOnly.FromDateTime(DateTime.UtcNow),request.Token);
+            if(request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || !personalEarningsEnabled)return;
+            personalEstimates=data;
+            Reload();
+            summary.Text=Loc.IsGreek?$"XOOMAR: {data.Count} εκτιμήσεις (έως 100), όχι επιβεβαιωμένες · μόνο προσωπική προβολή":$"XOOMAR: {data.Count} estimates (max 100), not confirmed · personal view only";
+        }
+        catch(OperationCanceledException) when(request.IsCancellationRequested) { }
+        catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
+        {
+            personalEarningsBlocked=true;
+            if(!IsDisposed && !Disposing)
+            {
+                ClearPersonalEarnings();ConfigureCalendarTimer();Reload();
+                summary.Text=Loc.IsGreek?"XOOMAR: άρνηση πρόσβασης. Η πηγή σταμάτησε.":"XOOMAR: access refused. Source stopped.";
+            }
+        }
+        catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
+            {
+                personalEstimates=Array.Empty<PersonalEarningsEstimate>();Reload();
+                summary.Text=Loc.IsGreek?"Η λήψη εκτιμήσεων απέτυχε. Οι αποθηκευμένες εγγραφές δεν άλλαξαν.":"Estimate fetch failed. Stored calendar unchanged.";
+            }
+        }
+        finally
+        {
+            calendarDownload=null;
+            if(!IsDisposed && !Disposing)UpdateCalendarButtons();
+        }
+    }
+
     private void ConfigureCalendarTimer()
     {
         var selected=calendarAuto.SelectedIndex;
         var allowed=(selected is 1 or 3 or 5 && !blsScheduleBlocked) ||
             (selected is 2 or 3 or 5 && !eurostatScheduleBlocked) ||
-            (selected is 4 or 5 && !dividendBlocked);
+            (selected is 4 or 5 && !dividendBlocked) || (personalEarningsEnabled && !personalEarningsBlocked);
         if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || !allowed)
         {
             calendarTimer?.Stop();
@@ -603,6 +681,8 @@ public sealed class P2InsightsForm : Form
                 await UpdateOnlineCalendarAsync(true);
             if(StillSelected() && selection is 4 or 5 && !dividendBlocked && DateTimeOffset.UtcNow>=nextDividendRequest)
                 await FetchDividendDayAsync(NextAutomaticDividendDay(DateOnly.FromDateTime(DateTime.Today)));
+            if(StillSelected() && personalEarningsEnabled && !personalEarningsBlocked)
+                await RefreshPersonalEarningsAsync();
         }
         finally {autoRefreshRunning=false;}
     }
@@ -735,7 +815,8 @@ public sealed class P2InsightsForm : Form
     private void RefreshCalendarCountries()
     {
         var selected=calendarCountry.SelectedIndex>=0 && calendarCountry.SelectedIndex<calendarCountries.Count?calendarCountries[calendarCountry.SelectedIndex]:"";
-        var countries=host.Config.EconomicEvents.Select(x=>x.Country?.Trim()??"").Where(x=>x.Length>0)
+        var countries=host.Config.EconomicEvents.Select(x=>x.Country?.Trim()??"")
+            .Concat(personalEarningsEnabled && personalEstimates.Count>0?new[]{"US"}:Array.Empty<string>()).Where(x=>x.Length>0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x=>x).Take(100).ToList();
         calendarCountries.Clear();calendarCountries.Add("");calendarCountries.AddRange(countries);
         updatingCountries=true;
@@ -743,12 +824,29 @@ public sealed class P2InsightsForm : Form
         finally {updatingCountries=false;}
     }
 
-    private IReadOnlyList<EconomicEvent> SelectedCalendarEvents()
+    // Export path always uses only the stored calendar; estimates have a separate type and
+    // are projected exclusively for rendering in the local view.
+    private IReadOnlyList<EconomicEvent> SelectedCalendarEvents() => FilterCalendarEvents(host.Config.EconomicEvents);
+
+    private IReadOnlyList<EconomicEvent> DisplayCalendarEvents()
+    {
+        var entries=host.Config.EconomicEvents.AsEnumerable();
+        if(personalEarningsEnabled)
+            entries=entries.Concat(personalEstimates.Select(x=>new EconomicEvent(
+                "xoomar-personal-"+x.Ticker+"-"+x.EstimatedDate.DayNumber,
+                x.Ticker+(Loc.IsGreek?" — ΕΚΤΙΜΗΣΗ αποτελεσμάτων (όχι επιβεβαιωμένη)":" — ESTIMATED earnings (not confirmed)"),
+                "US",new DateTimeOffset(x.EstimatedDate.ToDateTime(TimeOnly.MinValue),TimeSpan.Zero),
+                "XOOMAR",EconomicCalendar.PersonalEarningsDataset)
+                { Category="results",ScheduledDate=x.EstimatedDate }));
+        return FilterCalendarEvents(entries);
+    }
+
+    private IReadOnlyList<EconomicEvent> FilterCalendarEvents(IEnumerable<EconomicEvent> entries)
     {
         var days=calendarRange.SelectedIndex switch {0=>7,1=>30,3=>30,_=>90};
         var country=calendarCountry.SelectedIndex>=0 && calendarCountry.SelectedIndex<calendarCountries.Count?calendarCountries[calendarCountry.SelectedIndex]:"";
         var category=calendarCategory.SelectedIndex switch {1=>"results",2=>"dividend-ex",3=>"dividend-pay",4=>"macro",5=>"other",_=>null};
-        return EconomicCalendar.Select(host.Config.EconomicEvents,DateTimeOffset.Now,days,calendarImpact.SelectedIndex,country,calendarRange.SelectedIndex==3,category);
+        return EconomicCalendar.Select(entries,DateTimeOffset.Now,days,calendarImpact.SelectedIndex,country,calendarRange.SelectedIndex==3,category);
     }
 
     private void ShowRelatedCalendarNews()
@@ -756,6 +854,11 @@ public sealed class P2InsightsForm : Form
         var index=lines.SelectedIndices.Count>0?lines.SelectedIndices[0]:-1;
         if(views.SelectedIndex!=4||index<0||index>=displayedEvents.Count)return;
         var entry=displayedEvents[index];
+        if(entry.Id.StartsWith("xoomar-personal-",StringComparison.Ordinal))
+        {
+            summary.Text=Loc.IsGreek?"Προσωπική προβολή εκτίμησης XOOMAR· διπλό κλικ για την πηγή.":"Personal XOOMAR estimate view; double-click for the source.";
+            return;
+        }
         var reports=EconomicCalendar.RelatedNews(entry,host.RecentNews);
         if(reports.Count==0){summary.Text=Loc.IsGreek?"Δεν βρέθηκαν συναφείς τίτλοι στο τοπικό αρχείο.":"No related cached headlines.";return;}
         var cluster=new StoryCluster(entry.Id,entry.Title,reports.Max(x=>x.PublishedAt),reports,
@@ -773,7 +876,9 @@ public sealed class P2InsightsForm : Form
             var entries=fullBackup?host.Config.EconomicEvents:views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90);
             var json=fullBackup || save.FilterIndex==2 || Path.GetExtension(save.FileName).Equals(".json",StringComparison.OrdinalIgnoreCase);
             SafeFile.WriteAllText(save.FileName,json?EconomicCalendar.ExportJson(entries):EconomicCalendar.ExportIcs(entries));
-            summary.Text=save.FileName;
+            summary.Text=personalEarningsEnabled
+                ? (Loc.IsGreek?"Εξήχθησαν μόνο αποθηκευμένα γεγονότα (χωρίς εκτιμήσεις XOOMAR).":"Exported stored events only (no XOOMAR estimates).")
+                : save.FileName;
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
@@ -783,7 +888,7 @@ public sealed class P2InsightsForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if(disposing){calendarDownload?.Cancel();calendarTimer?.Stop();calendarTimer?.Dispose();calendarTimer=null;Theme.Changed-=ApplyLook;}
+        if(disposing){personalEarningsEnabled=false;personalEstimates=Array.Empty<PersonalEarningsEstimate>();calendarDownload?.Cancel();calendarTimer?.Stop();calendarTimer?.Dispose();calendarTimer=null;Theme.Changed-=ApplyLook;}
         base.Dispose(disposing);
     }
 }
