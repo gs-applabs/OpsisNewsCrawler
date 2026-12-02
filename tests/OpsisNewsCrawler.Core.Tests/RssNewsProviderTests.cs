@@ -12,7 +12,7 @@ public sealed class RssNewsProviderTests
         var urls = new[] { AppConfig.AthensIssuerFeed, AppConfig.AthensCorporateActionsFeed, AppConfig.AthensFinancialDataFeed };
         foreach (var url in urls)
         {
-            Assert.Single(AppConfig.PresetFeeds.Where(f => f.Url == url));
+            Assert.Single(AppConfig.PresetFeeds, f => f.Url == url);
             Assert.DoesNotContain(AppConfig.DefaultFeeds().Values.SelectMany(f => f), f => f.Url == url);
             Assert.True(NetGuard.IsPublicHttpUrl(url));
         }
