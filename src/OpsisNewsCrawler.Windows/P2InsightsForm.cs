@@ -23,6 +23,9 @@ public sealed class P2InsightsForm : Form
     private DateTimeOffset cachedDividendAt;
     private IReadOnlyList<EconomicEvent> cachedDividends = Array.Empty<EconomicEvent>();
     private DateTimeOffset nextDividendRequest;
+    private bool dividendBlocked;
+    private DateOnly? autoDividendBase;
+    private int autoDividendOffset;
     private CancellationTokenSource? calendarDownload;
     private readonly FlatComboBox calendarAuto = new() { Width=230 };
     private System.Windows.Forms.Timer? calendarTimer;
@@ -106,12 +109,12 @@ public sealed class P2InsightsForm : Form
         eurostatCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(true);
         corporateCalendar.Text=Loc.IsGreek?"Δωρεάν μερίσματα ΗΠΑ":"Free US dividends";
         corporateCalendar.Click+=async (_,_)=>await UpdateCorporateCalendarAsync();
-        officialAnnouncements.Text=Loc.IsGreek?"Επίσημες ανακοινώσεις ΧΑ":"Athens exchange announcements";
+        officialAnnouncements.Text=Loc.IsGreek?"Επίσημο ημερολόγιο ΧΑ":"Official Athens calendar";
         officialAnnouncements.Click+=(_,_)=>OpenOfficialAnnouncements();
         eurostatCalendar.Visible=false;
         onlineCalendar.Visible=false;
-        calendarAuto.SetItems(Loc.IsGreek ? new[]{"Αυτόματη ενημέρωση: όχι","Ανά ώρα: BLS","Ανά ώρα: Eurostat","Ανά ώρα: και οι δύο"}
-            : new[]{"Auto refresh: off","Hourly: BLS","Hourly: Eurostat","Hourly: both"},0);
+        calendarAuto.SetItems(Loc.IsGreek ? new[]{"Αυτόματη ενημέρωση: όχι","Ανά ώρα: BLS","Ανά ώρα: Eurostat","Ανά ώρα: και οι δύο","Ανά ώρα: μερίσματα (7 ημέρες)","Ανά ώρα: όλες οι πηγές"}
+            : new[]{"Auto refresh: off","Hourly: BLS","Hourly: Eurostat","Hourly: both","Hourly: dividends (7 days)","Hourly: all sources"},0);
         calendarAuto.AccessibleName=Loc.IsGreek?"Αυτόματη ενημέρωση όσο είναι ανοιχτό το ημερολόγιο":"Auto refresh while calendar is open";
         calendarAuto.SelectedIndexChanged+=(_,_)=>{calendarDownload?.Cancel();ConfigureCalendarTimer();};
         VisibleChanged+=(_,_)=>{if(!Visible)calendarDownload?.Cancel();ConfigureCalendarTimer();};
@@ -542,7 +545,7 @@ public sealed class P2InsightsForm : Form
         var idle=calendarDownload is null;
         onlineCalendar.Enabled=idle && !blsScheduleBlocked;
         eurostatCalendar.Enabled=idle && !eurostatScheduleBlocked;
-        corporateCalendar.Enabled=idle;
+        corporateCalendar.Enabled=idle && !dividendBlocked;
     }
 
     private void BlockScheduleProvider(bool eurostat)
@@ -553,10 +556,27 @@ public sealed class P2InsightsForm : Form
         ConfigureCalendarTimer();
     }
 
+    private void BlockDividendProvider()
+    {
+        dividendBlocked=true;
+        UpdateCalendarButtons();
+        ConfigureCalendarTimer();
+    }
+
+    private DateOnly NextAutomaticDividendDay(DateOnly today)
+    {
+        if(autoDividendBase!=today){autoDividendBase=today;autoDividendOffset=0;}
+        var day=today.AddDays(autoDividendOffset);
+        autoDividendOffset=(autoDividendOffset+1)%7;
+        return day;
+    }
+
     private void ConfigureCalendarTimer()
     {
         var selected=calendarAuto.SelectedIndex;
-        var allowed=(selected is 1 or 3 && !blsScheduleBlocked) || (selected is 2 or 3 && !eurostatScheduleBlocked);
+        var allowed=(selected is 1 or 3 or 5 && !blsScheduleBlocked) ||
+            (selected is 2 or 3 or 5 && !eurostatScheduleBlocked) ||
+            (selected is 4 or 5 && !dividendBlocked);
         if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || !allowed)
         {
             calendarTimer?.Stop();
@@ -577,9 +597,12 @@ public sealed class P2InsightsForm : Form
         var selection=calendarAuto.SelectedIndex;
         try
         {
-            if(selection is 1 or 3 && !blsScheduleBlocked)await UpdateOnlineCalendarAsync(false);
-            if(!IsDisposed && !Disposing && Visible && views.SelectedIndex==4 && calendarAuto.SelectedIndex==selection && selection is 2 or 3 && !eurostatScheduleBlocked)
+            if(selection is 1 or 3 or 5 && !blsScheduleBlocked)await UpdateOnlineCalendarAsync(false);
+            bool StillSelected()=>!IsDisposed && !Disposing && Visible && views.SelectedIndex==4 && calendarAuto.SelectedIndex==selection;
+            if(StillSelected() && selection is 2 or 3 or 5 && !eurostatScheduleBlocked)
                 await UpdateOnlineCalendarAsync(true);
+            if(StillSelected() && selection is 4 or 5 && !dividendBlocked && DateTimeOffset.UtcNow>=nextDividendRequest)
+                await FetchDividendDayAsync(NextAutomaticDividendDay(DateOnly.FromDateTime(DateTime.Today)));
         }
         finally {autoRefreshRunning=false;}
     }
@@ -625,13 +648,13 @@ public sealed class P2InsightsForm : Form
 
     private void OpenOfficialAnnouncements()
     {
-        try { Process.Start(new ProcessStartInfo("https://athens.euronext.com/en/more-options/announcements/announcements") { UseShellExecute=true }); }
+        try { Process.Start(new ProcessStartInfo("https://athens.euronext.com/en/market-data/financial-calendar") { UseShellExecute=true }); }
         catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) { }
     }
 
     private async Task UpdateCorporateCalendarAsync()
     {
-        if(calendarDownload is not null || IsDisposed || views.SelectedIndex!=4)return;
+        if(calendarDownload is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || dividendBlocked)return;
         using var dialog=new Form { Text=Loc.IsGreek?"Δωρεάν μερίσματα — SmarterDividends":"Free dividends — SmarterDividends",
             StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             ClientSize=new Size(440,180), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
@@ -648,8 +671,12 @@ public sealed class P2InsightsForm : Form
         panel.Controls.Add(new Label { Text=Loc.IsGreek?"Δωρεάν, χωρίς λογαριασμό ή κλειδί. Πηγή: SmarterDividends.":"Free, no account or key. Source: SmarterDividends.", AutoSize=true });
         panel.Controls.Add(buttons);dialog.Controls.Add(panel);dialog.AcceptButton=submit;dialog.CancelButton=cancel;
         if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-        var day=DateOnly.FromDateTime(date.Value);
-        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null)return;
+        await FetchDividendDayAsync(DateOnly.FromDateTime(date.Value));
+    }
+
+    private async Task FetchDividendDayAsync(DateOnly day)
+    {
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null || dividendBlocked)return;
         using var request=new CancellationTokenSource();
         calendarDownload=request;
         UpdateCalendarButtons();
@@ -679,6 +706,7 @@ public sealed class P2InsightsForm : Form
         catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
         {
             nextDividendRequest=DateTimeOffset.UtcNow.AddDays(1);
+            if(!IsDisposed && !Disposing)BlockDividendProvider();
             if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
                 summary.Text=Loc.IsGreek?"Η πηγή αρνήθηκε πρόσβαση. Η λήψη σταμάτησε για τη συνεδρία.":"Provider refused access. Fetching stopped for the session.";
         }
