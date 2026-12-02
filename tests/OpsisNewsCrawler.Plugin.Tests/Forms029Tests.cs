@@ -236,6 +236,21 @@ public sealed class Forms029Tests
             typeof(P2InsightsForm).GetMethod("BlockDividendProvider",System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(form,null);
             Assert.False(((Control)Field("corporateCalendar")!).Enabled);
             Assert.Null(Field("calendarTimer"));
+            // Inject a typed personal-only preview (no external request).
+            var flags=System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(P2InsightsForm).GetField("personalEarningsEnabled",flags)!.SetValue(form,true);
+            typeof(P2InsightsForm).GetField("personalEstimates",flags)!.SetValue(form,new[]{new PersonalEarningsEstimate("TEST",DateOnly.FromDateTime(DateTime.Today).AddDays(1))});
+            typeof(P2InsightsForm).GetMethod("ConfigureCalendarTimer",flags)!.Invoke(form,null);
+            Assert.NotNull(Field("calendarTimer"));
+            var view=Assert.IsAssignableFrom<IReadOnlyList<EconomicEvent>>(typeof(P2InsightsForm).GetMethod("DisplayCalendarEvents",flags)!.Invoke(form,null));
+            var stored=Assert.IsAssignableFrom<IReadOnlyList<EconomicEvent>>(typeof(P2InsightsForm).GetMethod("SelectedCalendarEvents",flags)!.Invoke(form,null));
+            Assert.Contains(view,e=>e.Id.StartsWith("xoomar-personal-",StringComparison.Ordinal));
+            Assert.DoesNotContain(stored,e=>e.Id.StartsWith("xoomar-personal-",StringComparison.Ordinal));
+            Assert.DoesNotContain(host.Config.EconomicEvents,e=>e.Id.StartsWith("xoomar-personal-",StringComparison.Ordinal));
+            form.Hide(); Application.DoEvents();
+            Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<PersonalEarningsEstimate>>(Field("personalEstimates")));
+            Assert.False((bool)Field("personalEarningsEnabled")!);
+            Assert.Null(Field("calendarTimer"));
             form.Close(); Application.DoEvents();
             Assert.Null(Field("calendarTimer"));
         }
