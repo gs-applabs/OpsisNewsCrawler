@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 49 (2026-12-02)
+
+- Consolidated Pass 47 source a3333c2b3b37feeed79e20697cc3ff6c85903332: aggregate Windows build/tests, keyless live sources and ABI passed; security run 46823365461 passed with 448 ancestor commits scanned, zero leaks, no Defender detections on rebuilt installer/portable, SHA256 and trace scan passed, six projects no known vulnerable packages. Installer run 46823301374 compiled setup successfully but failed at release.ps1 line 116, removing portable-stage (directory not empty); remaining E2E jobs skipped. Prior passing installer cannot certify this candidate. No evidence that Defender caused the transient filesystem failure.
+- Repair existing release script only: guarded literal generated-directory cleanup with bounded retry and strict final failure, isolated unique portable stage, check robocopy result, open/verify archive contains executable, dispose zip before cleanup. No skipped verification or relaxed installer gates. Resolve five xUnit analyzer warnings reported in aggregate installer build with equivalent assertions; no production runtime change. Exact candidate retest required. Prior frozen Pass 42 archived, current consolidated Pass 47 retained until these fixes pass. SDK2/shared UI, real-device tests, signing and automatic free corporate earnings coverage remain open. No merge or release.
+
+
 ## Unreleased — post-0.30.1 Pass 47 (2026-12-01)
 
 - N22/N23 and documentation: migrate Pass 46 bilingual ICS classification dialog/filter and candidate guide/history into the existing Loc resource system. Added 13 keys in each of 14 embedded locale JSONs (182 translations), including accessible names and cancel label. Greek/English and 12 other languages share one lookup; preserve stable category IDs, RTL dialog and original published history. New translation strings are assistant-authored; native-speaker and full interactive layout review remain open. Regression checks presence/nonempty values and unique guide/history across 14 languages; no new translation engine or data service.
