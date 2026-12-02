@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — post-0.30.1 Pass 50 (2026-12-02)
+
+- Corporate calendar: existing public SmarterDividends adapter now also supports optional automatic refresh on the existing hourly calendar timer, one day per tick rotating today and the next six days. Default off; macro-only selections preserved, dividends-only/all sources choices added, serial/cancellable, shared manual cooldown and cache, refusal stops dividends independently. No new scheduler/provider/store/key. Real official Athens financial calendar link replaces generic announcement button; RSS presets retained. STA regression covers timer disposal, independent block and seven-day rotation. Automatic earnings endpoint still requires actual public response/terms acceptance; XOOMAR and EarningsNxt docs advertise keyless calendars but direct web retrieval failed; no active integration or paid fallback. Prior Pass49 build/ABI/soak/live green; installer 46824328909 now builds and passes 7 of 8 other jobs, hidden-upgrade scenario fails setup exit 1; separate issue, do not claim complete installer. Existing source owners reused. No release.
+
+
 ## Unreleased — post-0.30.1 Pass 49 (2026-12-02)
 
 - Consolidated Pass 47 source a3333c2b3b37feeed79e20697cc3ff6c85903332: aggregate Windows build/tests, keyless live sources and ABI passed; security run 46823365461 passed with 448 ancestor commits scanned, zero leaks, no Defender detections on rebuilt installer/portable, SHA256 and trace scan passed, six projects no known vulnerable packages. Installer run 46823301374 compiled setup successfully but failed at release.ps1 line 116, removing portable-stage (directory not empty); remaining E2E jobs skipped. Prior passing installer cannot certify this candidate. No evidence that Defender caused the transient filesystem failure.
