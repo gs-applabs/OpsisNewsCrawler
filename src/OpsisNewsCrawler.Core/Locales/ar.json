@@ -748,5 +748,18 @@
   "guide.intelligence": "أنشئ قوائم كلمات مفتاحية وفعّلها. يتيح مركز الأخبار تجميع القصص ومقارنة المصادر والجداول الزمنية والتحليلات والبحث في الأرشيف وملخصات HTML. المقارنات مؤشرات وليست تحققاً من الحقائق.",
   "plugin.inactive.safeMode": "تم تعطيل Crawler في الوضع الآمن لـ Opsis.",
   "plugin.inactive.standalone": "يعمل Crawler كتطبيق مستقل. أغلقه واختر فتح Crawler.",
-  "plugin.inactive.stopped": "Crawler غير نشط. اختر فتح Crawler من القائمة."
+  "plugin.inactive.stopped": "Crawler غير نشط. اختر فتح Crawler من القائمة.",
+  "calendar.import.metadata": "تصنيف التقويم المحلي",
+  "calendar.import.source": "المصدر (يحدده المستخدم)",
+  "calendar.import.country": "البلد أو المنطقة",
+  "calendar.import.category": "فئة الحدث",
+  "calendar.category.all": "جميع الفئات",
+  "calendar.category.other": "أخرى / غير مصنف",
+  "calendar.category.macro": "الاقتصاد الكلي",
+  "calendar.category.results": "نتائج الشركات",
+  "calendar.category.ex": "توزيعات الأرباح: تاريخ التداول دون حق التوزيع",
+  "calendar.category.pay": "توزيعات الأرباح: الدفع",
+  "calendar.import.cancel": "إلغاء",
+  "guide.calendar.candidate": "التقويم الاقتصادي: جداول BLS وEurostat المجانية، والتوزيعات المعلنة للأوراق المدرجة في الولايات المتحدة، واستيراد JSON/ICS محلي مع المصدر والبلد والفئة. التحليلات ← المؤشرات للرسوم الشهرية. لا يلزم مفتاح API لهذه المصادر. تواريخ النشر ليست مواعيد إعلان النتائج المستقبلية.",
+  "history.candidate": "نسخة مرشحة غير منشورة بعد 0.30.1: مصادر بلا مفتاح، وتصنيف الاستيراد، ورسوم شهرية، وحد للتخزين، وحماية عند رفض الوصول."
 }

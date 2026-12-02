@@ -748,5 +748,18 @@
   "guide.intelligence": "创建并启用关键词列表。新闻中心提供报道分组、来源比较、时间线、分析、归档搜索和 HTML 摘要。比较仅提供线索，不代表事实核查。",
   "plugin.inactive.safeMode": "Crawler 在 Opsis 安全模式下已禁用。",
   "plugin.inactive.standalone": "独立版 Crawler 正在运行。请关闭它，然后选择打开 Crawler。",
-  "plugin.inactive.stopped": "Crawler 未启用。请从菜单中选择打开 Crawler."
+  "plugin.inactive.stopped": "Crawler 未启用。请从菜单中选择打开 Crawler.",
+  "calendar.import.metadata": "分类本地日历",
+  "calendar.import.source": "来源（用户指定）",
+  "calendar.import.country": "国家或地区",
+  "calendar.import.category": "事件类别",
+  "calendar.category.all": "所有类别",
+  "calendar.category.other": "其他 / 未分类",
+  "calendar.category.macro": "宏观经济",
+  "calendar.category.results": "公司业绩",
+  "calendar.category.ex": "股息：除息日",
+  "calendar.category.pay": "股息：支付日",
+  "calendar.import.cancel": "取消",
+  "guide.calendar.candidate": "经济日历：免费 BLS/Eurostat 日程、美国上市证券已宣布的股息、按来源、国家和类别导入本地 JSON/ICS。在分析 → 指标查看月度图表。这些来源无需 API 密钥。公告发布日期不是未来业绩公布日期。",
+  "history.candidate": "0.30.1 之后尚未发布的候选版本：无密钥数据源、分类导入、月度图表、存储上限和拒绝访问保护。"
 }

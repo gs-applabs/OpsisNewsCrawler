@@ -89,7 +89,7 @@ public sealed class P0RssSafetyTests
         }, 5);
         Assert.Single(result);
         Assert.Contains("Huge", provider.LastFailedFeeds);
-        var failed = Assert.Single(provider.Health().Where(f => f.Url.EndsWith("/large")));
+        var failed = Assert.Single(provider.Health(), f => f.Url.EndsWith("/large"));
         Assert.Equal(1, failed.ConsecutiveFailures);
         Assert.NotNull(failed.NextRetryAt);
     }

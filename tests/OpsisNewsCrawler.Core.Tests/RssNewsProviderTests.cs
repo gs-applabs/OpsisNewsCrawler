@@ -7,6 +7,18 @@ namespace OpsisNewsCrawler.Core.Tests;
 public sealed class RssNewsProviderTests
 {
     [Fact]
+    public void AthensOfficialFeedsAreOptionalPresetsNotDefaultSubscriptions()
+    {
+        var urls = new[] { AppConfig.AthensIssuerFeed, AppConfig.AthensCorporateActionsFeed, AppConfig.AthensFinancialDataFeed };
+        foreach (var url in urls)
+        {
+            Assert.Single(AppConfig.PresetFeeds, f => f.Url == url);
+            Assert.DoesNotContain(AppConfig.DefaultFeeds().Values.SelectMany(f => f), f => f.Url == url);
+            Assert.True(NetGuard.IsPublicHttpUrl(url));
+        }
+    }
+
+    [Fact]
     public void Parse_HandlesRssDatesAndHtmlEntities()
     {
         const string rss = """

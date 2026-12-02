@@ -748,5 +748,18 @@
   "guide.intelligence": "キーワードリストを作成して有効にします。ニュースセンターでは記事のグループ化、情報源の比較、タイムライン、分析、アーカイブ検索、HTML 要約を利用できます。比較は手掛かりであり、事実確認ではありません。",
   "plugin.inactive.safeMode": "Opsis のセーフモードでは Crawler は無効です。",
   "plugin.inactive.standalone": "単体版の Crawler が実行中です。終了してから Crawler を開くを選択してください。",
-  "plugin.inactive.stopped": "Crawler は無効です。メニューから Crawler を開くを選択してください。"
+  "plugin.inactive.stopped": "Crawler は無効です。メニューから Crawler を開くを選択してください。",
+  "calendar.import.metadata": "ローカルカレンダーの分類",
+  "calendar.import.source": "情報源（ユーザー指定）",
+  "calendar.import.country": "国または地域",
+  "calendar.import.category": "イベント分類",
+  "calendar.category.all": "すべての分類",
+  "calendar.category.other": "その他・未分類",
+  "calendar.category.macro": "マクロ経済",
+  "calendar.category.results": "企業決算",
+  "calendar.category.ex": "配当：権利落ち日",
+  "calendar.category.pay": "配当：支払日",
+  "calendar.import.cancel": "キャンセル",
+  "guide.calendar.candidate": "経済カレンダー：無料のBLS/Eurostat日程、米国上場銘柄の発表済み配当、情報源・国・分類を指定したローカルJSON/ICSの読み込み。分析 → 指標で月次グラフを表示。これらの情報源にAPIキーは不要です。公告の公開日は将来の決算発表日ではありません。",
+  "history.candidate": "0.30.1以降の未公開候補版：キー不要の情報源、分類付き読み込み、月次グラフ、保存件数制限、アクセス拒否時の保護。"
 }

@@ -14,6 +14,34 @@ public sealed class Analytics030Tests
     private static DatedClose[] Closes(params decimal[] values) =>
         values.Select((v, i) => new DatedClose(new DateOnly(2026, 1, 1).AddDays(i), v)).ToArray();
 
+    [Theory]
+    [InlineData(401,true)]
+    [InlineData(403,true)]
+    [InlineData(429,true)]
+    [InlineData(404,false)]
+    [InlineData(503,false)]
+    public void EconomicAccessRefusalIsNotATransientProviderError(int status, bool refused)
+    {
+        Assert.Equal(refused,EconomicCalendar.IsAccessRefused((System.Net.HttpStatusCode)status));
+        Assert.False(EconomicCalendar.IsAccessRefused(null));
+    }
+
+    [Fact]
+    public void IndicatorSeriesKeepsUnitsAndGapsWithoutMixingProviders()
+    {
+        var id = EconomicCalendar.BlsCpiSeries;
+        var january = new EconomicObservation(id, new DateOnly(2026,1,1), 300, "index (1982–84=100)", "");
+        var march = january with { Month = new DateOnly(2026,3,1), Value = 302 };
+        var rows = EconomicCalendar.ObservationSeries(new[] { march, january, january with { Value=301 },
+            march with { Unit="%" }, march with { SeriesId=EconomicCalendar.EurostatInflationSeries, Unit="%" },
+            march with { Month=new DateOnly(2026,3,2) } }, id);
+        Assert.Equal(new[] {301m,302m}, rows.Select(o=>o.Value));
+        Assert.False(EconomicCalendar.AdjacentObservationMonths(rows[0].Month, rows[1].Month));
+        Assert.True(EconomicCalendar.AdjacentObservationMonths(new DateOnly(2025,12,1), rows[0].Month));
+        Assert.Empty(EconomicCalendar.ObservationSeries(rows, "unknown"));
+        Assert.Equal(36, EconomicCalendar.ObservationSeries(Enumerable.Range(0,40).Select(i=>january with {Month=january.Month.AddMonths(-i)}),id).Count);
+    }
+
     [Fact]
     public void SeriesSkipsBadRowsAndKeepsOnePerDay()
     {
@@ -121,6 +149,174 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void TrendCountsAllBoundedMatchesRatherThanDisplayLimit()
+    {
+        var items = Enumerable.Range(0, 420).Select(i => Item("Αθήνα " + i, "a.example", Now.AddMinutes(-i % 60 - 1))).ToArray();
+        Assert.Equal(300, NewsSearch.Find(items, new NewsQuery("αθηνα")).Count);
+        Assert.Equal(420, NewsAnalytics.Trend(items, "αθηνα", Now).Sum(b => b.Reports));
+        Assert.All(NewsAnalytics.Trend(items, "x", Now), b => Assert.Equal(0, b.Reports));
+        Assert.Equal(0, NewsAnalytics.Trend(items, "missing", Now).Sum(b => b.Reports));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BlsObservationsUseKnownSeriesAndReferenceMonth(bool arrayResults)
+    {
+        const string group = """{"series":[{"seriesID":"CUUR0000SA0","data":[{"year":"2026","period":"M10","value":"320.125","footnotes":[{"text":"Preliminary"}]},{"year":"2026","period":"M13","value":"999"},{"year":"2026","period":"M09","value":"-"}]},{"seriesID":"LNS14000000","data":[{"year":"2026","period":"M10","value":"4.2"},{"year":"2026","period":"M09","value":"101"}]},{"seriesID":"UNKNOWN","data":[{"year":"2026","period":"M10","value":"1"}]}]}""";
+        var json = "{\"status\":\"REQUEST_SUCCEEDED\",\"Results\":" + (arrayResults ? "[" + group + "]" : group) + "}";
+        var handler = new CalendarFixtureHandler(json);
+        var rows = await EconomicCalendar.FetchBlsObservationsAsync(handler: handler);
+        Assert.Equal(EconomicCalendar.BlsDataUrl, handler.RequestUrl);
+        Assert.Equal(2, rows.Count);
+        var cpi = rows.Single(x => x.SeriesId == EconomicCalendar.BlsCpiSeries);
+        Assert.Equal(new DateOnly(2026, 10, 1), cpi.Month);
+        Assert.Equal(320.125m, cpi.Value);
+        Assert.Equal("Preliminary", cpi.Footnote);
+        Assert.Equal("%", rows.Single(x => x.SeriesId == EconomicCalendar.BlsUnemploymentSeries).Unit);
+        await Assert.ThrowsAsync<InvalidDataException>(() => EconomicCalendar.FetchBlsObservationsAsync(handler: new CalendarFixtureHandler("{\"status\":\"REQUEST_NOT_PROCESSED\"}")));
+    }
+
+    [Fact]
+    public async Task EurostatObservationsValidateDimensionsAndSparseCells()
+    {
+        const string inflation = """{"id":["freq","unit","coicop18","geo","time"],"size":[1,1,1,1,3],"dimension":{"freq":{"category":{"index":{"M":0}}},"unit":{"category":{"index":{"RCH_A":0}}},"coicop18":{"category":{"index":{"TOTAL":0}}},"geo":{"category":{"index":{"EU27_2020":0}}},"time":{"category":{"index":{"2026-10":2,"2026-08":0,"2026-09":1}}}},"value":{"2":2.4,"0":-0.1},"status":{"2":"p"}}""";
+        const string unemployment = """{"id":["time","geo","unit","freq","s_adj","age","sex"],"size":[3,1,1,1,1,1,1],"dimension":{"time":{"category":{"index":{"2026-08":0,"2026-09":1,"2026-10":2}}},"geo":{"category":{"index":{"EU27_2020":0}}},"unit":{"category":{"index":{"PC_ACT":0}}},"freq":{"category":{"index":{"M":0}}},"s_adj":{"category":{"index":{"SA":0}}},"age":{"category":{"index":{"TOTAL":0}}},"sex":{"category":{"index":{"T":0}}}},"value":[6.1,null,6.2]}""";
+        var handler = new EurostatFixtureHandler(inflation, unemployment);
+        var rows = await EconomicCalendar.FetchEurostatObservationsAsync(handler: handler);
+        Assert.Equal(4, rows.Count);
+        Assert.Equal(2, handler.Requests);
+        var latest = rows.First();
+        Assert.Equal(new DateOnly(2026, 10, 1), latest.Month);
+        Assert.Equal(2.4m, latest.Value);
+        Assert.Equal("p", latest.Footnote);
+        Assert.Contains(rows, o => o.Value == -0.1m);
+        Assert.All(rows, o => Assert.Contains("ec.europa.eu", o.SourceUrl));
+        await Assert.ThrowsAsync<InvalidDataException>(() => EconomicCalendar.FetchEurostatObservationsAsync(handler:
+            new EurostatFixtureHandler(inflation.Replace("EU27_2020", "US"), unemployment)));
+    }
+
+    private sealed class EurostatFixtureHandler(string inflation, string unemployment) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Requests++;
+            Assert.Equal(HttpMethod.Get, request.Method);
+            var url = request.RequestUri!.AbsoluteUri;
+            Assert.Contains(url, new[] { EconomicCalendar.EurostatInflationUrl, EconomicCalendar.EurostatUnemploymentUrl });
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(url == EconomicCalendar.EurostatInflationUrl ? inflation : unemployment)
+            });
+        }
+    }
+
+    [Fact]
+    public async Task FreeDividendsRequireNoCredentialsAndIgnoreEstimates()
+    {
+        const string json = """{"ex_date":"2026-12-01","count":4,"dividends":[{"symbol":"ABC","amount":1.75,"pay_date":"2026-12-15","status":"declared","special":false},{"symbol":"ABC","amount":0.5,"pay_date":"2026-12-15","status":"declared","special":true},{"symbol":"XYZ","amount":3,"status":"estimated"},{"symbol":"BAD&","amount":2,"status":"declared"}]}""";
+        var day = new DateOnly(2026,12,1);
+        var handler = new CalendarFixtureHandler(json);
+        var rows = await EconomicCalendar.FetchFreeDividendsAsync(day,handler:handler);
+        Assert.Equal(EconomicCalendar.FreeDividendEndpoint+"2026-12-01",handler.RequestUrl);
+        Assert.Equal(4,rows.Count);
+        Assert.Equal(4,rows.Select(e=>e.Id).Distinct().Count());
+        Assert.All(rows,e=>{Assert.StartsWith("sd-",e.Id);Assert.Equal("SmarterDividends",e.Source);Assert.Equal("https://smarterdividends.com/ex-dividend-dates/2026-12-01",e.Url);Assert.Null(e.Unit);});
+        Assert.Equal(rows,EconomicCalendar.Merge(rows,await EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler(json))));
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler(json.Replace("\"count\":4","\"count\":3"))));
+        Assert.Empty(await EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler("""{"ex_date":"2026-12-01","count":0,"dividends":[]}""")));
+        await Assert.ThrowsAsync<HttpRequestException>(()=>EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler("{}",System.Net.HttpStatusCode.Forbidden)));
+    }
+
+    [Fact]
+    public void ScheduleRefreshPreservesEnrichmentOnlyForUnchangedRelease()
+    {
+        var schedule = new EconomicEvent("bls-ics-one","CPI","US",Now,"BLS") { Category="macro" };
+        var enriched = schedule with { Actual="2.5", Forecast="2.2", Previous="2.8", Unit="%", Period="2026-10", Revised="2.7" };
+        EconomicScheduleUpdate Update(EconomicEvent item) => new(new[]{item},new HashSet<string>());
+        var preserved = Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule)));
+        Assert.Equal(enriched,preserved);
+        Assert.Equal(enriched,Assert.Single(EconomicCalendar.ImportJson(EconomicCalendar.ExportJson(new[]{enriched}))));
+        var moved = Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule with {StartsAt=Now.AddDays(1)})));
+        Assert.Null(moved.Actual);
+        Assert.Null(moved.Period);
+        Assert.Null(Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule with {Title="Other release"}))).Forecast);
+        Assert.Equal("3.1",Assert.Single(EconomicCalendar.ApplyUpdate(new[]{enriched},Update(schedule with {Actual="3.1"}))).Actual);
+        var cancelled = new EconomicScheduleUpdate(Array.Empty<EconomicEvent>(),new HashSet<string>{schedule.Id});
+        Assert.Empty(EconomicCalendar.ApplyUpdate(new[]{enriched},cancelled));
+    }
+
+    [Fact]
+    public void CalendarRetentionPreservesNearTermAndRecentHistoryBeforeDistantDates()
+    {
+        var day = new DateOnly(2026, 12, 1);
+        var now = new DateTimeOffset(2026, 12, 1, 23, 30, 0, TimeSpan.FromHours(-5));
+        EconomicEvent Entry(string id, int offset)
+        {
+            var date = day.AddDays(offset);
+            return new EconomicEvent(id, id, "GR", new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), "Fixture")
+            { ScheduledDate = date };
+        }
+        var distant = Enumerable.Range(100, 1200).Select(i => Entry("future-" + i, i)).ToArray();
+        var near = Entry("today", 0);
+        var upcoming = Entry("upcoming", 90);
+        var recent = Entry("recent", -90);
+        var timed = new EconomicEvent("timed", "Timed", "GR", now.AddMinutes(10), "Fixture");
+        var revised = near with { Title = "Updated release" };
+        var result = EconomicCalendar.Merge(distant.Concat(new[] { near, upcoming, recent, timed }), new[] { revised }, now);
+        Assert.Equal(EconomicCalendar.StoredEventLimit, result.Count);
+        Assert.Contains(revised, result);
+        Assert.Contains(upcoming, result);
+        Assert.Contains(recent, result);
+        Assert.Contains(timed, result);
+        Assert.DoesNotContain(result, e => e.Id == "future-1299");
+        Assert.Equal(result.Select(e=>e.StartsAt).OrderBy(x=>x),result.Select(e=>e.StartsAt));
+        Assert.Equal(result,EconomicCalendar.Merge(result,Array.Empty<EconomicEvent>(),now));
+        Assert.Equal(result,EconomicCalendar.Merge(distant.Reverse().Concat(new[]{near,upcoming,recent,timed}),new[]{revised},now));
+    }
+
+    [Fact]
+    public void ClassifiedIcsImportKeepsStableUidAndExplicitProvenance()
+    {
+        const string ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:issuer-2026\r\nSUMMARY:Company results\r\nDTSTART;VALUE=DATE:20261210\r\nURL:https://example.com/results\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var old = Assert.Single(EconomicCalendar.ImportIcs(ics, allowDateOnly:true));
+        var entry = Assert.Single(EconomicCalendar.ImportClassifiedIcs(ics,"Issuer supplied file","GR","results"));
+        Assert.Equal(old.Id, entry.Id);
+        Assert.Equal("results",entry.Category);
+        Assert.Equal("Issuer supplied file",entry.Source);
+        Assert.Equal("GR",entry.Country);
+        Assert.Equal(new DateOnly(2026,12,10),entry.ScheduledDate);
+        Assert.Equal("https://example.com/results",entry.Url);
+        Assert.Equal(entry,Assert.Single(EconomicCalendar.Merge(new[]{old},new[]{entry})));
+        Assert.Equal("other",Assert.Single(EconomicCalendar.ImportClassifiedIcs(ics,"Local file","—","other")).Category);
+        Assert.Equal(entry,Assert.Single(EconomicCalendar.ImportJson(EconomicCalendar.ExportJson(new[]{entry}))));
+        Assert.Throws<InvalidDataException>(()=>EconomicCalendar.ImportClassifiedIcs(ics,"","GR","results"));
+        Assert.Throws<InvalidDataException>(()=>EconomicCalendar.ImportClassifiedIcs(ics,"Local file","GR","invalid"));
+    }
+
+    [Fact]
+    public void CalendarMergeRejectsMalformedConfigurationRows()
+    {
+        var valid = new EconomicEvent("valid","CPI","GR",Now,"Source");
+        var bad = valid with { Id = null! };
+        var badCountry = valid with { Id = "bad", Country = null! };
+        Assert.Equal(valid,Assert.Single(EconomicCalendar.Merge(new[]{bad,badCountry,valid},Array.Empty<EconomicEvent>())));
+    }
+
+    [Fact]
+    public void ReleaseDeltasRequireNumericDataAndExplicitUnit()
+    {
+        var e = new EconomicEvent("1","CPI","GR",Now,"Source",Actual:"2.5",Forecast:"2.2",Previous:"2.8") { Unit = "%" };
+        Assert.Equal((0.3m, -0.3m), EconomicCalendar.ReleaseDeltas(e));
+        Assert.Equal((null, null), EconomicCalendar.ReleaseDeltas(e with { Unit = null }));
+        Assert.Equal((null, -0.3m), EconomicCalendar.ReleaseDeltas(e with { Forecast = "2,2" }));
+        Assert.Equal((null, null), EconomicCalendar.ReleaseDeltas(e with { Actual = "2.5%" }));
+        Assert.Equal((0m, null), EconomicCalendar.ReleaseDeltas(e with { Forecast = "2.5", Previous = null }));
+    }
+
+    [Fact]
     public void CalendarCategoriesFilterAndImport()
     {
         var json = "[{\"Id\":\"1\",\"Title\":\"ACME dividend\",\"Country\":\"GR\",\"StartsAt\":\"2026-12-01T09:00:00Z\",\"Source\":\"ACME\",\"Category\":\"dividend-ex\",\"Unit\":\"EUR\",\"Period\":\"2026\"}," +
@@ -130,6 +326,190 @@ public sealed class Analytics030Tests
         Assert.Equal("2.1", events[1].Revised);
         Assert.Single(EconomicCalendar.Select(events, Now, 30, 0, null, category: "macro"));
         Assert.Equal(2, EconomicCalendar.Select(events, Now, 30, 0, null).Count);
+    }
+
+    [Fact]
+    public async Task OfficialCalendarFloatingTimesUseOnlyDocumentedProviderZone()
+    {
+        const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T083000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var bls=Assert.Single((await EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(ics))).Events);
+        Assert.Equal(new DateTimeOffset(2026,12,1,13,30,0,TimeSpan.Zero),bls.StartsAt);
+        var eu=Assert.Single((await EconomicCalendar.FetchUpdateAsync(true,handler:new CalendarFixtureHandler(ics))).Events);
+        Assert.Equal(new DateTimeOffset(2026,12,1,7,30,0,TimeSpan.Zero),eu.StartsAt);
+        Assert.Empty(EconomicCalendar.ImportIcs(ics));
+        var alias=ics.Replace("DTSTART:","DTSTART;TZID=US-Eastern:");
+        Assert.Equal(bls.StartsAt,Assert.Single(EconomicCalendar.ImportIcs(alias)).StartsAt);
+        var unknown=ics.Replace("DTSTART:","DTSTART;TZID=Unknown/Zone:");
+        var error=await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(unknown)));
+        Assert.Contains("VEVENT=1",error.Message);
+        Assert.Contains("TZID=Unknown/Zone",error.Message);
+        Assert.DoesNotContain("SUMMARY:CPI",error.Message);
+    }
+
+    [Fact]
+    public async Task CalendarUpdateRemovesOnlyExplicitSourceCancellations()
+    {
+        const string active="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T133000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        const string cancelled="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var bls=Assert.Single((await EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(active))).Events);
+        var eu=Assert.Single((await EconomicCalendar.FetchUpdateAsync(true,handler:new CalendarFixtureHandler(active))).Events);
+        var manual=new EconomicEvent("manual","Manual","GR",bls.StartsAt,"User");
+        var absent=bls with {Id="bls-ics-other"};
+        var update=await EconomicCalendar.FetchUpdateAsync(false,handler:new CalendarFixtureHandler(cancelled));
+        Assert.Empty(update.Events);
+        Assert.Contains(bls.Id,update.CancelledIds);
+        var result=EconomicCalendar.ApplyUpdate(new[]{bls,eu,manual,absent},update);
+        Assert.DoesNotContain(result,e=>e.Id==bls.Id);
+        Assert.Contains(result,e=>e.Id==eu.Id);
+        Assert.Contains(result,e=>e.Id==manual.Id);
+        Assert.Contains(result,e=>e.Id==absent.Id);
+        Assert.Empty(EconomicCalendar.ImportIcs(cancelled));
+    }
+
+    [Fact]
+    public async Task EurostatCalendarPreservesDateWithoutInventingTime()
+    {
+        const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:Inflation\r\nDTSTART;VALUE=DATE:20261201\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var handler=new CalendarFixtureHandler(ics);
+        var item=Assert.Single(await EconomicCalendar.FetchEurostatScheduleAsync(handler:handler));
+        Assert.Equal(EconomicCalendar.EurostatScheduleUrl,handler.RequestUrl);
+        Assert.Equal("EU",item.Country);
+        Assert.Equal(new DateOnly(2026,12,1),item.ScheduledDate!.Value);
+        Assert.Contains("Time unknown",EconomicCalendar.DisplayDate(item,false));
+        var now=new DateTimeOffset(2026,12,1,18,0,0,TimeSpan.Zero);
+        Assert.Single(EconomicCalendar.Upcoming(new[]{item},now));
+        Assert.Empty(EconomicCalendar.Select(new[]{item},now,7,0,null,past:true));
+        var exported=EconomicCalendar.ExportIcs(new[]{item});
+        Assert.Contains("DTSTART;VALUE=DATE:20261201",exported);
+        Assert.Equal(item.ScheduledDate,Assert.Single(EconomicCalendar.ImportIcs(exported,allowDateOnly:true)).ScheduledDate);
+        Assert.NotEqual(item.Id,Assert.Single(EconomicCalendar.ImportIcs(ics,allowDateOnly:true)).Id);
+    }
+
+    [Fact]
+    public async Task OfficialCalendarFetchUsesFixedEndpointAndPreservesManualEntries()
+    {
+        const string ics="BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T133000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var handler=new CalendarFixtureHandler(ics);
+        var incoming=await EconomicCalendar.FetchBlsScheduleAsync(handler:handler);
+        Assert.Equal(EconomicCalendar.BlsScheduleUrl,handler.RequestUrl);
+        var item=Assert.Single(incoming);
+        Assert.StartsWith("bls-ics-",item.Id);
+        Assert.Equal("US",item.Country);
+        var manual=new EconomicEvent("manual","Manual","GR",item.StartsAt,"User");
+        var merged=EconomicCalendar.Merge(new[]{manual,item},new[]{item with {Title="Updated CPI"}});
+        Assert.Equal(2,merged.Count);
+        Assert.Contains(merged,e=>e.Id=="manual");
+        Assert.Contains(merged,e=>e.Title=="Updated CPI");
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchBlsScheduleAsync(handler:new CalendarFixtureHandler("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")));
+        await Assert.ThrowsAsync<HttpRequestException>(()=>EconomicCalendar.FetchBlsScheduleAsync(handler:new CalendarFixtureHandler(ics,System.Net.HttpStatusCode.Redirect)));
+    }
+
+    private sealed class CalendarFixtureHandler(string content, System.Net.HttpStatusCode status=System.Net.HttpStatusCode.OK) : HttpMessageHandler
+    {
+        public string? RequestUrl {get;private set;}
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            RequestUrl=request.RequestUri?.AbsoluteUri;
+            return Task.FromResult(new HttpResponseMessage(status){Content=new StringContent(content)});
+        }
+    }
+
+    [Fact]
+    public void CalendarIcsImportsTimedEventsAndSkipsUnsupportedEntries()
+    {
+        var ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+            "BEGIN:VEVENT\r\nUID:one\r\nSUMMARY:Consumer price\\, index\r\n" +
+            "DTSTART:20261201T133000Z\r\nURL:http://127.0.0.1/x\r\n" +
+            "BEGIN:VALARM\r\nSUMMARY:ignored\r\nEND:VALARM\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:two\r\nSUMMARY:Employment\r\n data\r\n" +
+            "DTSTART;TZID=America/New_York:20261202T083000\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:three\r\nSUMMARY:Unknown time\r\nDTSTART;VALUE=DATE:20261203\r\nEND:VEVENT\r\n" +
+            "BEGIN:VEVENT\r\nUID:four\r\nSUMMARY:Cancelled\r\nDTSTART:20261203T100000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var entries = EconomicCalendar.ImportIcs(ics, "BLS", "US");
+        Assert.Equal(2, entries.Count);
+        Assert.Equal("Consumer price, index", entries[0].Title);
+        Assert.Null(entries[0].Url);
+        Assert.Equal("Employmentdata", entries[1].Title);
+        Assert.Equal(new DateTimeOffset(2026, 12, 2, 13, 30, 0, TimeSpan.Zero), entries[1].StartsAt);
+        Assert.Equal("macro", entries[1].Category);
+        Assert.Equal("US", entries[1].Country);
+        Assert.Equal(entries[0].Id, EconomicCalendar.ImportIcs(ics)[0].Id);
+        Assert.Throws<InvalidDataException>(() => EconomicCalendar.ImportIcs("BEGIN:VCALENDAR"));
+        Assert.Single(EconomicCalendar.ImportIcs(EconomicCalendar.ExportIcs(entries.Take(1))));
+    }
+
+    [Fact]
+    public void ArchiveReloadValidatesPersistedStoriesAndChanges()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var valid = new ArchivedStory("valid headline", "https://n.example/1", "N", now, new string('x', 800), now);
+            var local = valid with { Url = "http://127.0.0.1/x", Title = "local headline" };
+            var blank = valid with { Url = "https://n.example/2", Title = " " };
+            var changed = new ArticleChange(valid.Url, "old", "new", false, now);
+            var payload = new
+            {
+                Stories = new[] { valid, local, blank },
+                Changes = new[] { changed, changed with { Url = local.Url }, changed with { NewTitle = "" } }
+            };
+            // Legacy BOM-containing files must still load.
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(payload), new System.Text.UTF8Encoding(true));
+            var archive = new NewsArchive(path);
+            Assert.Equal(1, archive.Count);
+            var item = Assert.Single(archive.Search(new NewsQuery("valid")));
+            Assert.Equal(valid.Url, item.Url);
+            Assert.Equal(600, item.Summary!.Length);
+            Assert.Empty(archive.Search(new NewsQuery("local")));
+            Assert.Equal(changed, Assert.Single(archive.Changes));
+
+            using (var stream = File.Create(path)) stream.SetLength(32L * 1024 * 1024 + 1);
+            Assert.Equal(0, new NewsArchive(path).Count);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void IndexedArchiveMatchesLiveSearchAndInvalidatesAfterChanges()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var items = new[]
+            {
+                new NewsItem("Αθήνα αγορές", "https://n.example/1", "A", now, "Port update"),
+                new NewsItem("Port activity", "https://n.example/2", "B", now.AddMinutes(-1), "Αθήνα"),
+                new NewsItem("東京 markets", "https://n.example/3", "A", now.AddMinutes(-2), "International report"),
+                new NewsItem("po xx or xx rt", "https://n.example/4", "A", now.AddMinutes(-3), "unrelated")
+            };
+            var archive = new NewsArchive(path);
+            archive.Observe(items, now);
+            var queries = new[]
+            {
+                new NewsQuery("αθηνα port"), new NewsQuery("ort"), new NewsQuery("東京"),
+                new NewsQuery("port", Source: "A"), new NewsQuery("port", From: now),
+                new NewsQuery("port", To: now.AddMinutes(-1)), new NewsQuery("missing"), new NewsQuery(" ")
+            };
+            foreach (var query in queries)
+                Assert.Equal(NewsSearch.Find(items, query).Select(i => i.Url), archive.Search(query).Select(i => i.Url));
+
+            archive.Observe(new[] { items[0] with { Title = "New headline", Summary = "Revised" } }, now.AddMinutes(1));
+            Assert.Empty(archive.Search(new NewsQuery("αγορές")));
+            Assert.Single(archive.Search(new NewsQuery("revised")));
+            archive.Flush(now.AddMinutes(2));
+            archive = new NewsArchive(path);
+            Assert.Single(archive.Search(new NewsQuery("revised")));
+            archive.Observe(Array.Empty<NewsItem>(), now.AddDays(NewsArchive.RetentionDays + 2));
+            Assert.Empty(archive.Search(new NewsQuery("revised")));
+            archive.Observe(items, now.AddDays(NewsArchive.RetentionDays + 2));
+            Assert.NotEmpty(archive.Search(new NewsQuery("port")));
+            archive.Clear();
+            Assert.Empty(archive.Search(new NewsQuery("port")));
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]

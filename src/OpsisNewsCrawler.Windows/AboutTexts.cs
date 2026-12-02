@@ -36,11 +36,11 @@ public static class AboutTexts
         Loc.T(p.Group) + " → " + Loc.T(p.Page) + "\n" +
         string.Join("\n", p.Features.Select(k => "• " + Loc.T(k)))));
 
-    public static string Guide => HelpTitle + " — " + Version + "\n\n" + NavigationGuide + "\n\n" + Instructions + "\n\n" + Help;
+    public static string Guide => HelpTitle + " — " + Version + "\n\n" + NavigationGuide + "\n\n" + Loc.T("guide.calendar.candidate") + "\n\n" + Instructions + "\n\n" + Help;
 
     public static string Help => Loc.T("help.text");
     public static string Instructions => Loc.T("instructions.text");
-    public static string History => Loc.T("history.text");
+    public static string History => Loc.T("history.candidate") + "\n\n" + Loc.T("history.text");
     // The repository LICENSE is the single source of the legal text, not fourteen copies.
     private static readonly Lazy<string> LegalText = new(() =>
     {

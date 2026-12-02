@@ -417,7 +417,11 @@ public sealed class AppConfig
         (TickerMode.Sports, "Αθλητικά", "Sports"),
     };
 
-    /// <summary>Suggested sites the user can add to any category with one click.</summary>
+    public const string AthensIssuerFeed = "https://athens.euronext.com/en/rss/issuer-announcements";
+    public const string AthensCorporateActionsFeed = "https://athens.euronext.com/en/rss/corporate-actions";
+    public const string AthensFinancialDataFeed = "https://athens.euronext.com/en/rss/financial-data";
+
+    /// <summary>Suggested sites the user can add to any category with one click. No new automatic feed subscription.</summary>
     public static IReadOnlyList<FeedSource> PresetFeeds { get; } = new List<FeedSource>
     {
         new("in.gr – Κόσμος", "https://www.in.gr/world/feed/"),
@@ -429,6 +433,9 @@ public sealed class AppConfig
         new("Καθημερινή", "https://www.kathimerini.gr/feed/"),
         new("Ναυτεμπορική", "https://www.naftemporiki.gr/feed/"),
         new("CNBC – Top News", "https://www.cnbc.com/id/100003114/device/rss/rss.html"),
+        new("Euronext Athens · Issuer announcements", AthensIssuerFeed),
+        new("Euronext Athens · Corporate actions", AthensCorporateActionsFeed),
+        new("Euronext Athens · Financial data", AthensFinancialDataFeed),
         new("Euronews", "https://www.euronews.com/rss?format=mrss&level=theme&name=news"),
         new("Defence Point", "https://www.defence-point.gr/news/feed/"),
         new("Breaking Defense", "https://breakingdefense.com/feed/"),
@@ -628,9 +635,7 @@ public sealed class AppConfig
             .Select(x => { x.Name=x.Name.Trim()[..Math.Min(80,x.Name.Trim().Length)]; x.Terms=(x.Terms ?? new()).Where(t=>t is not null && t.Trim().Length>=3).Select(t=>t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList(); x.Region=(x.Region??"").Trim(); return x; })
             .Take(50).ToList();
         TopicWatch.EnsureStableIds(TopicWatches);
-        EconomicEvents = (EconomicEvents ?? new()).Where(x => x is not null &&
-            !string.IsNullOrWhiteSpace(x.Title) && x.Id.Length is >0 and <=100 &&
-            x.Impact is >=0 and <=3).DistinctBy(x=>x.Id).OrderBy(x=>x.StartsAt).TakeLast(1000).ToList();
+        EconomicEvents = EconomicCalendar.Merge(Array.Empty<EconomicEvent>(), EconomicEvents ?? new());
         PortfolioTransactions = (PortfolioTransactions ?? new()).Where(x => x is not null &&
             !string.IsNullOrWhiteSpace(x.InstrumentKey) && x.Units > 0 && x.Fees >= 0 && x.UnitPrice >= 0)
             .OrderBy(x=>x.When).TakeLast(5000).ToList();

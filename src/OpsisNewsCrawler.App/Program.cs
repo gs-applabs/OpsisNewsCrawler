@@ -210,6 +210,19 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
+        // Publish the PID-scoped shutdown event before host initialization, which
+        // can take longer on a cold machine even when the bars stay hidden.
+        // If a nested startup message pump delivers the request before the tray
+        // and host are ready, defer normal teardown until initialization finishes.
+        Action? shutdownWhenReady = null;
+        bool shutdownPending = false;
+        using var shutdownListener = InstallerShutdownListener.TryCreate(
+            SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext(), () =>
+            {
+                if (shutdownWhenReady is { } close) close();
+                else shutdownPending = true;
+            });
+
         var configAt = Array.IndexOf(args, "--config");
         using var host = new TickerHost(configAt >= 0 && configAt + 1 < args.Length ? args[configAt + 1] : null);
         var settings = new Lazy<SettingsForm>(() => new SettingsForm(host));
@@ -387,10 +400,14 @@ internal static class Program
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
             int.TryParse(args[probeAt + 2], out var seconds))
             probe = new ResourceProbe(host, args[probeAt + 1], seconds);
-        // No MainForm.Show: disabled bars stay hidden.
-        using var shutdownListener = InstallerShutdownListener.TryCreate(
-            SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext(), RequestExit);
-        try { Application.Run(context); }
+        // No MainForm.Show: disabled bars stay hidden. The same normal shutdown
+        // path handles requests received before the application message loop.
+        shutdownWhenReady = RequestExit;
+        try
+        {
+            if (shutdownPending) RequestExit();
+            else Application.Run(context);
+        }
         finally
         {
             if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
