@@ -83,22 +83,33 @@ public sealed class RedirectGuardHandler : DelegatingHandler
 
     // Only anonymous HTTP CONNECT proxies are supported by this restricted route.
     // Authenticated, SOCKS and HTTPS proxies require a separately verified implementation.
-    private static Uri? PinnedProxyEndpoint(Uri target, IWebProxy proxy)
+    internal enum ProxyRoute
     {
-        if (target.Scheme != Uri.UriSchemeHttps || !NetGuard.IsPublicHost(target.IdnHost) ||
-            proxy.IsBypassed(target) || proxy.Credentials is not null) return null;
-        var endpoint = proxy.GetProxy(target);
-        return endpoint is { IsAbsoluteUri: true } && endpoint.Scheme == Uri.UriSchemeHttp &&
-            endpoint != target && string.IsNullOrEmpty(endpoint.UserInfo) &&
-            endpoint.AbsolutePath == "/" && string.IsNullOrEmpty(endpoint.Query) &&
-            string.IsNullOrEmpty(endpoint.Fragment) ? endpoint : null;
+        DirectOrLocal, PinnedAnonymousHttp, PublicHttpBlocked, ConfiguredCredentialsBlocked, UnsupportedEndpointBlocked
+    }
+
+    // Report only a classification: never disclose a proxy address, user name or secret.
+    internal static ProxyRoute ClassifyProxyRoute(Uri target, IWebProxy proxy, out Uri? endpoint)
+    {
+        endpoint = null;
+        if (!NetGuard.IsPublicHost(target.IdnHost) || proxy.IsBypassed(target)) return ProxyRoute.DirectOrLocal;
+        if (target.Scheme != Uri.UriSchemeHttps) return ProxyRoute.PublicHttpBlocked;
+        if (proxy.Credentials is not null) return ProxyRoute.ConfiguredCredentialsBlocked;
+        var candidate = proxy.GetProxy(target);
+        if (candidate is not { IsAbsoluteUri: true } || candidate.Scheme != Uri.UriSchemeHttp ||
+            candidate == target || !string.IsNullOrEmpty(candidate.UserInfo) ||
+            candidate.AbsolutePath != "/" || !string.IsNullOrEmpty(candidate.Query) ||
+            !string.IsNullOrEmpty(candidate.Fragment)) return ProxyRoute.UnsupportedEndpointBlocked;
+        endpoint = candidate;
+        return ProxyRoute.PinnedAnonymousHttp;
     }
 
     private static async ValueTask<Stream> ConnectThroughProxyAsync(
         SocketsHttpConnectionContext context, IWebProxy proxy, CancellationToken ct)
     {
         var target = context.InitialRequestMessage.RequestUri ?? throw new HttpRequestException("missing tunnel target");
-        var endpoint = PinnedProxyEndpoint(target, proxy) ?? throw new HttpRequestException("verified proxy route unavailable");
+        if (ClassifyProxyRoute(target, proxy, out var endpoint) != ProxyRoute.PinnedAnonymousHttp || endpoint is null)
+            throw new HttpRequestException("verified proxy route unavailable");
         if (!string.Equals(context.DnsEndPoint.Host.Trim('[', ']', '.'), target.IdnHost.Trim('[', ']', '.'), StringComparison.OrdinalIgnoreCase) ||
             context.DnsEndPoint.Port != target.Port)
             throw new HttpRequestException("unexpected tunnel destination");
@@ -166,13 +177,15 @@ public sealed class RedirectGuardHandler : DelegatingHandler
             // Never hand an arbitrary public hostname to a remote-DNS proxy. A supported
             // HTTPS request can instead tunnel to a locally checked numeric public IP.
             HttpResponseMessage response;
-            if (transportProxy is not null && PinnedProxyEndpoint(destination, transportProxy) is not null)
+            var route = transportProxy is null ? ProxyRoute.DirectOrLocal : ClassifyProxyRoute(destination, transportProxy, out _);
+            if (route == ProxyRoute.PinnedAnonymousHttp)
                 response = await pinnedProxyTransport!.Value.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            else
+            else if (route == ProxyRoute.DirectOrLocal)
             {
                 if (transportProxy is not null) ValidateProxyRoute(destination, transportProxy);
                 response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
             }
+            else throw new HttpRequestException($"public destination cannot be verified through the configured proxy ({route})");
             response.RequestMessage ??= request;
             if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
                     or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)

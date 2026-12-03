@@ -215,6 +215,26 @@ public sealed class Analytics030Tests
             new EurostatFixtureHandler(inflation.Replace("EU27_2020", "US"), unemployment)));
     }
 
+    [Theory]
+    [InlineData("bls")]
+    [InlineData("eurostat")]
+    [InlineData("schedule")]
+    [InlineData("dividends")]
+    public async Task EconomicResponsesRejectOversizedBodiesBeforeParsing(string provider)
+    {
+        var handler = new CalendarFixtureHandler(new string('x', 1_000_001));
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            switch (provider)
+            {
+                case "bls": await EconomicCalendar.FetchBlsObservationsAsync(handler: handler); break;
+                case "eurostat": await EconomicCalendar.FetchEurostatObservationsAsync(handler: handler); break;
+                case "schedule": await EconomicCalendar.FetchUpdateAsync(false, handler: handler); break;
+                default: await EconomicCalendar.FetchFreeDividendsAsync(new DateOnly(2026, 12, 1), handler: handler); break;
+            }
+        });
+    }
+
     [Fact]
     public async Task EurostatCancellationDoesNotStartAnotherRequest()
     {

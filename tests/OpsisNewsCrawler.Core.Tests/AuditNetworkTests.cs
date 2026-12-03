@@ -133,6 +133,64 @@ public sealed class AuditNetworkTests
     }
 
     [Fact]
+    public void ProxyDiagnosticsClassifyWithoutDisclosingEndpointOrCredentials()
+    {
+        var target = new Uri("https://feeds.example.org/rss");
+        var proxy = new WebProxy("http://127.0.0.1:8080");
+        Assert.Equal(RedirectGuardHandler.ProxyRoute.PinnedAnonymousHttp, RedirectGuardHandler.ClassifyProxyRoute(target, proxy, out _));
+        Assert.Equal(RedirectGuardHandler.ProxyRoute.PublicHttpBlocked, RedirectGuardHandler.ClassifyProxyRoute(new Uri("http://feeds.example.org/rss"), proxy, out _));
+        proxy.Credentials = new NetworkCredential("test", "secret");
+        Assert.Equal(RedirectGuardHandler.ProxyRoute.ConfiguredCredentialsBlocked, RedirectGuardHandler.ClassifyProxyRoute(target, proxy, out var blocked));
+        Assert.Null(blocked);
+        var unsupported = new WebProxy("https://127.0.0.1:8080");
+        Assert.Equal(RedirectGuardHandler.ProxyRoute.UnsupportedEndpointBlocked, RedirectGuardHandler.ClassifyProxyRoute(target, unsupported, out blocked));
+        Assert.Null(blocked);
+        proxy.BypassList = new[] { @"^https://feeds\.example\.org" };
+        Assert.Equal(RedirectGuardHandler.ProxyRoute.DirectOrLocal, RedirectGuardHandler.ClassifyProxyRoute(target, proxy, out _));
+    }
+
+    [Fact]
+    public async Task SuccessfulConnectStillRejectsUntrustedTlsCertificate()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var request = new System.Security.Cryptography.X509Certificates.CertificateRequest(
+            "CN=untrusted-test.invalid", key, System.Security.Cryptography.HashAlgorithmName.SHA256,
+            System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(10));
+        using var client = new HttpClient(new RedirectGuardHandler(false, new WebProxy($"http://127.0.0.1:{port}")));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var server = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptTcpClientAsync(deadline.Token);
+            using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            var first = await reader.ReadLineAsync(deadline.Token);
+            while (await reader.ReadLineAsync(deadline.Token) is { Length: > 0 }) { }
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 Connection Established\r\n\r\n"), deadline.Token);
+            using var tls = new System.Net.Security.SslStream(stream, leaveInnerStreamOpen: true);
+            try
+            {
+                await tls.AuthenticateAsServerAsync(new System.Net.Security.SslServerAuthenticationOptions
+                {
+                    ServerCertificate = certificate,
+                    EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12
+                }, deadline.Token);
+                // Even if the server side completes its handshake, no HTTP data may follow.
+                var bytes = new byte[1];
+                Assert.Equal(0, await tls.ReadAsync(bytes.AsMemory(), deadline.Token));
+            }
+            catch (Exception ex) when (ex is System.Security.Authentication.AuthenticationException or IOException) { }
+            return first;
+        }, deadline.Token);
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://8.8.8.8/rss", deadline.Token));
+        Assert.Equal("CONNECT 8.8.8.8:443 HTTP/1.1", await server);
+        Assert.False(listener.Pending());
+    }
+
+    [Fact]
     public async Task CredentialBearingOriginIsRejectedBeforeTransport()
     {
         var handler = new Script(_ => new HttpResponseMessage(HttpStatusCode.OK));

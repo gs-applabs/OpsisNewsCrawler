@@ -6,6 +6,9 @@ on:
       - 'tests/OpsisNewsCrawler.Core.Tests/EconomicCalendarLiveAcceptanceTests.cs'
       - 'src/OpsisNewsCrawler.Core/EconomicCalendar.cs'
       - 'src/OpsisNewsCrawler.Core/EconomicCalendar.Corporate.cs'
+      - 'src/OpsisNewsCrawler.Core/RedirectGuardHandler.cs'
+      - 'src/OpsisNewsCrawler.Core/DownloadPolicy.cs'
+      - 'src/OpsisNewsCrawler.Core/RssNewsProvider.cs'
   workflow_dispatch:
 permissions:
   contents: read

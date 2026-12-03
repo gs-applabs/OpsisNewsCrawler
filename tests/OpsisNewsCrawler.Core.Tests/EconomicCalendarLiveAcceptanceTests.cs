@@ -1,3 +1,4 @@
+using System.Net.Http;
 using OpsisNewsCrawler.Core;
 using Xunit;
 using Xunit.Abstractions;
@@ -14,6 +15,8 @@ public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output
     public async Task OfficialAthensFeedsAreReadableWithoutCredentials(string url)
     {
         if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
+        var route = RedirectGuardHandler.ClassifyProxyRoute(new Uri(url), HttpClient.DefaultProxy, out _);
+        output.WriteLine($"Athens proxy route classification: {route} (no address or credentials logged).");
         using var provider = new RssNewsProvider(requestDeadline: TimeSpan.FromSeconds(20));
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
         var result = await provider.TestAsync(url, deadline.Token);

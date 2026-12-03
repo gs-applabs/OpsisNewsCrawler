@@ -85,10 +85,11 @@ public static partial class EconomicCalendar
         using var http = CreateDataClient(handler);
         http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         using var body = new StringContent(JsonSerializer.Serialize(new { seriesid = new[] { BlsCpiSeries, BlsUnemploymentSeries } }), Encoding.UTF8, "application/json");
-        using var response = await http.PostAsync(BlsDataUrl, body, deadline.Token).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Post, BlsDataUrl) { Content = body };
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
-        if (bytes.Length > 1_000_000) throw new InvalidDataException("BLS response exceeds 1 MB.");
+        var bytes = await DownloadPolicy.ReadLimitedBytesAsync(response.Content, 1_000_000, deadline.Token).ConfigureAwait(false)
+            ?? throw new InvalidDataException("BLS response exceeds 1 MB.");
         using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 24 });
         var root = document.RootElement;
         static string Read(JsonElement element, string name) =>
@@ -246,10 +247,10 @@ public static partial class EconomicCalendar
         // Standard content negotiation: some calendar downloads are served as files or plain text.
         // Never retry access denials, impersonate browsers or bypass provider controls.
         http.DefaultRequestHeaders.Accept.ParseAdd("text/calendar, application/octet-stream;q=0.9, text/plain;q=0.8, */*;q=0.1");
-        using var response = await http.GetAsync(url, deadline.Token).ConfigureAwait(false);
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
-        if (bytes.Length > 1_000_000) throw new InvalidDataException("Calendar exceeds 1 MB.");
+        var bytes = await DownloadPolicy.ReadLimitedBytesAsync(response.Content, 1_000_000, deadline.Token).ConfigureAwait(false)
+            ?? throw new InvalidDataException("Calendar exceeds 1 MB.");
         using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
         // BLS explicitly publishes in Eastern Time; Eurostat explicitly publishes in Luxembourg time.
         // Only these fixed provider requests may supply a default for a floating DTSTART.

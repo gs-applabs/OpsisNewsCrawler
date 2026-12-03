@@ -18,10 +18,10 @@ public static partial class EconomicCalendar
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
         using var http = CreateDataClient(handler);
         http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
-        using var response = await http.GetAsync(FreeDividendEndpoint + day, deadline.Token).ConfigureAwait(false);
+        using var response = await http.GetAsync(FreeDividendEndpoint + day, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode(); // no retries or attempts to bypass access limits
-        var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
-        if (bytes.Length > 1_000_000) throw new InvalidDataException("Dividend response exceeds limit.");
+        var bytes = await DownloadPolicy.ReadLimitedBytesAsync(response.Content, 1_000_000, deadline.Token).ConfigureAwait(false)
+            ?? throw new InvalidDataException("Dividend response exceeds limit.");
         using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 24 });
         var root = document.RootElement;
         static string Read(JsonElement e, string key) =>
