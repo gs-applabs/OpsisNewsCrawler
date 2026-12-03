@@ -67,7 +67,7 @@ public sealed class AuditNetworkTests
     }
 
     [Fact]
-    public async Task ConfiguredLocalFeedUsesProxyButPublicRouteIsRejectedBeforeConnection()
+    public async Task ConfiguredLocalFeedUsesProxyButPublicHttpRouteIsRejectedBeforeConnection()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -76,7 +76,7 @@ public sealed class AuditNetworkTests
         using var client = new HttpClient(new RedirectGuardHandler(false, proxy));
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            client.GetAsync("https://feeds.example.org/rss", deadline.Token));
+            client.GetAsync("http://feeds.example.org/rss", deadline.Token));
         Assert.False(listener.Pending());
         var server = Task.Run(async () =>
         {
@@ -91,6 +91,45 @@ public sealed class AuditNetworkTests
         }, deadline.Token);
         Assert.Equal("OK", await client.GetStringAsync("http://192.168.1.1/rss", deadline.Token));
         Assert.StartsWith("GET http://192.168.1.1/rss ", await server);
+    }
+
+    [Fact]
+    public async Task PublicHttpsProxyUsesNumericConnectAndDoesNotRetryAfterRefusal()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var proxy = new WebProxy($"http://127.0.0.1:{port}");
+        using var client = new HttpClient(new RedirectGuardHandler(false, proxy));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var server = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptTcpClientAsync(deadline.Token);
+            using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            var first = await reader.ReadLineAsync(deadline.Token);
+            var headers = new List<string>();
+            while (await reader.ReadLineAsync(deadline.Token) is { Length: > 0 } line) headers.Add(line);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"), deadline.Token);
+            return (first, headers);
+        }, deadline.Token);
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://8.8.8.8/rss", deadline.Token));
+        var seen = await server;
+        Assert.Equal("CONNECT 8.8.8.8:443 HTTP/1.1", seen.first);
+        Assert.Equal(new[] { "Host: 8.8.8.8:443" }, seen.headers);
+        Assert.False(listener.Pending());
+    }
+
+    [Fact]
+    public async Task AuthenticatedPublicProxyRemainsBlockedWithoutNetwork()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var proxy = new WebProxy($"http://127.0.0.1:{port}") { Credentials = new NetworkCredential("test", "test") };
+        using var client = new HttpClient(new RedirectGuardHandler(false, proxy));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://8.8.8.8/rss"));
+        Assert.False(listener.Pending());
     }
 
     [Fact]

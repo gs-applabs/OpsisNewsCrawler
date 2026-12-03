@@ -132,18 +132,27 @@ public static partial class EconomicCalendar
     public static async Task<IReadOnlyList<EconomicObservation>> FetchEurostatObservationsAsync(
         CancellationToken ct = default, HttpMessageHandler? handler = null)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(20));
         using var http = CreateDataClient(handler);
+        http.Timeout = Timeout.InfiniteTimeSpan; // the linked per-series deadline also bounds body reads
         http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         async Task<IReadOnlyList<EconomicObservation>> Fetch(string url, string id)
         {
-            using var response = await http.GetAsync(url, deadline.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token).ConfigureAwait(false);
-            if (bytes.Length > 1_000_000) throw new InvalidDataException("Eurostat response exceeds 1 MB.");
-            using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 24 });
-            return ParseEurostatObservations(document.RootElement, id);
+            ct.ThrowIfCancellationRequested();
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(30));
+            try
+            {
+                using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                var bytes = await DownloadPolicy.ReadLimitedBytesAsync(response.Content, 1_000_000, deadline.Token).ConfigureAwait(false)
+                    ?? throw new InvalidDataException("Eurostat response exceeds 1 MB.");
+                using var document = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 24 });
+                return ParseEurostatObservations(document.RootElement, id);
+            }
+            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+            {
+                throw new HttpRequestException($"Eurostat series {id} exceeded its 30-second deadline.", ex);
+            }
         }
         var inflation = await Fetch(EurostatInflationUrl, EurostatInflationSeries).ConfigureAwait(false);
         var unemployment = await Fetch(EurostatUnemploymentUrl, EurostatUnemploymentSeries).ConfigureAwait(false);

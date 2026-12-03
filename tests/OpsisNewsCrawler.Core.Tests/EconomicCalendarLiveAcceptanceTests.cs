@@ -48,7 +48,7 @@ public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output
     public async Task OfficialEurostatDataReturnsBothMonthlySeries()
     {
         if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
         var result = await EconomicCalendar.FetchEurostatObservationsAsync(deadline.Token);
         Assert.Contains(result, o => o.SeriesId == EconomicCalendar.EurostatInflationSeries);
         Assert.Contains(result, o => o.SeriesId == EconomicCalendar.EurostatUnemploymentSeries);

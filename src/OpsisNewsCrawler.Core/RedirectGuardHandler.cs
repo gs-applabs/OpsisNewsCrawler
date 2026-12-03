@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 
 namespace OpsisNewsCrawler.Core;
 
@@ -14,6 +15,7 @@ public sealed class RedirectGuardHandler : DelegatingHandler
 
     private readonly bool publicOnly;
     private readonly IWebProxy? transportProxy;
+    private readonly Lazy<HttpMessageInvoker>? pinnedProxyTransport;
 
     public RedirectGuardHandler() : this(publicOnly: false) { }
 
@@ -30,6 +32,15 @@ public sealed class RedirectGuardHandler : DelegatingHandler
     {
         // Use the same proxy instance for policy and actual transport, rather than a later global default.
         transportProxy = proxy;
+        // A separate transport pool is created only on actual demand. Its callback can
+        // only open a verified-IP CONNECT tunnel through the configured proxy, never a direct socket.
+        pinnedProxyTransport = new Lazy<HttpMessageInvoker>(() => new HttpMessageInvoker(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = false,
+            ConnectCallback = (context, ct) => ConnectThroughProxyAsync(context, proxy, ct)
+        }));
     }
 
     internal static void ValidateProxyRoute(Uri destination, IWebProxy proxy)
@@ -70,6 +81,74 @@ public sealed class RedirectGuardHandler : DelegatingHandler
         }
     }
 
+    // Only anonymous HTTP CONNECT proxies are supported by this restricted route.
+    // Authenticated, SOCKS and HTTPS proxies require a separately verified implementation.
+    private static Uri? PinnedProxyEndpoint(Uri target, IWebProxy proxy)
+    {
+        if (target.Scheme != Uri.UriSchemeHttps || !NetGuard.IsPublicHost(target.IdnHost) ||
+            proxy.IsBypassed(target) || proxy.Credentials is not null) return null;
+        var endpoint = proxy.GetProxy(target);
+        return endpoint is { IsAbsoluteUri: true } && endpoint.Scheme == Uri.UriSchemeHttp &&
+            endpoint != target && string.IsNullOrEmpty(endpoint.UserInfo) &&
+            endpoint.AbsolutePath == "/" && string.IsNullOrEmpty(endpoint.Query) &&
+            string.IsNullOrEmpty(endpoint.Fragment) ? endpoint : null;
+    }
+
+    private static async ValueTask<Stream> ConnectThroughProxyAsync(
+        SocketsHttpConnectionContext context, IWebProxy proxy, CancellationToken ct)
+    {
+        var target = context.InitialRequestMessage.RequestUri ?? throw new HttpRequestException("missing tunnel target");
+        var endpoint = PinnedProxyEndpoint(target, proxy) ?? throw new HttpRequestException("verified proxy route unavailable");
+        if (!string.Equals(context.DnsEndPoint.Host.Trim('[', ']', '.'), target.IdnHost.Trim('[', ']', '.'), StringComparison.OrdinalIgnoreCase) ||
+            context.DnsEndPoint.Port != target.Port)
+            throw new HttpRequestException("unexpected tunnel destination");
+        var addresses = NetGuard.PublicAddresses(await Dns.GetHostAddressesAsync(target.IdnHost, ct).ConfigureAwait(false));
+        // One checked numeric target, no retries or fallback to a proxy-resolved hostname.
+        var address = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? addresses.FirstOrDefault();
+        if (address is null) throw new HttpRequestException("no permitted resolved address for proxy tunnel");
+        var authority = address.AddressFamily == AddressFamily.InterNetworkV6
+            ? $"[{address}]:{target.Port}" : $"{address}:{target.Port}";
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+        NetworkStream? stream = null;
+        try
+        {
+            await socket.ConnectAsync(endpoint.IdnHost, endpoint.Port, ct).ConfigureAwait(false);
+            stream = new NetworkStream(socket, ownsSocket: true);
+            var request = Encoding.ASCII.GetBytes($"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n");
+            await stream.WriteAsync(request, ct).ConfigureAwait(false);
+            // Do not buffer past the CONNECT headers, since the returned stream belongs to TLS.
+            var header = new byte[8192];
+            var count = 0;
+            while (count < header.Length)
+            {
+                if (await stream.ReadAsync(header.AsMemory(count, 1), ct).ConfigureAwait(false) == 0)
+                    throw new HttpRequestException("proxy closed before CONNECT response");
+                count++;
+                if (count >= 4 && header[count - 4] == 13 && header[count - 3] == 10 &&
+                    header[count - 2] == 13 && header[count - 1] == 10) break;
+            }
+            if (count < 4 || header[count - 4] != 13 || header[count - 3] != 10 ||
+                header[count - 2] != 13 || header[count - 1] != 10)
+                throw new HttpRequestException("proxy CONNECT response exceeds header limit");
+            var first = Encoding.ASCII.GetString(header, 0, count).Split("\r\n", 2)[0].Split(' ', 3);
+            if (first.Length < 2 || first[0] is not ("HTTP/1.0" or "HTTP/1.1") || first[1] != "200")
+                throw new HttpRequestException("proxy refused verified-IP CONNECT");
+            // SocketsHttpHandler performs TLS to the original hostname with its standard certificate validation.
+            return stream;
+        }
+        catch
+        {
+            if (stream is not null) stream.Dispose(); else socket.Dispose();
+            throw;
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && pinnedProxyTransport is { IsValueCreated: true }) pinnedProxyTransport.Value.Dispose();
+        base.Dispose(disposing);
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var origin = request.RequestUri ?? throw new InvalidOperationException("request without an address");
@@ -84,10 +163,16 @@ public sealed class RedirectGuardHandler : DelegatingHandler
         while (true)
         {
             var destination = request.RequestUri!;
-            // An HTTP proxy can resolve the hostname itself; the connection callback cannot
-            // certify that target. Fail closed instead of silently bypassing proxy settings.
-            if (transportProxy is not null) ValidateProxyRoute(destination, transportProxy);
-            var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            // Never hand an arbitrary public hostname to a remote-DNS proxy. A supported
+            // HTTPS request can instead tunnel to a locally checked numeric public IP.
+            HttpResponseMessage response;
+            if (transportProxy is not null && PinnedProxyEndpoint(destination, transportProxy) is not null)
+                response = await pinnedProxyTransport!.Value.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            else
+            {
+                if (transportProxy is not null) ValidateProxyRoute(destination, transportProxy);
+                response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            }
             response.RequestMessage ??= request;
             if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
                     or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)

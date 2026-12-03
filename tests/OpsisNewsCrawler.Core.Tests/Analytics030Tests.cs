@@ -215,6 +215,26 @@ public sealed class Analytics030Tests
             new EurostatFixtureHandler(inflation.Replace("EU27_2020", "US"), unemployment)));
     }
 
+    [Fact]
+    public async Task EurostatCancellationDoesNotStartAnotherRequest()
+    {
+        using var cts = new CancellationTokenSource();
+        var handler = new CancelEurostatHandler(cts);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => EconomicCalendar.FetchEurostatObservationsAsync(cts.Token, handler));
+        Assert.Equal(1, handler.Requests);
+    }
+
+    private sealed class CancelEurostatHandler(CancellationTokenSource cts) : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests++;
+            cts.Cancel();
+            return Task.FromCanceled<HttpResponseMessage>(ct);
+        }
+    }
+
     private sealed class EurostatFixtureHandler(string inflation, string unemployment) : HttpMessageHandler
     {
         public int Requests { get; private set; }
