@@ -748,5 +748,18 @@
   "guide.intelligence": "Créez et activez des listes de mots-clés. Le centre d'actualités propose des articles groupés, la comparaison des sources, des chronologies, des analyses, la recherche d'archives et des synthèses HTML. Les comparaisons sont des indices, pas des vérifications.",
   "plugin.inactive.safeMode": "Crawler est désactivé en mode sans échec d’Opsis.",
   "plugin.inactive.standalone": "Crawler fonctionne en mode autonome. Fermez-le puis choisissez Ouvrir Crawler.",
-  "plugin.inactive.stopped": "Crawler est inactif. Choisissez Ouvrir Crawler dans le menu."
+  "plugin.inactive.stopped": "Crawler est inactif. Choisissez Ouvrir Crawler dans le menu.",
+  "calendar.import.metadata": "Classer le calendrier local",
+  "calendar.import.source": "Source (saisie par l’utilisateur)",
+  "calendar.import.country": "Pays ou région",
+  "calendar.import.category": "Catégorie d’événement",
+  "calendar.category.all": "Toutes les catégories",
+  "calendar.category.other": "Autre / non classé",
+  "calendar.category.macro": "Macroéconomie",
+  "calendar.category.results": "Résultats d’entreprise",
+  "calendar.category.ex": "Dividende : détachement",
+  "calendar.category.pay": "Dividende : paiement",
+  "calendar.import.cancel": "Annuler",
+  "guide.calendar.candidate": "Calendrier économique : dates BLS/Eurostat gratuites, dividendes déclarés de titres cotés aux États-Unis, import JSON/ICS local avec source, pays et catégorie. Analyses → Indicateurs : graphiques mensuels. Aucune clé API pour ces sources. Les dates de publication ne sont pas les dates futures de résultats.",
+  "history.candidate": "Version candidate non publiée après 0.30.1 : sources sans clé, import classé, graphiques mensuels, stockage limité et protection en cas de refus d’accès."
 }

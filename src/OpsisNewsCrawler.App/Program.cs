@@ -9,6 +9,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Only the explicit CI probe reads this timestamp; no production telemetry.
+        var startupTimestamp = args.Contains("--resource-soak") ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
         if (args.Length > 0 && args[0] == UpdateHelper.Switch) return UpdateHelper.Run(args[1..]);   // the update helper: no window, no script engine
         if (Array.IndexOf(args, "--make-icon") is >= 0 and var iconAt && iconAt + 1 < args.Length)
         {
@@ -210,6 +212,19 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
 
+        // Publish the PID-scoped shutdown event before host initialization, which
+        // can take longer on a cold machine even when the bars stay hidden.
+        // If a nested startup message pump delivers the request before the tray
+        // and host are ready, defer normal teardown until initialization finishes.
+        Action? shutdownWhenReady = null;
+        bool shutdownPending = false;
+        using var shutdownListener = InstallerShutdownListener.TryCreate(
+            SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext(), () =>
+            {
+                if (shutdownWhenReady is { } close) close();
+                else shutdownPending = true;
+            });
+
         var configAt = Array.IndexOf(args, "--config");
         using var host = new TickerHost(configAt >= 0 && configAt + 1 < args.Length ? args[configAt + 1] : null);
         var settings = new Lazy<SettingsForm>(() => new SettingsForm(host));
@@ -275,10 +290,15 @@ internal static class Program
         {
             if (exiting) return;
             exiting = true;
-            if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
-            host.Stop();
-            tray.Visible = false;
-            context.ExitThread();
+            try
+            {
+                if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
+            }
+            finally
+            {
+                try { host.Stop(); }
+                finally { tray.Visible = false; context.ExitThread(); }
+            }
         }
         var menuExit = menu.Items.Add(Loc.T("tray.exit"), null, (_, _) => RequestExit());
         tray.ContextMenuStrip = menu;
@@ -386,11 +406,15 @@ internal static class Program
         if (probeAt >= 0 && probeAt + 2 < args.Length && configArgAt >= 0 &&
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
             int.TryParse(args[probeAt + 2], out var seconds))
-            probe = new ResourceProbe(host, args[probeAt + 1], seconds);
-        // No MainForm.Show: disabled bars stay hidden.
-        using var shutdownListener = InstallerShutdownListener.TryCreate(
-            SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext(), RequestExit);
-        try { Application.Run(context); }
+            probe = new ResourceProbe(host, args[probeAt + 1], seconds, startupTimestamp);
+        // No MainForm.Show: disabled bars stay hidden. The same normal shutdown
+        // path handles requests received before the application message loop.
+        shutdownWhenReady = RequestExit;
+        try
+        {
+            if (shutdownPending) RequestExit();
+            else Application.Run(context);
+        }
         finally
         {
             if (settings.IsValueCreated) settings.Value.FlushPendingChanges();

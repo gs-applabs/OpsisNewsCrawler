@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using OpsisNewsCrawler.Core;
 using Xunit;
 
@@ -34,6 +36,111 @@ public sealed class AuditNetworkTests
         var s = new Script(u => u.Host == "feeds.example.com" ? Redirect(target) : new HttpResponseMessage(HttpStatusCode.OK));
         await Assert.ThrowsAsync<HttpRequestException>(() => Client(s).GetAsync("https://feeds.example.com/rss"));
         Assert.Single(s.Seen);   // the local address was never contacted
+    }
+
+    [Fact]
+    public async Task AssetClientNeverContactsExplicitLocalOrigin()
+    {
+        var s = new Script(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var client = new HttpClient(new RedirectGuardHandler(s, publicOnly: true));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("http://127.0.0.1/icon"));
+        Assert.Empty(s.Seen);
+    }
+
+    [Fact]
+    public void ResolvedAddressCandidatesExcludePrivateAndEmbeddedPrivateAddresses()
+    {
+        var addresses = new[] { "127.0.0.1", "10.0.0.2", "::ffff:192.168.1.1", "8.8.8.8", "2606:4700:4700::1111" }.Select(IPAddress.Parse);
+        Assert.Equal(new[] { IPAddress.Parse("8.8.8.8"), IPAddress.Parse("2606:4700:4700::1111") }, NetGuard.PublicAddresses(addresses));
+        Assert.Empty(NetGuard.PublicAddresses(new[] { IPAddress.Loopback, IPAddress.IPv6Loopback }));
+    }
+
+    [Fact]
+    public void ProxyPolicyRejectsUnverifiablePublicRoutesWithoutBypassingConfiguredProxy()
+    {
+        var proxy = new WebProxy("http://127.0.0.1:8080");
+        var publicUri = new Uri("https://feeds.example.org/rss");
+        Assert.Throws<HttpRequestException>(() => RedirectGuardHandler.ValidateProxyRoute(publicUri, proxy));
+        RedirectGuardHandler.ValidateProxyRoute(new Uri("http://192.168.1.1/rss"), proxy);
+        proxy.BypassList = new[] { @"^https://feeds\.example\.org" };
+        RedirectGuardHandler.ValidateProxyRoute(publicUri, proxy);
+    }
+
+    [Fact]
+    public async Task ConfiguredLocalFeedUsesProxyButPublicHttpRouteIsRejectedBeforeConnection()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var proxy = new WebProxy($"http://127.0.0.1:{port}");
+        using var client = new HttpClient(new RedirectGuardHandler(false, proxy));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            client.GetAsync("http://feeds.example.org/rss", deadline.Token));
+        Assert.False(listener.Pending());
+        var server = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptTcpClientAsync(deadline.Token);
+            using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            var first = await reader.ReadLineAsync(deadline.Token);
+            while (await reader.ReadLineAsync(deadline.Token) is { Length: > 0 }) { }
+            var response = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+            await stream.WriteAsync(response, deadline.Token);
+            return first;
+        }, deadline.Token);
+        Assert.Equal("OK", await client.GetStringAsync("http://192.168.1.1/rss", deadline.Token));
+        Assert.StartsWith("GET http://192.168.1.1/rss ", await server);
+    }
+
+    [Fact]
+    public async Task PublicHttpsProxyUsesNumericConnectAndDoesNotRetryAfterRefusal()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var proxy = new WebProxy($"http://127.0.0.1:{port}");
+        using var client = new HttpClient(new RedirectGuardHandler(false, proxy));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var server = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptTcpClientAsync(deadline.Token);
+            using var stream = connection.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            var first = await reader.ReadLineAsync(deadline.Token);
+            var headers = new List<string>();
+            while (await reader.ReadLineAsync(deadline.Token) is { Length: > 0 } line) headers.Add(line);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"), deadline.Token);
+            return (first, headers);
+        }, deadline.Token);
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://8.8.8.8/rss", deadline.Token));
+        var seen = await server;
+        Assert.Equal("CONNECT 8.8.8.8:443 HTTP/1.1", seen.first);
+        Assert.Equal(new[] { "Host: 8.8.8.8:443" }, seen.headers);
+        Assert.False(listener.Pending());
+    }
+
+    [Fact]
+    public async Task AuthenticatedPublicProxyRemainsBlockedWithoutNetwork()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var proxy = new WebProxy($"http://127.0.0.1:{port}") { Credentials = new NetworkCredential("test", "test") };
+        using var client = new HttpClient(new RedirectGuardHandler(false, proxy));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://8.8.8.8/rss"));
+        Assert.False(listener.Pending());
+    }
+
+    [Fact]
+    public async Task CredentialBearingOriginIsRejectedBeforeTransport()
+    {
+        var handler = new Script(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        using var client = Client(handler);
+        const string address = "https://user:pass@feeds.example.org/rss";
+        Assert.False(NetGuard.IsPublicHttpUrl(address));
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(address));
+        Assert.Empty(handler.Seen);
     }
 
     [Fact]

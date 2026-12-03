@@ -40,8 +40,9 @@ public sealed class SuiteCatalogStore
         try
         {
             var path = Path.Combine(dataDir, FileName);
-            if (!File.Exists(path) || new FileInfo(path).Length > SuiteCatalog.MaxBytes) return null;
-            return SuiteCatalog.TryParse(File.ReadAllText(path), out var c, out _) ? c : null;
+            if (!File.Exists(path)) return null;
+            var text = BoundedLocalFile.ReadText(path, SuiteCatalog.MaxBytes);
+            return text is not null && SuiteCatalog.TryParse(text, out var c, out _) ? c : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -54,7 +55,7 @@ public sealed class SuiteCatalogStore
         try
         {
             var stamp = Path.Combine(dataDir, StampName);
-            return File.Exists(stamp) && DateTimeOffset.TryParse(File.ReadAllText(stamp), out var at) && now() - at < MaxAge;
+            return File.Exists(stamp) && DateTimeOffset.TryParse(BoundedLocalFile.ReadText(stamp, 4096), out var at) && now() - at < MaxAge;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

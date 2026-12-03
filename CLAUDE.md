@@ -12,6 +12,9 @@ comments stay in English; UI strings are bilingual "Ελληνικά / English".
 - Current release is 0.30.1 (tag `v0.30.1`, merge `b6cb8697`, published 2026-11-28); start new work from `main`. Read the current source ownership/backlog cross-check at the top of CHANGELOG.md before changing code; do not treat historical PR #7/#8 or pre-P2 status as current. Check exact refs, existing service owner and regression coverage. Review the CI source-overlap report before any new implementation; lexical matches require manual review, not automatic deletion. Release gates passed in CI (CHANGELOG 0.30.1); physical-machine acceptance remains open.
 - The current canonical development journal is `CHANGELOG.md`; do not create or link new dated progress/handoff files. Keep source documentation (`docs/DATA-SOURCES.md`, `docs/SECURITY.md`, etc.) separate from progress history.
 
+## Mandatory free-source rule (owner correction, 2026-12-01)
+- Use only genuinely free data sources with no API key, account, trial, subscription or required payment. A public keyless API is allowed; do not mistake a free account tier for a free source. No credential fields, embedded keys, shared paid accounts or bypass of provider restrictions. Verify public endpoint and permission/limits before integration. Keep unverified coverage explicitly open and preserve local file imports and official source links.
+
 ## Mandatory pre-implementation cross-check (owner rule, permanent)
 Before EVERY new feature, fix, refactor or Mega Pass:
 1. Read the current CHANGELOG ownership ledger, current requirements and exact Git refs. Review actual CI/overlap evidence and do not call historical or staged work released.
