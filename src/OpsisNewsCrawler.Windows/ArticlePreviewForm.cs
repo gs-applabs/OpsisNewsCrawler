@@ -54,7 +54,7 @@ internal sealed class ArticlePreviewForm : Form
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient(new OpsisNewsCrawler.Core.RedirectGuardHandler()) { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = MaxImageBytes };
+        var client = new HttpClient(new OpsisNewsCrawler.Core.RedirectGuardHandler(publicOnly: true)) { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = MaxImageBytes };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; OpsisNewsCrawler/0.6)");
         return client;
     }
@@ -135,8 +135,8 @@ internal sealed class ArticlePreviewForm : Form
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is > MaxImageBytes) throw new InvalidDataException("image too large");
 
-            var data = await response.Content.ReadAsByteArrayAsync(token);
-            if (data.Length > MaxImageBytes) throw new InvalidDataException("image too large");
+            var data = await DownloadPolicy.ReadLimitedBytesAsync(response.Content, MaxImageBytes, token);
+            if (data is null) throw new InvalidDataException("image too large");
 
             using var ms = new MemoryStream(data);
             using var decoded = Image.FromStream(ms);

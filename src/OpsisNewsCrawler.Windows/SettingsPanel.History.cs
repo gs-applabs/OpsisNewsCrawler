@@ -68,7 +68,7 @@ public sealed partial class SettingsPanel
     private void OnHistoryRetry(object? sender, EventArgs e)
     {
         historyRetry.Stop();
-        if (IsDisposed || Disposing || ++historyRetries > 10) return;
+        if (IsDisposed || Disposing || !PageVisible("historyFeed") || ++historyRetries > 10) return;
         RefreshHistoryPreview();
     }
 
@@ -103,7 +103,8 @@ public sealed partial class SettingsPanel
 
     private void RefreshHistoryPreview()
     {
-        if (historyPreview is null || historyStatus is null) return;
+        if (!PageVisible("historyFeed") || historyPreview is null || historyPreview.IsDisposed || historyStatus is null) return;
+        historyRetry.Stop();
         historyPreview.ClearRows();
         if (historyFeeds.Count == 0)
         {

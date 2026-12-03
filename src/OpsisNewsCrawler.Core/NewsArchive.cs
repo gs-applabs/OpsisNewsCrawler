@@ -24,6 +24,7 @@ public sealed class NewsArchive
     private readonly List<ArticleChange> changes = new();
     private DateTimeOffset lastWrite = DateTimeOffset.MinValue;
     private bool dirty;
+    private bool saveBlocked;
     private NewsSearch.ArchiveIndex? searchIndex;
 
     public static string DefaultPath => Path.Combine(
@@ -92,7 +93,7 @@ public sealed class NewsArchive
         lock (gate)
         {
             stories.Clear(); changes.Clear(); searchIndex = null; dirty = false;
-            try { File.Delete(path); }
+            try { File.Delete(path); saveBlocked = false; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
@@ -108,6 +109,7 @@ public sealed class NewsArchive
 
     private void Write(DateTimeOffset now)
     {
+        if (saveBlocked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -126,13 +128,8 @@ public sealed class NewsArchive
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists || info.Length > MaxFileBytes) return;
-            var bytes = BoundedLocalFile.Read(path, MaxFileBytes);
-            if (bytes is null) return;
-            // Keep the existing BOM/encoding compatibility while bounding actual bytes read.
-            using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
-            var data = JsonSerializer.Deserialize<File_>(reader.ReadToEnd());
-            if (data is null) return;
+            if (!info.Exists) return;
+            var data = BoundedLocalFile.ReadJson<File_>(path, MaxFileBytes) ?? throw new JsonException("archive cannot be null");
             foreach (var s in (data.Stories ?? new()).Where(s => s is not null &&
                 NetGuard.IsPublicHttpUrl(s.Url) && !string.IsNullOrWhiteSpace(s.Title)).Take(MaxItems))
                 stories[s.Url] = s with
@@ -145,9 +142,10 @@ public sealed class NewsArchive
                 !string.IsNullOrWhiteSpace(c.NewTitle)).TakeLast(MaxChanges));
             Prune(DateTimeOffset.UtcNow);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
-            // A damaged archive is simply empty.
+            // Retain original data until explicit clear; do not overwrite damaged or oversized archives.
+            saveBlocked = true;
         }
     }
 }

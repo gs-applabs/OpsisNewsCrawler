@@ -140,4 +140,26 @@ public sealed class NewsIntelligenceTests
         Assert.Equal(3, NewsSearch.Find(news, new NewsQuery()).Count);
         Assert.True(NewsSearch.Find(Enumerable.Range(0, 1000).Select(i => Item("Earthquake " + i, "x.example", Now)), new NewsQuery("earthquake")).Count <= NewsSearch.MaxResults);
     }
+    [Fact]
+    public void ArchiveSearchSnapshotTracksEditsAndClear()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var archive = new NewsArchive(Path.Combine(dir, "archive.json"));
+            var now = DateTimeOffset.UtcNow;
+            var first = new NewsItem("Σεισμός στην Κρήτη", "https://example.org/a", "A", now, "Νέα ενημέρωση");
+            archive.Observe(new[] { first }, now);
+            Assert.Single(archive.Search(new NewsQuery("σεισμος κρητη")));
+            Assert.Single(archive.Search(new NewsQuery("ενημερωση")));
+            archive.Observe(new[] { first with { Title = "Πυρκαγιά στην Κρήτη" } }, now.AddMinutes(1));
+            Assert.Empty(archive.Search(new NewsQuery("σεισμος")));
+            Assert.Single(archive.Search(new NewsQuery("πυρκαγια κρητη")));
+            archive.Clear();
+            Assert.Empty(archive.Search(new NewsQuery()));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
 }

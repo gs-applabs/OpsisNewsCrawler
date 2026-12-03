@@ -54,6 +54,25 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void SeriesAcceptsActualQuoteStoreDatesAndMixedLegacyDates()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "quotes.json");
+        try
+        {
+            var store = new QuoteStore(path);
+            store.Record("X", "20261125", 10m);
+            store.Record("X", "20261126", 12m);
+            store.Save();
+            var candles = new QuoteStore(path).Candles("X").Concat(new[] { new Candle("2026-11-26", 12, 12, 12, 12, true) });
+            var series = MarketMetrics.Series(candles);
+            Assert.Equal(new[] { new DateOnly(2026, 11, 25), new DateOnly(2026, 11, 26) }, series.Select(p => p.Day));
+            Assert.Equal(new[] { 10m, 12m }, series.Select(p => p.Close));
+            Assert.Equal(0d, MarketMetrics.MaxDrawdown(series)!.Percent);
+        }
+        finally { if (Directory.Exists(Path.GetDirectoryName(path))) Directory.Delete(Path.GetDirectoryName(path)!, true); }
+    }
+
+    [Fact]
     public void VolatilityNeedsEnoughSamplesAndIsZeroForAFlatSeries()
     {
         Assert.Null(MarketMetrics.AnnualisedVolatility(Closes(10, 11, 12)));

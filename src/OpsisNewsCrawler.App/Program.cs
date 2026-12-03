@@ -9,6 +9,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Only the explicit CI probe reads this timestamp; no production telemetry.
+        var startupTimestamp = args.Contains("--resource-soak") ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
         if (args.Length > 0 && args[0] == UpdateHelper.Switch) return UpdateHelper.Run(args[1..]);   // the update helper: no window, no script engine
         if (Array.IndexOf(args, "--make-icon") is >= 0 and var iconAt && iconAt + 1 < args.Length)
         {
@@ -288,10 +290,15 @@ internal static class Program
         {
             if (exiting) return;
             exiting = true;
-            if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
-            host.Stop();
-            tray.Visible = false;
-            context.ExitThread();
+            try
+            {
+                if (settings.IsValueCreated) settings.Value.FlushPendingChanges();
+            }
+            finally
+            {
+                try { host.Stop(); }
+                finally { tray.Visible = false; context.ExitThread(); }
+            }
         }
         var menuExit = menu.Items.Add(Loc.T("tray.exit"), null, (_, _) => RequestExit());
         tray.ContextMenuStrip = menu;
@@ -399,7 +406,7 @@ internal static class Program
         if (probeAt >= 0 && probeAt + 2 < args.Length && configArgAt >= 0 &&
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
             int.TryParse(args[probeAt + 2], out var seconds))
-            probe = new ResourceProbe(host, args[probeAt + 1], seconds);
+            probe = new ResourceProbe(host, args[probeAt + 1], seconds, startupTimestamp);
         // No MainForm.Show: disabled bars stay hidden. The same normal shutdown
         // path handles requests received before the application message loop.
         shutdownWhenReady = RequestExit;

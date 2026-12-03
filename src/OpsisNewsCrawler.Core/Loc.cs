@@ -135,7 +135,7 @@ public static class Loc
     {
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
+            return BoundedLocalFile.ReadJson<Dictionary<string, string>>(path, 8 * 1024 * 1024);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {

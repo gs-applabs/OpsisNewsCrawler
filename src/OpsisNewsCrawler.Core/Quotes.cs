@@ -98,7 +98,7 @@ public sealed class QuoteInstrument
 public readonly record struct Candle(string Day, decimal Open, decimal High, decimal Low, decimal Close, bool Exact);
 
 /// <summary>Remembers the last price of each instrument per day, to know the previous close (the sources give no history).</summary>
-public sealed class QuoteStore
+public sealed partial class QuoteStore
 {
     private readonly string path;
     private readonly Dictionary<string, SortedDictionary<string, decimal>> days = new(StringComparer.OrdinalIgnoreCase);
@@ -108,6 +108,8 @@ public sealed class QuoteStore
     private readonly string backfillPath;
     private readonly Dictionary<string, string> backfill = new(StringComparer.OrdinalIgnoreCase);
     private bool daysDirty, candlesDirty, backfillDirty;
+    private bool daysBlocked, candlesBlocked, backfillBlocked;
+    private const int MaxHistoryBytes = 64 * 1024 * 1024;
     private DateTimeOffset lastSaveAttempt = DateTimeOffset.MinValue;
     public static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(1);
 
@@ -123,20 +125,33 @@ public sealed class QuoteStore
         try
         {
             if (!File.Exists(this.path)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, decimal>>>(File.ReadAllText(this.path));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, Dictionary<string, decimal>>>(this.path, MaxHistoryBytes);
             if (data is null) return;
-            foreach (var (code, perDay) in data) days[code] = new SortedDictionary<string, decimal>(perDay, StringComparer.Ordinal);
+            foreach (var (code, perDay) in data)
+            {
+                if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
+                var series = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+                foreach (var (day, close) in perDay.Where(p => !string.IsNullOrWhiteSpace(p.Key))
+                    .OrderBy(p => p.Key, StringComparer.Ordinal).TakeLast(130))
+                    series[day] = close;
+                if (series.Count > 0) days[code] = series;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            daysBlocked = RecoveryBlocked(this.path, ex);
         }
     }
+
+    private static bool RecoveryBlocked(string file, Exception ex) =>
+        ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(file);
 
     /// <summary>Last price seen on a given day (yyyyMMdd).</summary>
     public void Record(string code, string day, decimal price)
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!days.TryGetValue(code, out var perDay)) days[code] = perDay = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
             if (!perDay.TryGetValue(day, out var previousPrice) || previousPrice != price)
             { perDay[day] = price; daysDirty = true; }
@@ -158,6 +173,7 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!candles.TryGetValue(code, out var cs)) candles[code] = cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
             var next = new Candle(day, open, high, low, close, true);
             if (!cs.TryGetValue(day, out var existing) || existing != next)
@@ -172,7 +188,8 @@ public sealed class QuoteStore
         lock (gate)
         {
             var result = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
-            if (days.TryGetValue(code, out var closes))
+            var (closes, cs) = ReadSeries(code);
+            if (closes is not null)
             {
                 decimal? prev = null;
                 foreach (var (day, close) in closes)
@@ -182,19 +199,41 @@ public sealed class QuoteStore
                     prev = close;
                 }
             }
-            if (candles.TryGetValue(code, out var cs)) foreach (var (day, c) in cs) result[day] = c;
+            if (cs is not null) foreach (var (day, c) in cs) result[day] = c;
             return result.Values.ToList();
         }
     }
 
+    /// <summary>Count the same union as Candles without constructing a sorted snapshot.</summary>
+    public int CandleCount(string code)
+    {
+        lock (gate)
+        {
+            if (!days.ContainsKey(code) && !candles.ContainsKey(code) && coldCounts.TryGetValue(code, out var cachedCount)) return cachedCount;
+            var (closes, cs) = ReadSeries(code);
+            if (closes is null) return cs?.Count ?? 0;
+            if (cs is null) return closes.Count;
+            var count = cs.Count;
+            foreach (var day in closes.Keys)
+                if (!cs.ContainsKey(day)) count++;
+            return count;
+        }
+    }
+
     /// <summary>The day (yyyyMMdd) history was last asked for from an optional history source, or null.</summary>
-    public string? BackfillDay(string code) { lock (gate) return backfill.GetValueOrDefault(code); }
+    public string? BackfillDay(string code)
+    {
+        lock (gate) return backfill.GetValueOrDefault(code) ?? ReadCold(code)?.Backfill;
+    }
 
     public void MarkBackfill(string code, string day)
     {
         lock (gate)
+        {
+            RestoreColdForWrite(code);
             if (!backfill.TryGetValue(code, out var old) || old != day)
             { backfill[code] = day; backfillDirty = true; }
+        }
     }
 
     /// <summary>Adds days from a history source: exact candles from the trade file are kept, other days are added or replaced; closes are added where missing.</summary>
@@ -202,6 +241,7 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!candles.TryGetValue(code, out var cs)) candles[code] = cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
             if (!days.TryGetValue(code, out var closes)) days[code] = closes = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
             foreach (var c in incoming)
@@ -220,39 +260,45 @@ public sealed class QuoteStore
         try
         {
             if (File.Exists(backfillPath))
-                foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(backfillPath)) ?? new()) backfill[k] = v;
+                foreach (var (k, v) in BoundedLocalFile.ReadJson<Dictionary<string, string>>(backfillPath, MaxHistoryBytes) ?? new())
+                    if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v)) backfill[k] = v;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            backfillBlocked = RecoveryBlocked(backfillPath, ex);
         }
         try
         {
             if (!File.Exists(candlePath)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, decimal[]>>>(File.ReadAllText(candlePath));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, Dictionary<string, decimal[]>>>(candlePath, MaxHistoryBytes);
             if (data is null) return;
             foreach (var (code, perDay) in data)
             {
+                if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
                 var cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
-                foreach (var (day, v) in perDay)
-                    if (v.Length >= 5) cs[day] = new Candle(day, v[0], v[1], v[2], v[3], v[4] != 0);
-                candles[code] = cs;
+                foreach (var (day, v) in perDay.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    if (!string.IsNullOrWhiteSpace(day) && v is { Length: >= 5 })
+                        cs[day] = new Candle(day, v[0], v[1], v[2], v[3], v[4] != 0);
+                while (cs.Count > 400) cs.Remove(cs.Keys.First());
+                if (cs.Count > 0) candles[code] = cs;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            candlesBlocked = RecoveryBlocked(candlePath, ex);
         }
     }
 
     /// <summary>The stored closing prices of an instrument, oldest first (up to about 130 days, kept as the program runs).</summary>
     public IReadOnlyList<decimal> History(string code)
     {
-        lock (gate) return days.TryGetValue(code, out var perDay) ? perDay.Values.ToList() : new List<decimal>();
+        lock (gate) return ReadSeries(code).Closes?.Values.ToList() ?? new List<decimal>();
     }
 
     /// <summary>The codes of every instrument that has stored prices.</summary>
     public IReadOnlyList<string> Codes()
     {
-        lock (gate) return days.Keys.Concat(candles.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        lock (gate) return days.Keys.Concat(candles.Keys).Concat(ColdCodes()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Last price of the latest day before <paramref name="day"/>, or null.</summary>
@@ -260,7 +306,8 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
-            if (!days.TryGetValue(code, out var perDay)) return null;
+            var perDay = ReadSeries(code).Closes;
+            if (perDay is null) return null;
             var before = perDay.Keys.Where(k => string.CompareOrdinal(k, day) < 0).LastOrDefault();
             return before is null ? null : perDay[before];
         }
@@ -282,18 +329,18 @@ public sealed class QuoteStore
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 // Hold the store gate through the commit so concurrent providers cannot overwrite a newer snapshot.
-                if (daysDirty)
+                if (daysDirty && !daysBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(path, JsonSerializer.Serialize(days));
                     daysDirty = false;
                 }
-                if (candlesDirty)
+                if (candlesDirty && !candlesBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(candlePath, JsonSerializer.Serialize(candles.ToDictionary(kv => kv.Key,
                         kv => kv.Value.ToDictionary(d => d.Key, d => new[] { d.Value.Open, d.Value.High, d.Value.Low, d.Value.Close, d.Value.Exact ? 1m : 0m }))));
                     candlesDirty = false;
                 }
-                if (backfillDirty)
+                if (backfillDirty && !backfillBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(backfillPath, JsonSerializer.Serialize(backfill));
                     backfillDirty = false;
