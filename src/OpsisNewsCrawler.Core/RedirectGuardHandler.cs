@@ -43,9 +43,14 @@ public sealed class RedirectGuardHandler : DelegatingHandler
         }));
     }
 
+    // The Windows system proxy (automatic detection, no proxy for this address) never reports "bypassed": it answers
+    // with no proxy, or with the address itself, and the transport then connects directly through the checked callback.
+    private static bool UsesNoProxy(Uri destination, IWebProxy proxy) =>
+        proxy.IsBypassed(destination) || proxy.GetProxy(destination) is not { } via || via == destination;
+
     internal static void ValidateProxyRoute(Uri destination, IWebProxy proxy)
     {
-        if (NetGuard.IsPublicHost(destination.IdnHost) && !proxy.IsBypassed(destination))
+        if (NetGuard.IsPublicHost(destination.IdnHost) && !UsesNoProxy(destination, proxy))
             throw new HttpRequestException("public destination cannot be verified through the configured proxy");
     }
 
@@ -92,12 +97,12 @@ public sealed class RedirectGuardHandler : DelegatingHandler
     internal static ProxyRoute ClassifyProxyRoute(Uri target, IWebProxy proxy, out Uri? endpoint)
     {
         endpoint = null;
-        if (!NetGuard.IsPublicHost(target.IdnHost) || proxy.IsBypassed(target)) return ProxyRoute.DirectOrLocal;
+        if (!NetGuard.IsPublicHost(target.IdnHost) || UsesNoProxy(target, proxy)) return ProxyRoute.DirectOrLocal;
         if (target.Scheme != Uri.UriSchemeHttps) return ProxyRoute.PublicHttpBlocked;
         if (proxy.Credentials is not null) return ProxyRoute.ConfiguredCredentialsBlocked;
         var candidate = proxy.GetProxy(target);
         if (candidate is not { IsAbsoluteUri: true } || candidate.Scheme != Uri.UriSchemeHttp ||
-            candidate == target || !string.IsNullOrEmpty(candidate.UserInfo) ||
+            !string.IsNullOrEmpty(candidate.UserInfo) ||
             candidate.AbsolutePath != "/" || !string.IsNullOrEmpty(candidate.Query) ||
             !string.IsNullOrEmpty(candidate.Fragment)) return ProxyRoute.UnsupportedEndpointBlocked;
         endpoint = candidate;

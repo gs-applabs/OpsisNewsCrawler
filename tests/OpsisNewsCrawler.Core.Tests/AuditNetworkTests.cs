@@ -55,6 +55,35 @@ public sealed class AuditNetworkTests
         Assert.Empty(NetGuard.PublicAddresses(new[] { IPAddress.Loopback, IPAddress.IPv6Loopback }));
     }
 
+    private sealed class SystemStyleProxy(Func<Uri, Uri?> answer) : IWebProxy
+    {
+        public ICredentials? Credentials { get; set; }
+        public Uri? GetProxy(Uri destination) => answer(destination);
+        public bool IsBypassed(Uri host) => false;   // as the Windows system proxy does
+    }
+
+    [Theory]
+    [InlineData("https://feeds.example.org/rss", false)]
+    [InlineData("https://feeds.example.org/rss", true)]
+    [InlineData("http://feeds.example.org/rss", false)]
+    public void ASystemProxyWithNoProxyForTheAddressIsADirectRoute(string address, bool answersWithTheAddress)
+    {
+        var target = new Uri(address);
+        var proxy = new SystemStyleProxy(u => answersWithTheAddress ? u : null);
+        Assert.Equal(RedirectGuardHandler.ProxyRoute.DirectOrLocal, RedirectGuardHandler.ClassifyProxyRoute(target, proxy, out var endpoint));
+        Assert.Null(endpoint);
+        RedirectGuardHandler.ValidateProxyRoute(target, proxy);
+    }
+
+    [Fact]
+    public void ASystemProxyThatNamesAProxyIsStillNotBypassed()
+    {
+        var target = new Uri("https://feeds.example.org/rss");
+        var proxy = new SystemStyleProxy(_ => new Uri("http://127.0.0.1:8080"));
+        Assert.Equal(RedirectGuardHandler.ProxyRoute.PinnedAnonymousHttp, RedirectGuardHandler.ClassifyProxyRoute(target, proxy, out _));
+        Assert.Throws<HttpRequestException>(() => RedirectGuardHandler.ValidateProxyRoute(target, proxy));
+    }
+
     [Fact]
     public void ProxyPolicyRejectsUnverifiablePublicRoutesWithoutBypassingConfiguredProxy()
     {
