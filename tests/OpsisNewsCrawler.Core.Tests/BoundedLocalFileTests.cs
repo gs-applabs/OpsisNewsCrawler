@@ -31,4 +31,19 @@ public sealed class BoundedLocalFileTests
         var probe = Path.Combine(Path.GetTempPath(), "isolated-crawler");
         Assert.Equal(probe, CrawlerDataPaths.Resolve(probe));
     }
+    [Fact]
+    public void JsonReadRejectsOversizeAndSupportsBom()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "[1,2,3]", new System.Text.UTF8Encoding(true));
+            Assert.Throws<System.Text.Json.JsonException>(() => BoundedLocalFile.ReadJson<int[]>(path, 4));
+            Assert.Equal(new[] { 1, 2, 3 }, BoundedLocalFile.ReadJson<int[]>(path, 64));
+            File.WriteAllText(path, "[4]", System.Text.Encoding.Unicode);
+            Assert.Equal(new[] { 4 }, BoundedLocalFile.ReadJson<int[]>(path, 64));
+        }
+        finally { File.Delete(path); }
+    }
+
 }

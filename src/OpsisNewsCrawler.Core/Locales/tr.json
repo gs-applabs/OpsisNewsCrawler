@@ -748,5 +748,18 @@
   "guide.intelligence": "Anahtar kelime listeleri oluşturup etkinleştirin. Haber merkezi gruplanmış haberler, kaynak karşılaştırması, zaman çizelgesi, analiz, arşiv araması ve HTML özetleri sunar. Karşılaştırmalar ipucudur, doğruluk kontrolü değildir.",
   "plugin.inactive.safeMode": "Crawler, Opsis Güvenli Modunda devre dışı.",
   "plugin.inactive.standalone": "Bağımsız Crawler çalışıyor. Kapatın ve Crawler'ı Aç seçeneğini belirleyin.",
-  "plugin.inactive.stopped": "Crawler etkin değil. Menüden Crawler'ı Aç seçeneğini belirleyin."
+  "plugin.inactive.stopped": "Crawler etkin değil. Menüden Crawler'ı Aç seçeneğini belirleyin.",
+  "calendar.import.metadata": "Yerel takvimi sınıflandır",
+  "calendar.import.source": "Kaynak (kullanıcı tarafından)",
+  "calendar.import.country": "Ülke veya bölge",
+  "calendar.import.category": "Etkinlik kategorisi",
+  "calendar.category.all": "Tüm kategoriler",
+  "calendar.category.other": "Diğer / sınıflandırılmamış",
+  "calendar.category.macro": "Makroekonomi",
+  "calendar.category.results": "Şirket sonuçları",
+  "calendar.category.ex": "Temettü: hak kullanım tarihi",
+  "calendar.category.pay": "Temettü: ödeme",
+  "calendar.import.cancel": "İptal",
+  "guide.calendar.candidate": "Ekonomik takvim: ücretsiz BLS/Eurostat takvimleri, ABD'de işlem gören menkul kıymetlerin açıklanan temettüleri, kaynak, ülke ve kategori ile yerel JSON/ICS içe aktarma. Analiz → Göstergeler: aylık grafikler. Bu kaynaklar API anahtarı istemez. Yayın tarihleri gelecekteki sonuç açıklama tarihleri değildir.",
+  "history.candidate": "0.30.1 sonrası yayımlanmamış aday: anahtarsız kaynaklar, sınıflandırılmış takvim, aylık grafikler, depolama sınırı ve erişim reddi koruması."
 }

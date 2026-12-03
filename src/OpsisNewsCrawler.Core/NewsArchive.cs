@@ -15,6 +15,7 @@ public sealed record ArchivedStory(string Title, string Url, string Source, Date
 public sealed class NewsArchive
 {
     public const int MaxItems = 5000, RetentionDays = 30, MaxChanges = 200;
+    private const int MaxFileBytes = 32 * 1024 * 1024;
     public static readonly TimeSpan WriteInterval = TimeSpan.FromMinutes(10);
 
     private readonly string path;
@@ -23,6 +24,8 @@ public sealed class NewsArchive
     private readonly List<ArticleChange> changes = new();
     private DateTimeOffset lastWrite = DateTimeOffset.MinValue;
     private bool dirty;
+    private bool saveBlocked;
+    private NewsSearch.ArchiveIndex? searchIndex;
 
     public static string DefaultPath => Path.Combine(
         CrawlerDataPaths.Root, "news-archive.json");
@@ -57,6 +60,7 @@ public sealed class NewsArchive
                     if (changes.Count > MaxChanges) changes.RemoveRange(0, changes.Count - MaxChanges);
                 }
                 stories[item.Url] = new ArchivedStory(item.Title, item.Url, item.Source, item.PublishedAt, summary, now);
+                searchIndex = null;
                 dirty = true;
             }
             Prune(now);
@@ -64,13 +68,22 @@ public sealed class NewsArchive
         }
     }
 
-    /// <summary>The same search as the live news (N10), over the archive.</summary>
+    /// <summary>Same matching and ranking as live news; build the bounded index only on demand.</summary>
     public IReadOnlyList<NewsItem> Search(NewsQuery query)
     {
-        List<NewsItem> all;
-        lock (gate) all = stories.Values.Select(a => new NewsItem(a.Title, a.Url, a.Source, a.PublishedAt, a.Summary)).ToList();
-        return NewsSearch.Find(all, query);
+        ArgumentNullException.ThrowIfNull(query);
+        var terms = NewsSearch.Terms(query.Text);
+        IEnumerable<NewsItem> candidates;
+        lock (gate)
+        {
+            if (terms.Length == 0) candidates = Snapshot();
+            else candidates = (searchIndex ??= new NewsSearch.ArchiveIndex(Snapshot())).Candidates(terms);
+        }
+        return NewsSearch.Find(candidates, query);
     }
+
+    private NewsItem[] Snapshot() =>
+        stories.Values.Select(a => new NewsItem(a.Title, a.Url, a.Source, a.PublishedAt, a.Summary)).ToArray();
 
     public void Flush(DateTimeOffset now) { lock (gate) if (dirty) Write(now); }
 
@@ -79,8 +92,8 @@ public sealed class NewsArchive
     {
         lock (gate)
         {
-            stories.Clear(); changes.Clear(); dirty = false;
-            try { File.Delete(path); }
+            stories.Clear(); changes.Clear(); searchIndex = null; dirty = false;
+            try { File.Delete(path); saveBlocked = false; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
@@ -88,14 +101,15 @@ public sealed class NewsArchive
     private void Prune(DateTimeOffset now)
     {
         var cutoff = now.AddDays(-RetentionDays);
-        foreach (var key in stories.Where(p => p.Value.SeenAt < cutoff).Select(p => p.Key).ToList()) { stories.Remove(key); dirty = true; }
+        foreach (var key in stories.Where(p => p.Value.SeenAt < cutoff).Select(p => p.Key).ToList()) { stories.Remove(key); searchIndex = null; dirty = true; }
         if (changes.RemoveAll(c => c.SeenAt < cutoff) > 0) dirty = true;
         if (stories.Count <= MaxItems) return;
-        foreach (var key in stories.OrderBy(p => p.Value.SeenAt).Take(stories.Count - MaxItems).Select(p => p.Key).ToList()) { stories.Remove(key); dirty = true; }
+        foreach (var key in stories.OrderBy(p => p.Value.SeenAt).Take(stories.Count - MaxItems).Select(p => p.Key).ToList()) { stories.Remove(key); searchIndex = null; dirty = true; }
     }
 
     private void Write(DateTimeOffset now)
     {
+        if (saveBlocked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -114,17 +128,24 @@ public sealed class NewsArchive
         try
         {
             var info = new FileInfo(path);
-            if (!info.Exists || info.Length > 32 * 1024 * 1024) return;
-            var data = JsonSerializer.Deserialize<File_>(File.ReadAllText(path));
-            if (data is null) return;
-            foreach (var s in (data.Stories ?? new()).Where(s => s is not null && !string.IsNullOrEmpty(s.Url) && !string.IsNullOrEmpty(s.Title)).Take(MaxItems))
-                stories[s.Url] = s;
-            changes.AddRange((data.Changes ?? new()).Where(c => c is not null).TakeLast(MaxChanges));
+            if (!info.Exists) return;
+            var data = BoundedLocalFile.ReadJson<File_>(path, MaxFileBytes) ?? throw new JsonException("archive cannot be null");
+            foreach (var s in (data.Stories ?? new()).Where(s => s is not null &&
+                NetGuard.IsPublicHttpUrl(s.Url) && !string.IsNullOrWhiteSpace(s.Title)).Take(MaxItems))
+                stories[s.Url] = s with
+                {
+                    Source = s.Source ?? "",
+                    Summary = s.Summary is { Length: > 600 } summary ? summary[..600] : s.Summary
+                };
+            changes.AddRange((data.Changes ?? new()).Where(c => c is not null &&
+                NetGuard.IsPublicHttpUrl(c.Url) && !string.IsNullOrWhiteSpace(c.OldTitle) &&
+                !string.IsNullOrWhiteSpace(c.NewTitle)).TakeLast(MaxChanges));
             Prune(DateTimeOffset.UtcNow);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
-            // A damaged archive is simply empty.
+            // Retain original data until explicit clear; do not overwrite damaged or oversized archives.
+            saveBlocked = true;
         }
     }
 }

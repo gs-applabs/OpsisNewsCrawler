@@ -37,7 +37,7 @@ public static class SafeFile
     {
         lock (WriteGate)
         {
-            if (File.Exists(path) && string.Equals(File.ReadAllText(path), text, StringComparison.Ordinal))
+            if (File.Exists(path) && TextEquals(path, text))
                 return false;
             WriteAllText(path, text);
             return true;
@@ -46,15 +46,35 @@ public static class SafeFile
 
     private static readonly object WriteGate = new();
 
-    /// <summary>Moves an unreadable file aside (once) so the user's data is not overwritten by defaults.</summary>
-    public static void KeepAsBad(string path)
+    private static bool TextEquals(string path, string text)
+    {
+        using var reader = new StreamReader(path);
+        Span<char> buffer = stackalloc char[4096];
+        var offset = 0;
+        while (offset < text.Length)
+        {
+            var n = reader.Read(buffer[..Math.Min(buffer.Length, text.Length - offset)]);
+            if (n == 0 || !buffer[..n].SequenceEqual(text.AsSpan(offset, n))) return false;
+            offset += n;
+        }
+        return reader.Read() == -1;
+    }
+
+    /// <summary>Moves unreadable data aside without replacing a previous recovery copy.</summary>
+    public static void KeepAsBad(string path) => TryKeepAsBad(path);
+
+    public static bool TryKeepAsBad(string path)
     {
         try
         {
-            File.Move(path, path + ".bad", overwrite: true);
+            var bad = path + ".bad";
+            if (File.Exists(bad)) bad += "." + Guid.NewGuid().ToString("N");
+            File.Move(path, bad, overwrite: false);
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            return false;
         }
     }
 }

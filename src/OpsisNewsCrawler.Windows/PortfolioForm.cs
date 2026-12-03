@@ -15,7 +15,8 @@ internal sealed class PortfolioForm : Form
     private readonly Label summary = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label hint = new() { AutoSize = true, Tag = "muted", MaximumSize = new Size(960, 0), Padding = new Padding(2, 4, 0, 4) };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 20000 };
-    private bool refreshing;
+    private readonly UiRequestSlot ratesRequest = new();
+    private bool released;
 
     public PortfolioForm(TickerHost host)
     {
@@ -67,16 +68,22 @@ internal sealed class PortfolioForm : Form
         host.QuotesUpdated += OnQuotes;
         timer.Tick += (_, _) => host.RefreshPortfolio();
         timer.Start();
-        FormClosed += (_, _) =>
-        {
-            timer.Stop();
-            host.QuotesUpdated -= OnQuotes;
-            host.SetPortfolioOpen(false);
-        };
+        FormClosed += (_, _) => ReleasePortfolio();
         HandleCreated += (_, _) => Theme.ApplyTitleBar(this);
         Theme.Apply(this);
         host.SetPortfolioOpen(true);
         _ = ShowAsync();
+    }
+
+    private void ReleasePortfolio()
+    {
+        if (released) return;
+        released = true;
+        ratesRequest.Cancel();
+        timer.Stop();
+        timer.Dispose();
+        host.QuotesUpdated -= OnQuotes;
+        host.SetPortfolioOpen(false);
     }
 
     private void ConfigureGrid()
@@ -131,7 +138,7 @@ internal sealed class PortfolioForm : Form
 
     private void OnQuotes()
     {
-        if (IsDisposed) return;
+        if (IsDisposed || Disposing || released) return;
         if (InvokeRequired) BeginInvoke(new Action(() => _ = ShowAsync()));
         else _ = ShowAsync();
     }
@@ -142,12 +149,12 @@ internal sealed class PortfolioForm : Form
 
     private async Task ShowAsync()
     {
-        if (refreshing || IsDisposed) return;
-        refreshing = true;
+        if (ratesRequest.Busy || IsDisposed || Disposing || released) return;
+        using var lease = ratesRequest.Start();
         try
         {
-            var rates = await host.Ecb.GetAsync(CancellationToken.None);
-            if (IsDisposed) return;
+            var rates = await host.Ecb.GetAsync(lease.Token);
+            if (!ratesRequest.IsCurrent(lease) || IsDisposed || Disposing || released) return;
             var positions = host.Config.Portfolio;
             var overlaps = positions.Count(p => PortfolioLedger.HasTransactions(p,host.Config.PortfolioTransactions));
             var result = PortfolioCalc.Compute(positions, host.QuoteService.LatestByKey, rates, p => host.QuoteService.Store.History(p.StoreKey));
@@ -181,10 +188,8 @@ internal sealed class PortfolioForm : Form
             summary.Text = positions.Count == 0 ? "" : Loc.T("portfolio.summary", Money(result.Value) + " €", Signed(result.Pnl) + " €", result.PnlPercent.ToString("0.00", Gr), Signed(result.DayChange) + " €");
             summary.ForeColor = result.Pnl > 0 ? Color.FromArgb(46, 190, 100) : result.Pnl < 0 ? Color.FromArgb(235, 80, 80) : Theme.Text;
         }
-        finally
-        {
-            refreshing = false;
-        }
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
+        finally { ratesRequest.Complete(lease); }
     }
 
     private void MigrateSelected()
@@ -245,7 +250,7 @@ internal sealed class PortfolioForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) timer.Dispose();
+        if (disposing) ReleasePortfolio();
         base.Dispose(disposing);
     }
 }

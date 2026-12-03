@@ -13,7 +13,9 @@ public sealed class ReadStore
     public const int MaxEntries = 5000;
 
     private readonly string path;
+    private bool saveBlocked;
     private readonly Dictionary<string, DateTimeOffset> read = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset nextPrune = DateTimeOffset.MinValue;
 
     public static string DefaultPath => Path.Combine(
         CrawlerDataPaths.Root, "read.json");
@@ -24,16 +26,33 @@ public sealed class ReadStore
         Load();
     }
 
-    public int Count => read.Count;
+    public int Count { get { PruneIfDue(DateTimeOffset.UtcNow); return read.Count; } }
 
-    public bool IsRead(string? url) => !string.IsNullOrEmpty(url) && read.ContainsKey(url);
+    public bool IsRead(string? url) => !string.IsNullOrEmpty(url) &&
+        read.TryGetValue(url, out var when) && when >= DateTimeOffset.UtcNow - Retention;
 
     public void MarkRead(string? url)
     {
-        if (string.IsNullOrEmpty(url)) return;
-        read[url] = DateTimeOffset.UtcNow;
-        if (read.Count > MaxEntries) Trim();
-        Save();
+        if (string.IsNullOrWhiteSpace(url)) return;
+        MarkReadMany(new[] { url });
+    }
+
+    /// <summary>A single event can acknowledge many headlines. Commit the complete
+    /// acknowledgement once, synchronously, with the existing retention policy.</summary>
+    public void MarkReadMany(IEnumerable<string?> urls)
+    {
+        ArgumentNullException.ThrowIfNull(urls);
+        var now = DateTimeOffset.UtcNow;
+        var changed = false;
+        foreach (var url in urls)
+        {
+            if (string.IsNullOrWhiteSpace(url)) continue;
+            if (!changed) PruneIfDue(now);
+            read[url] = now;
+            changed = true;
+            if (read.Count > MaxEntries) Trim();
+        }
+        if (changed) Save();
     }
 
     public void Clear()
@@ -48,25 +67,36 @@ public sealed class ReadStore
         foreach (var key in read.OrderBy(p => p.Value).Take(read.Count - MaxEntries * 9 / 10).Select(p => p.Key).ToList()) read.Remove(key);
     }
 
+    // No new timer: clean on existing user activity and never report expired entries as read.
+    private void PruneIfDue(DateTimeOffset now)
+    {
+        if (now < nextPrune) return;
+        nextPrune = now.AddHours(1);
+        foreach (var key in read.Where(p => p.Value < now - Retention).Select(p => p.Key).ToList()) read.Remove(key);
+    }
+
     private void Load()
     {
         try
         {
             if (!File.Exists(path)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, DateTimeOffset>>(File.ReadAllText(path));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, DateTimeOffset>>(path, 16 * 1024 * 1024);
             if (data is null) return;
             var cutoff = DateTimeOffset.UtcNow - Retention;
             foreach (var (url, when) in data)
-                if (when >= cutoff) read[url] = when;
+                if (!string.IsNullOrWhiteSpace(url) && when >= cutoff) read[url] = when;
+            if (read.Count > MaxEntries) Trim();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            saveBlocked = ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(path);
             // A damaged file just means nothing is marked as read.
         }
     }
 
     private void Save()
     {
+        if (saveBlocked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

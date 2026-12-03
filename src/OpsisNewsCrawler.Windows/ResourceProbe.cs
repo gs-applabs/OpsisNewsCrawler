@@ -22,15 +22,30 @@ public sealed class ResourceProbe : IDisposable
     private TimeSpan previousCpu;
     private double previousSeconds;
     private bool finished;
+    private readonly long startupTimestamp;
+    private readonly double? initializationMs;
+    private double? firstIdleMs;
 
-    public ResourceProbe(TickerHost host, string path, int duration)
+    public ResourceProbe(TickerHost host, string path, int duration, long startupTimestamp = 0)
     {
+        this.startupTimestamp = startupTimestamp;
+        if (startupTimestamp != 0)
+        {
+            initializationMs = Stopwatch.GetElapsedTime(startupTimestamp).TotalMilliseconds;
+            Application.Idle += OnFirstIdle;
+        }
         this.host = host;
         this.path = path;
         this.duration = Math.Clamp(duration, 30, 14400);
         previousCpu = process.TotalProcessorTime;
         timer.Tick += (_, _) => Sample();
         timer.Start();
+    }
+
+    private void OnFirstIdle(object? sender, EventArgs e)
+    {
+        Application.Idle -= OnFirstIdle;
+        firstIdleMs = Stopwatch.GetElapsedTime(startupTimestamp).TotalMilliseconds;
     }
 
     private void Sample()
@@ -52,11 +67,18 @@ public sealed class ResourceProbe : IDisposable
 
     public void Dispose()
     {
+        Application.Idle -= OnFirstIdle;
         timer.Stop();
         timer.Dispose();
         process.Dispose();
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllLines(path, rows);
+        if (initializationMs.HasValue)
+        {
+            // Sidecar keeps the established CSV schema compatible with prior probes.
+            var startup = new { initialization_ms = initializationMs, first_ui_idle_ms = firstIdleMs };
+            File.WriteAllText(Path.ChangeExtension(path, ".startup.json"), System.Text.Json.JsonSerializer.Serialize(startup));
+        }
         if (!finished) Log.Write("Resource probe stopped before requested duration");
     }
 }

@@ -670,9 +670,12 @@ var
   Wnd: HWND;
   Pid: Cardinal;
   I, Attempt, ResultCode, Scanned: Integer;
+  Signalled: TStringList;
 begin
   Result := False;
+  Signalled := TStringList.Create;
   try
+    try
     Pids := InstalledProcesses(Dir);
     if GetArrayLength(Pids) = 0 then
     begin
@@ -681,9 +684,12 @@ begin
     end;
     for I := 0 to GetArrayLength(Pids) - 1 do
       if RequestShutdownSignal(Pids[I]) then
-        Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I])
+      begin
+        Signalled.Add(Pids[I]);
+        Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I]);
+      end
       else
-        Log('No shutdown event for installed Crawler PID ' + Pids[I] + '; checking legacy windows');
+        Log('No shutdown event yet for installed Crawler PID ' + Pids[I] + '; checking legacy windows');
     Wnd := FindCrawlerWindow(0, 0, 0, '{#MyAppName}');
     Scanned := 0;
     while (Wnd <> 0) and (Scanned < 1024) do
@@ -709,6 +715,15 @@ begin
         Result := True;
         Exit;
       end;
+      // A cold startup may publish its event after the first lookup.
+      // Retry only freshly path-verified PIDs, once successful never signal again.
+      for I := 0 to GetArrayLength(Pids) - 1 do
+        if Signalled.IndexOf(Pids[I]) < 0 then
+          if RequestShutdownSignal(Pids[I]) then
+          begin
+            Signalled.Add(Pids[I]);
+            Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I] + ' after startup retry');
+          end;
     end;
     if AllowForce then
     begin
@@ -721,8 +736,11 @@ begin
       Pids := InstalledProcesses(Dir);
     end;
     Result := GetArrayLength(Pids) = 0;
-  except
-    Log('Could not verify or close the installed Crawler: ' + GetExceptionMessage);
+    except
+      Log('Could not verify or close the installed Crawler: ' + GetExceptionMessage);
+    end;
+  finally
+    Signalled.Free;
   end;
 end;
 

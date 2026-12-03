@@ -748,5 +748,18 @@
   "guide.intelligence": "Crie e ative listas de palavras-chave. O centro de notícias oferece histórias agrupadas, comparação de fontes, cronologias, análises, pesquisa no arquivo e resumos HTML. As comparações são pistas, não verificações.",
   "plugin.inactive.safeMode": "O Crawler está desativado no modo de segurança do Opsis.",
   "plugin.inactive.standalone": "O Crawler está em execução autónoma. Feche-o e selecione Abrir Crawler.",
-  "plugin.inactive.stopped": "O Crawler está inativo. Selecione Abrir Crawler no menu."
+  "plugin.inactive.stopped": "O Crawler está inativo. Selecione Abrir Crawler no menu.",
+  "calendar.import.metadata": "Classificar calendário local",
+  "calendar.import.source": "Fonte (indicada pelo utilizador)",
+  "calendar.import.country": "País ou região",
+  "calendar.import.category": "Categoria do evento",
+  "calendar.category.all": "Todas as categorias",
+  "calendar.category.other": "Outro / não classificado",
+  "calendar.category.macro": "Macroeconomia",
+  "calendar.category.results": "Resultados empresariais",
+  "calendar.category.ex": "Dividendo: data ex",
+  "calendar.category.pay": "Dividendo: pagamento",
+  "calendar.import.cancel": "Cancelar",
+  "guide.calendar.candidate": "Calendário económico: datas gratuitas BLS/Eurostat, dividendos declarados de títulos cotados nos EUA, importação local JSON/ICS com fonte, país e categoria. Análises → Indicadores: gráficos mensais. Sem chave API para estas fontes. Datas de publicação não são datas futuras de resultados.",
+  "history.candidate": "Versão candidata não publicada após 0.30.1: fontes sem chave, importação classificada, gráficos mensais, armazenamento limitado e proteção contra recusa de acesso."
 }

@@ -748,5 +748,18 @@
   "guide.intelligence": "Create and enable keyword watchlists; open the news center for grouped stories, source comparison, timelines, analytics, archive search and HTML digests. Source comparisons are clues, not fact checks.",
   "plugin.inactive.safeMode": "Crawler is disabled in Opsis Safe Mode.",
   "plugin.inactive.standalone": "Standalone Crawler is running. Close it and choose Open Crawler.",
-  "plugin.inactive.stopped": "Crawler is inactive. Choose Open Crawler from the menu."
+  "plugin.inactive.stopped": "Crawler is inactive. Choose Open Crawler from the menu.",
+  "calendar.import.metadata": "Classify local calendar",
+  "calendar.import.source": "Source (user supplied)",
+  "calendar.import.country": "Country or region",
+  "calendar.import.category": "Event category",
+  "calendar.category.all": "All categories",
+  "calendar.category.other": "Other / unclassified",
+  "calendar.category.macro": "Macro",
+  "calendar.category.results": "Company results",
+  "calendar.category.ex": "Dividend: ex-date",
+  "calendar.category.pay": "Dividend: payment",
+  "calendar.import.cancel": "Cancel",
+  "guide.calendar.candidate": "Economic calendar: free BLS/Eurostat schedules, declared US-listed dividends, local JSON/ICS imports with source, country and category. Analytics → Indicators: monthly charts. No API key for these sources. Announcement dates are not future earnings dates.",
+  "history.candidate": "Unreleased candidate after 0.30.1: keyless economic sources, classified import, monthly charts, bounded storage and source refusal protection."
 }
