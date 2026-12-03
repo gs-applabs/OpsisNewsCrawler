@@ -25,7 +25,8 @@ internal abstract class MapDetailForm : Form
     protected MapDetailForm(string html, string windowTitle, string toolbarTitle, Rectangle anchorBar,
         int width, int contentHeight, Func<Exception,string> errorText)
     {
-        this.html = html;
+        // Generated maps have no remote page content: only the pinned Leaflet assets and tiles.
+        this.html = html.Replace("<head>", "<head><meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src data: https://unpkg.com https://tile.openstreetmap.org; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">", StringComparison.Ordinal);
         this.errorText = errorText;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -79,6 +80,28 @@ internal abstract class MapDetailForm : Form
 
     internal virtual bool AllowsExternalLink(string? url) => false;
 
+    internal static bool AllowsMapResource(string? url, CoreWebView2WebResourceContext context)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme == "about") return url == "about:blank" && context == CoreWebView2WebResourceContext.Document;
+        if (uri.Scheme == "data") return context is CoreWebView2WebResourceContext.Document or CoreWebView2WebResourceContext.Image;
+        if (uri.Scheme != "https" || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo) ||
+            !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return false;
+        var path = uri.AbsolutePath;
+        if (uri.IdnHost == "unpkg.com")
+        {
+            const string root = "/leaflet@1.9.4/dist/";
+            return (context == CoreWebView2WebResourceContext.Script && path == root + "leaflet.js") ||
+                   (context == CoreWebView2WebResourceContext.Stylesheet && path == root + "leaflet.css") ||
+                   (context == CoreWebView2WebResourceContext.Image &&
+                    path.StartsWith(root + "images/", StringComparison.Ordinal) &&
+                    path[(root.Length + 7)..] is "marker-icon.png" or "marker-icon-2x.png" or "marker-shadow.png" or "layers.png" or "layers-2x.png");
+        }
+        return uri.IdnHost == "tile.openstreetmap.org" && context == CoreWebView2WebResourceContext.Image &&
+            System.Text.RegularExpressions.Regex.IsMatch(path, @"^/\d{1,2}/\d{1,7}/\d{1,7}\.png$",
+                System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    }
+
     private void OpenLink(string? url)
     {
         if (closing || url is null || !AllowsExternalLink(url)) return;
@@ -112,11 +135,22 @@ internal abstract class MapDetailForm : Form
                 e.Cancel = true;
                 OpenLink(e.Uri);
             };
-            core.AddWebResourceRequestedFilter("https://tile.openstreetmap.org/*", CoreWebView2WebResourceContext.Image);
+            core.FrameNavigationStarting += (_, e) => e.Cancel = true;
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
+                CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += (_, e) =>
             {
-                try { e.Request.Headers.SetHeader("Referer", TileReferer); }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
+                if (!AllowsMapResource(e.Request.Uri, e.ResourceContext))
+                {
+                    e.Response = env.CreateWebResourceResponse(new MemoryStream(), 403, "Forbidden", "Content-Type: text/plain");
+                    return;
+                }
+                if (e.ResourceContext == CoreWebView2WebResourceContext.Image &&
+                    Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var resource) && resource.IdnHost == "tile.openstreetmap.org")
+                {
+                    try { e.Request.Headers.SetHeader("Referer", TileReferer); }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
+                }
             };
             core.NavigateToString(html);
         }

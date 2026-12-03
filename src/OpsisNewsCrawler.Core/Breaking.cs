@@ -65,7 +65,7 @@ public static class Breaking
         if (!text.Contains("://")) text = "https://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
 
-        if (!NetGuard.IsPublicHost(uri.Host)) return null;
+        if (!NetGuard.IsPublicHttpUrl(uri.AbsoluteUri)) return null;
         if (uri.Host.Equals("youtube.com", StringComparison.OrdinalIgnoreCase) ||
             uri.Host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase) ||
             uri.Host.Equals("youtu.be", StringComparison.OrdinalIgnoreCase))

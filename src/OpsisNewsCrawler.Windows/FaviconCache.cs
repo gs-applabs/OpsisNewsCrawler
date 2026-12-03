@@ -22,7 +22,7 @@ internal static class FaviconCache
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient(new OpsisNewsCrawler.Core.RedirectGuardHandler()) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
+        var client = new HttpClient(new OpsisNewsCrawler.Core.RedirectGuardHandler(publicOnly: true)) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; OpsisNewsCrawler/0.6)");
         return client;
     }
@@ -172,20 +172,8 @@ internal static class FaviconCache
         return null;
     }
 
-    internal static async Task<byte[]?> ReadBoundedAsync(HttpContent content, int maxBytes, CancellationToken ct)
-    {
-        if (content.Headers.ContentLength > maxBytes) return null;
-        using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var output = new MemoryStream();
-        var buffer = new byte[8192];
-        while (true)
-        {
-            var n = await stream.ReadAsync(buffer.AsMemory(0, Math.Min(buffer.Length, maxBytes + 1 - (int)output.Length)), ct).ConfigureAwait(false);
-            if (n == 0) return output.ToArray();
-            if (output.Length + n > maxBytes) return null;
-            output.Write(buffer, 0, n);
-        }
-    }
+    internal static Task<byte[]?> ReadBoundedAsync(HttpContent content, int maxBytes, CancellationToken ct) =>
+        OpsisNewsCrawler.Core.DownloadPolicy.ReadLimitedBytesAsync(content, maxBytes, ct);
 
     private static async Task<Bitmap?> FetchIconAsync(string url, CancellationToken ct)
     {
@@ -223,8 +211,9 @@ internal static class FaviconCache
                 var href = HrefAttr.Match(tag.Value);
                 if (!rel.Success || !href.Success) continue;
                 if (!rel.Groups[1].Value.Contains("icon", StringComparison.OrdinalIgnoreCase)) continue;
-                if (Uri.TryCreate(baseUri, System.Net.WebUtility.HtmlDecode(href.Groups[1].Value), out var abs) &&
-                    abs.Scheme is "http" or "https")
+                var effective = response.RequestMessage?.RequestUri ?? baseUri;
+                if (Uri.TryCreate(effective, System.Net.WebUtility.HtmlDecode(href.Groups[1].Value), out var abs) &&
+                    OpsisNewsCrawler.Core.FeedDiscovery.IsAllowedDiscoveredUrl(effective, abs))
                     found.Add(abs.AbsoluteUri);
             }
         }

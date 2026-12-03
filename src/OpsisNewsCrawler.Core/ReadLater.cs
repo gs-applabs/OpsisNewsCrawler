@@ -10,6 +10,7 @@ public sealed class ReadLaterStore
 {
     private const int MaxItems = 300;
     private readonly string path;
+    private bool saveBlocked;
     private List<SavedArticle> items = new();
 
     public static string DefaultPath => Path.Combine(
@@ -52,17 +53,22 @@ public sealed class ReadLaterStore
         try
         {
             if (!File.Exists(path)) return;
-            items = JsonSerializer.Deserialize<List<SavedArticle>>(File.ReadAllText(path)) ?? new();
-            items = items.Where(i => !string.IsNullOrEmpty(i.Url)).Take(MaxItems).ToList();
+            items = BoundedLocalFile.ReadJson<List<SavedArticle>>(path, 16 * 1024 * 1024) ?? new();
+            items = items.Where(i => i is not null && !string.IsNullOrWhiteSpace(i.Url))
+                .Select(i => i with { Title = i.Title ?? "", Source = i.Source ?? "" })
+                .GroupBy(i => i.Url, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(i => i.SavedAt).First())
+                .OrderByDescending(i => i.SavedAt).Take(MaxItems).ToList();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            saveBlocked = ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(path);
             items = new();
         }
     }
 
     private void Save()
     {
+        if (saveBlocked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

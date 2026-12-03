@@ -39,6 +39,10 @@ function Check([bool]$ok, [string]$what) {
     Write-Host "$mark  $what"
 }
 function Stop-OnFailure([string]$why) {
+    $crawlerLog = Join-Path $SettingsDir 'crawler.log'
+    if (Test-Path -LiteralPath $crawlerLog) {
+        Copy-Item -LiteralPath $crawlerLog -Destination (Join-Path $Out 'crawler-failure.log') -ErrorAction SilentlyContinue
+    }
     $script:report.Add("- **BLOCKED** $why")
     $script:report | Set-Content (Join-Path $Out 'report.md')
     if ($env:GITHUB_STEP_SUMMARY) { $script:report | Add-Content $env:GITHUB_STEP_SUMMARY }
@@ -185,8 +189,22 @@ if ($Scenario -in 'from-candidate','from-candidate-hidden') {
     $candidateConfig | ConvertTo-Json | Set-Content (Join-Path $SettingsDir 'config.json') -Encoding utf8
     $oldExe = Join-Path $MachineDir 'OpsisNewsCrawler.exe'
     $oldRunning = Start-Process -FilePath $oldExe -PassThru
-    Start-Sleep -Seconds 8
-    if ($oldRunning.HasExited) { Stop-OnFailure 'Candidate did not remain running before reinstall' }
+    # Readiness is an actual named event, not an arbitrary sleep. Do not signal it here;
+    # the installer must be the one to request normal shutdown.
+    $ready = $false
+    $until = [DateTime]::UtcNow.AddSeconds(30)
+    $eventName = "Local\OpsisNewsCrawler.Shutdown.$($oldRunning.Id)"
+    do {
+        $oldRunning.Refresh()
+        if ($oldRunning.HasExited) { Stop-OnFailure 'Candidate did not remain running before reinstall' }
+        $event = $null
+        if ([Threading.EventWaitHandle]::TryOpenExisting($eventName, [ref]$event)) {
+            $event.Dispose(); $ready = $true; break
+        }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $until)
+    if (!$ready) { Stop-OnFailure 'Candidate shutdown event was not registered within 30 seconds' }
+    Check $ready 'candidate exposes the PID-scoped normal shutdown event before reinstall'
 } elseif ($Scenario -ne 'fresh') {
     $tag = if ($Scenario -eq 'from-per-user') { $PerUserTag } else { (& gh release view --repo $Repository --json tagName --jq .tagName) }
     $oldDir = Join-Path $Out 'old'

@@ -12,7 +12,7 @@ public enum QuoteSource
     Athens,
     /// <summary>gold-api.com spot prices: XAU, XAG, XPT, XPD, HG (key = symbol). Free, no API key.</summary>
     Metals,
-    /// <summary>Brent, WTI, Henry Hub gas (key = FRED series id): near-live Pyth Hermes price first, FRED/EIA daily CSV as the fallback.</summary>
+    /// <summary>Brent, WTI, Henry Hub gas (key = FRED series id): public FRED/EIA daily prices; optional delayed Yahoo futures when enabled.</summary>
     Energy,
     /// <summary>Shares of the other Euronext markets (Market = MIC, key = ISIN): the Euronext "Download" CSV, end-of-day prices.</summary>
     Euronext,
@@ -98,7 +98,7 @@ public sealed class QuoteInstrument
 public readonly record struct Candle(string Day, decimal Open, decimal High, decimal Low, decimal Close, bool Exact);
 
 /// <summary>Remembers the last price of each instrument per day, to know the previous close (the sources give no history).</summary>
-public sealed class QuoteStore
+public sealed partial class QuoteStore
 {
     private readonly string path;
     private readonly Dictionary<string, SortedDictionary<string, decimal>> days = new(StringComparer.OrdinalIgnoreCase);
@@ -108,6 +108,8 @@ public sealed class QuoteStore
     private readonly string backfillPath;
     private readonly Dictionary<string, string> backfill = new(StringComparer.OrdinalIgnoreCase);
     private bool daysDirty, candlesDirty, backfillDirty;
+    private bool daysBlocked, candlesBlocked, backfillBlocked;
+    private const int MaxHistoryBytes = 64 * 1024 * 1024;
     private DateTimeOffset lastSaveAttempt = DateTimeOffset.MinValue;
     public static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(1);
 
@@ -123,20 +125,33 @@ public sealed class QuoteStore
         try
         {
             if (!File.Exists(this.path)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, decimal>>>(File.ReadAllText(this.path));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, Dictionary<string, decimal>>>(this.path, MaxHistoryBytes);
             if (data is null) return;
-            foreach (var (code, perDay) in data) days[code] = new SortedDictionary<string, decimal>(perDay, StringComparer.Ordinal);
+            foreach (var (code, perDay) in data)
+            {
+                if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
+                var series = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
+                foreach (var (day, close) in perDay.Where(p => !string.IsNullOrWhiteSpace(p.Key))
+                    .OrderBy(p => p.Key, StringComparer.Ordinal).TakeLast(130))
+                    series[day] = close;
+                if (series.Count > 0) days[code] = series;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            daysBlocked = RecoveryBlocked(this.path, ex);
         }
     }
+
+    private static bool RecoveryBlocked(string file, Exception ex) =>
+        ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(file);
 
     /// <summary>Last price seen on a given day (yyyyMMdd).</summary>
     public void Record(string code, string day, decimal price)
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!days.TryGetValue(code, out var perDay)) days[code] = perDay = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
             if (!perDay.TryGetValue(day, out var previousPrice) || previousPrice != price)
             { perDay[day] = price; daysDirty = true; }
@@ -158,6 +173,7 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!candles.TryGetValue(code, out var cs)) candles[code] = cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
             var next = new Candle(day, open, high, low, close, true);
             if (!cs.TryGetValue(day, out var existing) || existing != next)
@@ -172,7 +188,8 @@ public sealed class QuoteStore
         lock (gate)
         {
             var result = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
-            if (days.TryGetValue(code, out var closes))
+            var (closes, cs) = ReadSeries(code);
+            if (closes is not null)
             {
                 decimal? prev = null;
                 foreach (var (day, close) in closes)
@@ -182,19 +199,41 @@ public sealed class QuoteStore
                     prev = close;
                 }
             }
-            if (candles.TryGetValue(code, out var cs)) foreach (var (day, c) in cs) result[day] = c;
+            if (cs is not null) foreach (var (day, c) in cs) result[day] = c;
             return result.Values.ToList();
         }
     }
 
+    /// <summary>Count the same union as Candles without constructing a sorted snapshot.</summary>
+    public int CandleCount(string code)
+    {
+        lock (gate)
+        {
+            if (!days.ContainsKey(code) && !candles.ContainsKey(code) && coldCounts.TryGetValue(code, out var cachedCount)) return cachedCount;
+            var (closes, cs) = ReadSeries(code);
+            if (closes is null) return cs?.Count ?? 0;
+            if (cs is null) return closes.Count;
+            var count = cs.Count;
+            foreach (var day in closes.Keys)
+                if (!cs.ContainsKey(day)) count++;
+            return count;
+        }
+    }
+
     /// <summary>The day (yyyyMMdd) history was last asked for from an optional history source, or null.</summary>
-    public string? BackfillDay(string code) { lock (gate) return backfill.GetValueOrDefault(code); }
+    public string? BackfillDay(string code)
+    {
+        lock (gate) return backfill.GetValueOrDefault(code) ?? ReadCold(code)?.Backfill;
+    }
 
     public void MarkBackfill(string code, string day)
     {
         lock (gate)
+        {
+            RestoreColdForWrite(code);
             if (!backfill.TryGetValue(code, out var old) || old != day)
             { backfill[code] = day; backfillDirty = true; }
+        }
     }
 
     /// <summary>Adds days from a history source: exact candles from the trade file are kept, other days are added or replaced; closes are added where missing.</summary>
@@ -202,6 +241,7 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
+            RestoreColdForWrite(code);
             if (!candles.TryGetValue(code, out var cs)) candles[code] = cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
             if (!days.TryGetValue(code, out var closes)) days[code] = closes = new SortedDictionary<string, decimal>(StringComparer.Ordinal);
             foreach (var c in incoming)
@@ -220,39 +260,45 @@ public sealed class QuoteStore
         try
         {
             if (File.Exists(backfillPath))
-                foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(backfillPath)) ?? new()) backfill[k] = v;
+                foreach (var (k, v) in BoundedLocalFile.ReadJson<Dictionary<string, string>>(backfillPath, MaxHistoryBytes) ?? new())
+                    if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v)) backfill[k] = v;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            backfillBlocked = RecoveryBlocked(backfillPath, ex);
         }
         try
         {
             if (!File.Exists(candlePath)) return;
-            var data = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, decimal[]>>>(File.ReadAllText(candlePath));
+            var data = BoundedLocalFile.ReadJson<Dictionary<string, Dictionary<string, decimal[]>>>(candlePath, MaxHistoryBytes);
             if (data is null) return;
             foreach (var (code, perDay) in data)
             {
+                if (string.IsNullOrWhiteSpace(code) || perDay is null) continue;
                 var cs = new SortedDictionary<string, Candle>(StringComparer.Ordinal);
-                foreach (var (day, v) in perDay)
-                    if (v.Length >= 5) cs[day] = new Candle(day, v[0], v[1], v[2], v[3], v[4] != 0);
-                candles[code] = cs;
+                foreach (var (day, v) in perDay.OrderBy(p => p.Key, StringComparer.Ordinal))
+                    if (!string.IsNullOrWhiteSpace(day) && v is { Length: >= 5 })
+                        cs[day] = new Candle(day, v[0], v[1], v[2], v[3], v[4] != 0);
+                while (cs.Count > 400) cs.Remove(cs.Keys.First());
+                if (cs.Count > 0) candles[code] = cs;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            candlesBlocked = RecoveryBlocked(candlePath, ex);
         }
     }
 
     /// <summary>The stored closing prices of an instrument, oldest first (up to about 130 days, kept as the program runs).</summary>
     public IReadOnlyList<decimal> History(string code)
     {
-        lock (gate) return days.TryGetValue(code, out var perDay) ? perDay.Values.ToList() : new List<decimal>();
+        lock (gate) return ReadSeries(code).Closes?.Values.ToList() ?? new List<decimal>();
     }
 
     /// <summary>The codes of every instrument that has stored prices.</summary>
     public IReadOnlyList<string> Codes()
     {
-        lock (gate) return days.Keys.Concat(candles.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        lock (gate) return days.Keys.Concat(candles.Keys).Concat(ColdCodes()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>Last price of the latest day before <paramref name="day"/>, or null.</summary>
@@ -260,7 +306,8 @@ public sealed class QuoteStore
     {
         lock (gate)
         {
-            if (!days.TryGetValue(code, out var perDay)) return null;
+            var perDay = ReadSeries(code).Closes;
+            if (perDay is null) return null;
             var before = perDay.Keys.Where(k => string.CompareOrdinal(k, day) < 0).LastOrDefault();
             return before is null ? null : perDay[before];
         }
@@ -282,18 +329,18 @@ public sealed class QuoteStore
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 // Hold the store gate through the commit so concurrent providers cannot overwrite a newer snapshot.
-                if (daysDirty)
+                if (daysDirty && !daysBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(path, JsonSerializer.Serialize(days));
                     daysDirty = false;
                 }
-                if (candlesDirty)
+                if (candlesDirty && !candlesBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(candlePath, JsonSerializer.Serialize(candles.ToDictionary(kv => kv.Key,
                         kv => kv.Value.ToDictionary(d => d.Key, d => new[] { d.Value.Open, d.Value.High, d.Value.Low, d.Value.Close, d.Value.Exact ? 1m : 0m }))));
                     candlesDirty = false;
                 }
-                if (backfillDirty)
+                if (backfillDirty && !backfillBlocked)
                 {
                     SafeFile.WriteAllTextIfChanged(backfillPath, JsonSerializer.Serialize(backfill));
                     backfillDirty = false;
@@ -523,21 +570,16 @@ public sealed class GoldApiMetalsProvider : IQuoteProvider
 }
 
 /// <summary>
-/// Oil and gas: first the near-live Pyth Hermes price (Brent, WTI, natural gas), and the FRED public CSV (U.S. EIA daily data, a few
-/// days behind, no API key) for the instruments Pyth cannot give a recent price for. When both exist the newer one is shown.
+/// Oil and gas: public FRED CSV and EIA daily data, without credentials.
+/// The existing optional unofficial Yahoo path remains opt-in; the newer dated value is selected.
 /// </summary>
 public sealed class FredEnergyProvider : IQuoteProvider
 {
-    /// <summary>A Pyth price older than this is shown with its date instead of as a live price.</summary>
-    private static readonly TimeSpan LiveAge = TimeSpan.FromMinutes(30);
-    /// <summary>A Pyth price older than this (closed market, stopped feed) is not used at all.</summary>
-    private static readonly TimeSpan MaxAge = TimeSpan.FromDays(4);
-
     private readonly HttpClient http = QuoteHttp.Create();
-    private readonly QuoteStore? store;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote Quote, DateTimeOffset At)> fredCache = new(StringComparer.Ordinal);
 
-    public FredEnergyProvider(QuoteStore? store = null) => this.store = store;
+    // Keep the existing constructor signature for source compatibility.
+    public FredEnergyProvider(QuoteStore? store = null) { }
 
     public QuoteSource Source => QuoteSource.Energy;
 
@@ -545,11 +587,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
     {
         if (instruments.Count == 0) return Array.Empty<MarketQuote>();
 
-        var live = await FetchPythAsync(instruments, ct).ConfigureAwait(false);
-        ct.ThrowIfCancellationRequested();
-        // Only when the user switched Yahoo Finance on: the futures prices (about 15 minutes delayed) replace the days-old daily values.
-        foreach (var (code, quote) in await FetchYahooAsync(instruments, ct).ConfigureAwait(false))
-            if (!live.TryGetValue(code, out var existing) || quote.AsOf > existing.AsOf) live[code] = quote;
+        // Hermes requires credentials since the 2026 upgrade. Do not probe a key-required endpoint.
+        // Preserve the existing optional Yahoo path; it does not supply or require a key.
+        var live = await FetchYahooAsync(instruments, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
         // FRED is also asked when a live price has no day change yet: the last official daily value is then the reference.
         var needFred = instruments.Where(i => !live.TryGetValue(i.Code, out var q) || q.Delayed || q.ChangePercent is null).ToList();
@@ -606,52 +646,6 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 if (ct.IsCancellationRequested) throw;
                 Log.Write($"Yahoo energy {inst.Code}: {ex.GetType().Name}: {ex.Message}");
             }
-        }
-        return result;
-    }
-
-    /// <summary>Pyth Hermes: one request for all instruments that have a feed. Keyed by instrument code; empty when it fails.</summary>
-    // Since October 2026 the public Hermes price endpoints answer 401 (an API key is needed). Then it is not asked again for 12 hours
-    // (one log line instead of one per minute) and the daily FRED/EIA series is used.
-    private DateTimeOffset pythBlockedUntil = DateTimeOffset.MinValue;
-
-    private async Task<Dictionary<string, MarketQuote>> FetchPythAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
-    {
-        var result = new Dictionary<string, MarketQuote>(StringComparer.Ordinal);
-        var mapped = instruments.Where(i => PythHermes.FeedIds.ContainsKey(i.Code)).ToList();
-        if (mapped.Count == 0 || DateTimeOffset.UtcNow < pythBlockedUntil) return result;
-        try
-        {
-            using var limit = QuoteHttp.Limit(ct, 15);
-            var url = PythHermes.BuildUrl(mapped.Select(i => PythHermes.FeedIds[i.Code]).Distinct());
-            var prices = PythHermes.Parse(await http.GetStringAsync(url, limit.Token).ConfigureAwait(false));
-            foreach (var inst in mapped)
-            {
-                var id = PythHermes.FeedIds[inst.Code];
-                var price = prices.FirstOrDefault(p => p.Id == id);
-                if (price is null) continue;
-                var age = DateTimeOffset.UtcNow - price.PublishedAt;
-                if (age > MaxAge) continue;
-                var day = price.PublishedAt.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-                decimal? change = null;
-                if (store is not null)
-                {
-                    store.Record(inst.Code, day, price.Value);
-                    var prev = store.PreviousClose(inst.Code, day);
-                    if (prev is > 0) change = Math.Round((price.Value - prev.Value) / prev.Value * 100, 2);
-                }
-                result[inst.Code] = new MarketQuote(inst.Symbol, inst.NameEn, price.Value, change, price.PublishedAt, Delayed: age > LiveAge);
-            }
-            store?.Save();
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
-        {
-            pythBlockedUntil = DateTimeOffset.UtcNow.AddHours(12);
-            Log.Write("Pyth Hermes now needs an API key (HTTP " + (int)ex.StatusCode! + "): oil and gas use the daily FRED/EIA prices; not asked again for 12 hours.");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
-        {
-            if (!ct.IsCancellationRequested) Log.Write($"Pyth Hermes: {ex.GetType().Name}: {ex.Message}");
         }
         return result;
     }
