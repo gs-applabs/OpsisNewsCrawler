@@ -1,5 +1,89 @@
 # Changelog
 
+### GIGA PASS 1K — hidden installer startup race correction
+
+Frozen 410ebba Windows 776 Core +100 Plugin=876, zero warnings/errors and duplicate groups; ABI and short soak passed. Installer 46408509730 hidden candidate failed safely: Inno log had no PID shutdown event, legacy window search found no close target, no program files replaced. Exact cause of missing event not established; source registered only after host startup. Register existing listener before host construction, latch early UI signal until cleanup ready, guarantee exit path through finally; Inno retries only not-yet-signalled verified installed PIDs in its existing bounded close loop. E2E waits for actual event readiness (30s, no force) and retains failure app log. Added source ordering regression; existing real wait test stays. New exact installer/build/ABI/soak gates required; no release.
+
+
+### GIGA PASS 1J — close remaining bounded local import paths
+
+Cross-check default-branch File.ReadAllText callers against exact staged source: the two remaining production call sites were the economic calendar import (stat/read race) and update-result seen marker. Reuse BoundedLocalFile for actual 1 MB calendar byte bound and 4 KiB marker, SafeFile for marker commit. Existing user import/error handling unchanged; no new storage engine. Exact final candidate validation required.
+
+
+### GIGA PASS 1I — final candidate verification fixtures
+
+Prior exact GIGA3B Windows 46404744945 passed 769 Core +86 Plugin=855, 0 warnings/errors; GIGA2C PR20 all four workflows passed including 9/9 installer jobs. Add real loopback proxy transport fixture (explicit local RSS goes through configured proxy; public remote-resolved target refused before connection), simulated interrupted active-file commits and invalid existing cold snapshot recovery; no weakening of network boundary or removal of user history. Document storage path, backup/downgrade implications and intentionally unsupported public remote-DNS proxy routing. All 17 original GIGA1 items now have code addressing their scoped implementation; exact new candidate Windows/installer/ABI/soak and real WebView2/enterprise environment acceptance still open. No version bump, main merge or release.
+
+
+### GIGA PASS 1H — transport and WebView2 policy
+
+Task 7 remaining: bind redirect guard to the same configured proxy instance used by SocketsHttpHandler, validate routes and reject credential-bearing origins before transport; do not silently bypass proxy. Public proxy routes that resolve destinations remotely remain fail-closed, not a claim of arbitrary proxy compatibility. Generated map documents receive a restrictive CSP and exact Leaflet/OSM resource allowlist, deny frames; user-selected live pages retain legitimate public media/CDN resources while rejecting literal/private/special-scheme frame and subresource destinations. Browser DNS resolution is not pinned by this policy; actual WebView2 rendering/proxy environments remain separate verification gates. Tests cover proxy routing decisions, credential rejection, map allowlist and live resource policies. Exact Windows/installer/ABI/soak pending. No new networking provider, ABI change or release.
+
+
+### GIGA PASS 1G — inactive quote history archival (staged)
+
+Task 14: existing QuoteStore remains owner; cold per-instrument snapshots in quotes-cache.json.archive, merged and read back before removing active entries. Protect all configured watchlist entries including disabled, portfolio, alerts, transaction keys; unknown ledger layout defers archival. Only history older than 400 days, at most 16 instruments per UTC day on existing demanded quote refresh, no new timer. Keep cold copies after reactivation; active entries override matching dates, original history limits remain, archive snapshots retain older raw rows across archival cycles. Corrupt/unwritable archive never replaces active history. Cold data remains available through existing Codes/History/Candles/BackfillDay and restores on write. Two migration/failure regressions. Policy thresholds are conservative defaults; exact Windows validation and crash/partial-commit regression still required. No release or main merge.
+
+
+### GIGA PASS 3B — staged: consistent RSS fallback and real recovery tests
+
+GIGA3A exact push 46403451607 passed 766 Core +86 Plugin=852, 0 warnings/errors, no whole-file duplicates or repeated 12-line windows. Existing RssNewsProvider returned no stories on first HTTP/parse failure but returned its prior snapshot on subsequent cooldown calls. Reuse last successful snapshot immediately, retain failure/LastOk/retry metadata, keep final age filter; never mark a failed download successful. Lock state commits/conditional headers and reject cancellation before applying results. Unknown dates (MinValue sentinel) no longer trigger quiet-source backoff. Existing retry engine now accepts an internal TimeProvider seam for same-instance deterministic tests (429/503/500, age filtering, recovery and undated source); public constructor remains unchanged. No new provider or periodic timer. Actual GIGA3B Windows validation pending. Existing PR20 installer GIGA2C still running; no promotion until reviewed. Remaining tasks retain previous status; no release.
+
+
+### GIGA PASS 3A — staged: RSS grouping correctness and history demand test
+
+GIGA2D push 46402570198 built; 764 Core passed, 85/86 Plugin passed. Existing HistoryPageTests expected preview data while the page was not selected; explicitly navigate before preview assertions, preserve existing interaction checks, move new demand regression into the existing serialized plugin-feeds collection to prevent shared registry interference. Exact rerun required. Fixed actual RSS grouping bug in the existing RssNewsProvider: fuzzy aliases were entered in titleIndex at the next unused result index before fuzzy folding; repeated aliases could cause out-of-range exception or attach confirmations to an unrelated story. Map alias to retained result index only after matching; remove unused seenTitles. Two scripted provider cases cover both scenarios. No new provider or scheduler. PR20 GIGA2C validation independent; no release.
+
+
+### GIGA PASS 2D — staged: selected-page history and archive search preparation
+
+GIGA1 E final all four workflows passed, installer 9/9. GIGA2C exact Windows run 46400121051 passed 763 Core +85 Plugin=848, zero warnings/errors; fast-forwarded PR20 to 9828bd8 (new exact gates pending). Preflight: the existing history preview called plugin GetItems during LoadFromConfig on hidden pages, retry timer remained active when navigating away, and ReadLater rebuilt hidden rows. Gate history preview/retry and read-later rendering on selected visible pages, retain feed metadata/options and checked saved URLs; no new timers. Reuse existing NewsSearch ranking in NewsArchive with lazy normalized document snapshot invalidated by edits/prune/clear. This is a prepared text cache, not a full inverted index; substring semantics remain. Added archive edit/clear and real plugin preview demand regressions. Staged separately from running PR gates. Remaining full lazy construction, host startup measurement, multi-tier soak, inactive quote archival/migration, proxy/WebView2 and all unclosed 27–60. No release.
+
+
+### GIGA PASS 2 — staged C: eliminate repeated back-test history scans
+
+Existing Technical.Rsi and Backtest were checked: RSI recalculated every prior close on every simulated day; SMA wrapped the same history in an allocated SliceView each step. Share one Wilder implementation for single RSI and one-pass RSI series, preserve warmup and per-prefix rounding, use existing SMA endOffset and no slice allocation; no change to next-day trade execution or MACD. Three deterministic prefix parity cases and future-price independence; runtime tests pending. Stage B push had not started when C was added; prior A and PR installer remain independent. No release.
+
+
+### GIGA PASS 2 — staged B: batch read commits and resource profiling
+
+Preflight exact GIGA2A eb01241: existing ReadStore writes synchronously on each item and TickerHost calls it repeatedly per breaking event. Added MarkReadMany, used for both alert acknowledgement and seen markers, preserving immediate atomic commit and old retention semantics; empty batches do not write. One persistence regression. Defer installed WebView2 detection to the visible Dependencies page and guard stale install UI continuations. Extend existing CI-only resource probe and workflow with startup sidecar, peak/median metrics and opt-in multi-profile soak. No new production timer or scheduler; no performance gain claimed until measured. Full lazy settings, hosted startup timing, exact extended tests, #14 archive policy and proxy/WebView2 compatibility remain open. No release.
+
+
+### GIGA PASS 2 — staged A: demand-gated page timers and analytics rendering
+
+Preflight exact staged 20aa4df: existing SettingsPanel timers, AnalysisForm, CandleChart, QuoteStore and TickerCanvas are sole owners. Tasks 18/19 partial: existing preview/overview/market-health timers run only on visible matching pages; no full lazy-page reconstruction yet (settings save/dirty tracking traverses controls). Tasks 20/21: unchanged chart data avoids invalidation, existing SMA/Bollinger/MACD computations reused per candle snapshot, no duplicate indicator engine; QuoteStore.CandleCount avoids constructing history twice per instrument; unchanged combo lists retained, posted quote events coalesced and AI page does not refresh on quotes. Tasks 22/24 partial: lazy per-canvas overlay fonts, pooled edge-fade rows, dispose removed fear/greed controls and temporary fonts. Existing write coalescing remains unchanged (#23 requires profile). Two targeted tests for merged candle count and actual page timers. Measurements #25/26, full lazy settings, history archive #14, proxy/WebView2 and remaining 27–60 open. GIGA1 E PR checks running; isolate these changes on staged branch, no release.
+
+
+### GIGA PASS 1 — staged lifecycle regression F
+
+Preflight: E integrates the existing PortfolioForm.Dispose; its Windows/ABI/installer/soak runs remain independent. Found AnalysisForm direct Dispose did not cancel AI or unsubscribe QuotesUpdated, and pending replies could survive an external key replacement. One idempotent release path, guarded posted quote updates, late-response key check; no new service. Geo additions now allow reselecting existing custom places at the configured capacity, deduplicate chosen IDs and resolve names only for genuinely new locations. Two offline Windows STA regressions drive real forms with injected completed tasks: leave weather page with pending search; revoke sharing, discard late reply, start fresh context and directly dispose. Staged for validation after E, no release.
+
+
+### GIGA PASS 1 — validation correction E
+
+Exact D Windows run 46396021844 and installer, ABI, resource jobs failed at compile with CS0111 (PortfolioForm.Dispose duplicate). Consolidated timer disposal, subscription release and FX request cancellation in the original Dispose override; no second lifecycle method. Exact rerun required.
+
+
+### GIGA PASS 1 — development toward 0.31.0 (part D: bounded persistence and non-destructive recovery)
+
+Tasks 13/17: extend existing BoundedLocalFile for bounded JSON/text and BOM migration, use it for config/import, quote history, read lists, breaking feedback, archive, market/suite catalogs and external locale files. Caps chosen for this candidate: 64 MiB per quote history file, 32 MiB configuration/archive, 16 MiB reading/feedback/market catalogue, 8 MiB locale, existing suite cap. Oversized or invalid user data is not silently overwritten: SafeFile recovery keeps unique .bad copies, blocked saves when quarantine fails; archive retains original until explicit clear. Strict typed settings import no longer passes malformed JSON through the defaults fallback; original source unchanged. Streaming unchanged-file compare avoids unbounded allocation. Preserve signed/zero raw numeric history values; analytics still excludes invalid nonpositive closes. Existing per-instrument 130/400 day limits apply on load. Task 14 (archive/retire unused instruments without losing user history) still requires explicit retention design and migration tests; do not silently delete inactive history. Additional regressions for oversize, BOM, repeated recovery and typed imports. AI rechecks consent before and after each request. Windows/ABI/installer/soak verification pending. No version bump or release.
+
+
+### GIGA PASS 1 — development toward 0.31.0 (part C: connection and compiler safety)
+
+Task 7: public hostname addresses now resolve once at the existing RedirectGuardHandler transport boundary, filter private/embedded private IPs, connect to those IPs and preserve TLS hostname verification. Public-only asset clients reject local initial URLs (including untrusted icon declarations), credential-bearing redirects rejected; explicit configured local RSS still allowed. Public destinations through system proxies fail closed rather than bypass proxy configuration; proxy compatibility and embedded WebView2 networking require separate assessment. AI fixed-endpoint client refuses redirects and invalid control characters in key headers. Existing favicon bounded body reader extracted into DownloadPolicy and reused for article images. Catalog honors cancellation before cache writes. Task 16: corrected four analyzer warnings plus previous CS8604; verify actual CI. Part A Windows build succeeded; 752/753 Core tests passed, one failed because draft version headings triggered the localized release-history gate. Draft headings fixed without weakening the gate. Added two network regressions. Exact candidate Windows validation pending. No release.
+
+
+### GIGA PASS 1 — development toward 0.31.0 (part B: manual request lifetime and AI consent)
+
+Tasks 4/5/6/8/9/10: single UI-thread request-generation slot extracted from existing Yahoo pattern and reused by Yahoo, geo search/name enrichment, catalog, RSS tests/discovery, AI, and portfolio FX. Independent slots permit selected work concurrently; cancel on relevant page/query/category/hide/rebuild/dispose, prevent stale results, pass existing provider tokens; no new HTTP provider/scheduler. Geo additions are applied only after resolution; mark dirty after actual change. OS geolocation permission dialog cannot be aborted; discard late result. AI key removal and sharing revocation cancel and clear conversation; already transmitted data cannot be recalled. Portfolio cancels FX and disposes timer. Added slot regression; full UI/network race coverage and exact Windows CI pending. DNS connection-boundary security, broader local bounds/retention, remaining warnings and recovery still open. No release.
+
+### GIGA PASS 1 — development toward 0.31.0 (part A: data correctness and recovery)
+
+Base current main `f35d5c02`, published v0.30.1 (`b6cb8697`): 831 tests, installer 9/9, release scan green. Existing code verified before changes; no new provider, cache or scheduler. Audit tasks 1/2/3/11/15 addressed in code: MarketMetrics accepts the actual compact QuoteStore date and ISO legacy dates, null/invalid history entries no longer crash valid stores, ReadLater and feedback sanitize nulls, read cap applies on load, feedback uses SafeFile and clamps rejection arithmetic. Tasks 12/13/16/17 partially addressed: demand-time read expiry, existing archive byte cap enforced during read, guarded first-run marker and nullable frame-buffer fix. Actual Windows verification pending; no claim that all 17 items or 0.31.0 are complete. Remaining P0/P1: UI cancellation and AI consent/lifetime, DNS connection policy, catalog/RSS/FX, full storage bounds and retention/recovery, warnings audit. All audit items 18–60 and prior outstanding physical/host gates remain open unless proven otherwise. No version bump or release.
+
+
 ## 0.30.0 — candidate maintenance (2026-11-27)
 
 - Reorganized settings and fixed independent taskbar background material selection, primary/secondary appearance routing, visibility recovery, and repeated compositor updates. Added real HWND and UI action regression checks.

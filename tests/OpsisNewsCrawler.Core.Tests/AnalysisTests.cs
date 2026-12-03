@@ -173,4 +173,141 @@ public class MacdAndMoodTests
         Assert.Equal(2, moods[0].Headlines);
         Assert.Equal(0, moods[0].Average, 6);   // one good, one bad
     }
+    [Fact]
+    public void CandleCountMatchesMergedSnapshotIncludingOverlappingDays()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "quotes.json");
+        var store = new QuoteStore(path);
+        Assert.Equal(0, store.CandleCount("missing"));
+        store.Record("X", "20261125", 10m);
+        store.Record("X", "20261126", 12m);
+        store.RecordCandle("X", "20261126", 10, 13, 9, 12);
+        store.RecordCandle("X", "20261127", 12, 14, 11, 13);
+        Assert.Equal(3, store.CandleCount("X"));
+        Assert.Equal(store.Candles("X").Count, store.CandleCount("X"));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(14)]
+    [InlineData(50)]
+    public void RsiSeriesMatchesEveryOriginalPrefix(int period)
+    {
+        var prices = Enumerable.Range(0, 400).Select(i => 100m + (decimal)Math.Sin(i / 4.0) * 17 + i / 10m).ToArray();
+        var rsi = Technical.RsiSeries(prices, period);
+        Assert.Equal(prices.Length, rsi.Length);
+        for (var i = 0; i < prices.Length; i++)
+            Assert.Equal(Technical.Rsi(prices.Take(i + 1).ToArray(), period), rsi[i]);
+        var changedFuture = prices.ToArray();
+        changedFuture[^1] *= 2;
+        Assert.Equal(rsi.Take(rsi.Length - 1), Technical.RsiSeries(changedFuture, period).Take(rsi.Length - 1));
+    }
+
+    [Fact]
+    public void InactiveHistoryArchivesWithoutLosingPricesAndRestoresOnNextRecord()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "quotes.json");
+            var now = new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero);
+            var store = new QuoteStore(path);
+            store.Record("old", "20240101", 10m);
+            store.RecordCandle("old", "20240102", 10, 15, 9, 12);
+            store.MarkBackfill("old", "20240102");
+            store.Record("protected", "20240101", 3m);
+            store.Record("recent", "20261129", 5m);
+            store.Save();
+            Assert.Equal(1, store.ArchiveInactive(new[] { "protected" }, now));
+            Assert.DoesNotContain("\"old\"", File.ReadAllText(path));
+            Assert.Single(Directory.GetFiles(path + ".archive", "*.json"));
+            var reload = new QuoteStore(path);
+            Assert.Contains("OLD", reload.Codes(), StringComparer.OrdinalIgnoreCase);
+            Assert.Equal(new[] { 10m }, reload.History("old"));
+            Assert.Equal(2, reload.CandleCount("old"));
+            Assert.Equal(12m, reload.Candles("old")[1].Close);
+            Assert.Equal("20240102", reload.BackfillDay("old"));
+            reload.Record("old", "20261130", 20m);
+            reload.Save();
+            var again = new QuoteStore(path);
+            Assert.Equal(new[] { 10m, 20m }, again.History("old"));
+            Assert.Equal(3, again.CandleCount("old"));
+            Assert.Single(Directory.GetFiles(path + ".archive", "*.json"));
+            Assert.Equal(new[] { 3m }, again.History("protected"));
+            Assert.Equal(new[] { 5m }, again.History("recent"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void ArchiveWriteFailureLeavesOriginalHistoryUntouched()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "quotes.json");
+            var store = new QuoteStore(path);
+            store.Record("old", "20240101", 10m);
+            store.Save();
+            File.WriteAllText(path + ".archive", "not a directory");
+            Assert.Equal(0, store.ArchiveInactive(Array.Empty<string>(), new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero)));
+            Assert.Equal(new[] { 10m }, new QuoteStore(path).History("old"));
+            Assert.Equal("not a directory", File.ReadAllText(path + ".archive"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void ArchivedHistorySurvivesInterruptedActiveFileCommits()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "quotes.json");
+            var now = new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero);
+            var store = new QuoteStore(path);
+            store.Record("X", "20240101", 10m);
+            store.RecordCandle("X", "20240102", 10, 15, 9, 12);
+            store.MarkBackfill("X", "20240102");
+            store.Save();
+            Assert.Equal(1, store.ArchiveInactive(Array.Empty<string>(), now));
+            // Simulate process loss after a newer closes commit but before the matching candles/backfill commits.
+            File.WriteAllText(path, """{"X":{"20261130":20}}""");
+            var reload = new QuoteStore(path);
+            Assert.Equal(new[] { 10m, 20m }, reload.History("X"));
+            Assert.Equal(3, reload.CandleCount("X"));
+            Assert.Equal(12m, reload.Candles("X")[1].Close);
+            Assert.Equal("20240102", reload.BackfillDay("X"));
+            reload.Record("X", "20261201", 21m);
+            reload.Save();
+            Assert.Equal(new[] { 10m, 20m, 21m }, new QuoteStore(path).History("X"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void InvalidExistingColdCopyIsNotOverwrittenAndActiveHistoryIsRetained()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "quotes.json");
+            var store = new QuoteStore(path);
+            store.Record("X", "20240101", 10m);
+            store.Save();
+            var folder = path + ".archive";
+            Directory.CreateDirectory(folder);
+            var cold = Path.Combine(folder, "58.json");
+            File.WriteAllText(cold, "invalid old archive");
+            Assert.Equal(0, store.ArchiveInactive(Array.Empty<string>(), new DateTimeOffset(2026, 11, 30, 0, 0, 0, TimeSpan.Zero)));
+            Assert.Equal("invalid old archive", File.ReadAllText(cold));
+            Assert.Equal(new[] { 10m }, new QuoteStore(path).History("X"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
 }

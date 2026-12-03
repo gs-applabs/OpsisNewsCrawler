@@ -190,8 +190,8 @@ public static class UpdateResultLog
         var marker = path + ".seen";
         try
         {
-            if (File.Exists(marker) && File.ReadAllText(marker).Trim() == last.At.ToString("O")) return null;
-            File.WriteAllText(marker, last.At.ToString("O"));
+            if (File.Exists(marker) && BoundedLocalFile.ReadText(marker, 4096)?.Trim() == last.At.ToString("O")) return null;
+            SafeFile.WriteAllTextIfChanged(marker, last.At.ToString("O"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         return last;

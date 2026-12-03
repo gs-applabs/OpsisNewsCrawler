@@ -23,6 +23,8 @@ public sealed class NewsArchive
     private readonly List<ArticleChange> changes = new();
     private DateTimeOffset lastWrite = DateTimeOffset.MinValue;
     private bool dirty;
+    private bool saveBlocked;
+    private NewsSearch.SearchDocument[]? searchSnapshot;
 
     public static string DefaultPath => Path.Combine(
         CrawlerDataPaths.Root, "news-archive.json");
@@ -57,6 +59,7 @@ public sealed class NewsArchive
                     if (changes.Count > MaxChanges) changes.RemoveRange(0, changes.Count - MaxChanges);
                 }
                 stories[item.Url] = new ArchivedStory(item.Title, item.Url, item.Source, item.PublishedAt, summary, now);
+                searchSnapshot = null;
                 dirty = true;
             }
             Prune(now);
@@ -67,9 +70,13 @@ public sealed class NewsArchive
     /// <summary>The same search as the live news (N10), over the archive.</summary>
     public IReadOnlyList<NewsItem> Search(NewsQuery query)
     {
-        List<NewsItem> all;
-        lock (gate) all = stories.Values.Select(a => new NewsItem(a.Title, a.Url, a.Source, a.PublishedAt, a.Summary)).ToList();
-        return NewsSearch.Find(all, query);
+        lock (gate)
+        {
+            // Search is opt-in. No normalized strings are retained until a query actually needs them.
+            searchSnapshot ??= stories.Values.Select(a => new NewsSearch.SearchDocument(
+                new NewsItem(a.Title, a.Url, a.Source, a.PublishedAt, a.Summary))).ToArray();
+            return NewsSearch.FindCore(searchSnapshot, query);
+        }
     }
 
     public void Flush(DateTimeOffset now) { lock (gate) if (dirty) Write(now); }
@@ -79,8 +86,8 @@ public sealed class NewsArchive
     {
         lock (gate)
         {
-            stories.Clear(); changes.Clear(); dirty = false;
-            try { File.Delete(path); }
+            stories.Clear(); changes.Clear(); searchSnapshot = null; dirty = false;
+            try { File.Delete(path); saveBlocked = false; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
@@ -88,14 +95,15 @@ public sealed class NewsArchive
     private void Prune(DateTimeOffset now)
     {
         var cutoff = now.AddDays(-RetentionDays);
-        foreach (var key in stories.Where(p => p.Value.SeenAt < cutoff).Select(p => p.Key).ToList()) { stories.Remove(key); dirty = true; }
+        foreach (var key in stories.Where(p => p.Value.SeenAt < cutoff).Select(p => p.Key).ToList()) { stories.Remove(key); searchSnapshot = null; dirty = true; }
         if (changes.RemoveAll(c => c.SeenAt < cutoff) > 0) dirty = true;
         if (stories.Count <= MaxItems) return;
-        foreach (var key in stories.OrderBy(p => p.Value.SeenAt).Take(stories.Count - MaxItems).Select(p => p.Key).ToList()) { stories.Remove(key); dirty = true; }
+        foreach (var key in stories.OrderBy(p => p.Value.SeenAt).Take(stories.Count - MaxItems).Select(p => p.Key).ToList()) { stories.Remove(key); searchSnapshot = null; dirty = true; }
     }
 
     private void Write(DateTimeOffset now)
     {
+        if (saveBlocked) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -113,9 +121,8 @@ public sealed class NewsArchive
     {
         try
         {
-            var info = new FileInfo(path);
-            if (!info.Exists || info.Length > 32 * 1024 * 1024) return;
-            var data = JsonSerializer.Deserialize<File_>(File.ReadAllText(path));
+            if (!File.Exists(path)) return;
+            var data = BoundedLocalFile.ReadJson<File_>(path, 32 * 1024 * 1024);
             if (data is null) return;
             foreach (var s in (data.Stories ?? new()).Where(s => s is not null && !string.IsNullOrEmpty(s.Url) && !string.IsNullOrEmpty(s.Title)).Take(MaxItems))
                 stories[s.Url] = s;
@@ -124,7 +131,8 @@ public sealed class NewsArchive
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // A damaged archive is simply empty.
+            // Retain the original until the user explicitly clears the archive.
+            saveBlocked = true;
         }
     }
 }

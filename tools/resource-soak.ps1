@@ -49,15 +49,42 @@ try {
     $gdiDelta = [int]$last.gdi_handles - [int]$first.gdi_handles
     $cpuMean = ($steady | ForEach-Object { [double]$_.cpu_percent_all_cores } | Measure-Object -Average).Average
     $writeMiB = ([long]$last.file_payload_bytes - [long]$first.file_payload_bytes) / 1MB
+    $peakPrivate = ($steady | ForEach-Object { [long]$_.private_bytes } | Measure-Object -Maximum).Maximum / 1MB
+    $peakWorking = ($steady | ForEach-Object { [long]$_.working_set_bytes } | Measure-Object -Maximum).Maximum / 1MB
+    $peakManaged = ($steady | ForEach-Object { [long]$_.managed_bytes } | Measure-Object -Maximum).Maximum / 1MB
+    $peakGdi = ($steady | ForEach-Object { [int]$_.gdi_handles } | Measure-Object -Maximum).Maximum
+    $peakHandles = ($steady | ForEach-Object { [int]$_.handles } | Measure-Object -Maximum).Maximum
+    # Compare medians of first/last 20% of the steady samples, independent of endpoint noise.
+    $window = [Math]::Max(1, [int][Math]::Floor($steady.Count / 5))
+    function Get-MedianPrivate($samples) {
+        $values = @($samples | ForEach-Object { [long]$_.private_bytes } | Sort-Object)
+        $middle = [int][Math]::Floor($values.Count / 2)
+        if ($values.Count % 2 -eq 1) { return [double]$values[$middle] }
+        return ([double]$values[$middle - 1] + [double]$values[$middle]) / 2
+    }
+    $early = Get-MedianPrivate ($steady | Select-Object -First $window)
+    $late = Get-MedianPrivate ($steady | Select-Object -Last $window)
+    $medianDelta = ($late - $early) / 1MB
+    $startupPath = [IO.Path]::ChangeExtension($csv, '.startup.json')
+    $startup = if (Test-Path -LiteralPath $startupPath) { Get-Content -Raw -LiteralPath $startupPath | ConvertFrom-Json } else { $null }
     $summary = @(
         "Tier: $Tier; scenario: $Scenario; requested minutes: $Minutes; samples: $($rows.Count)"
         "Steady-state CPU mean (% of all logical cores): $([math]::Round($cpuMean,2))"
         "Private memory change (MiB): $([math]::Round($privateDelta,2))"
-        "GDI handle change: $gdiDelta"
+        "Private memory early/late median change (MiB): $([math]::Round($medianDelta,2)); window samples: $window"
+        "Steady peaks (MiB): private $([math]::Round($peakPrivate,2)); working set $([math]::Round($peakWorking,2)); managed $([math]::Round($peakManaged,2))"
+        "GDI handle change: $gdiDelta; peak GDI: $peakGdi; peak total handles: $peakHandles"
+        "SafeFile committed writes: $([long]$last.file_writes - [long]$first.file_writes)"
         "SafeFile committed payload (MiB): $([math]::Round($writeMiB,3))"
         "RSS bytes: $($last.rss_bytes); rendered frames: $($last.frames)"
         'Logical payload is not physical NAND writes. Live provider availability and desktop compositor differ by runner.'
     )
+    if ($null -ne $startup) {
+        $summary += "Standalone Main-to-initialized (ms): $([math]::Round($startup.initialization_ms,2))"
+        if ($null -ne $startup.first_ui_idle_ms) {
+            $summary += "Standalone Main-to-first UI idle (ms): $([math]::Round($startup.first_ui_idle_ms,2))"
+        } else { $summary += 'First UI idle not observed; startup metric incomplete.' }
+    }
     $summary | Tee-Object -FilePath (Join-Path $Out "$stem-summary.txt")
     if ($env:GITHUB_STEP_SUMMARY) { $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
     # Broad runaway guards, not claimed desktop performance targets.

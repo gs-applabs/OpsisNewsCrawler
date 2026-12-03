@@ -172,7 +172,7 @@ public sealed partial class SettingsPanel
         flow.Controls.Add(health);
         sourceTimer.Tick -= UpdateSourceStatus;
         sourceTimer.Tick += UpdateSourceStatus;
-        if (Visible) sourceTimer.Start();
+        // The lifetime-owned page timer is enabled only by UpdatePageTimers.
         UpdateSourceStatus(null, EventArgs.Empty);
         return page;
     }

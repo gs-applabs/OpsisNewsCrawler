@@ -5,7 +5,7 @@ public sealed record NewsQuery(string? Text = null, DateTimeOffset? From = null,
 
 /// <summary>
 /// N10: search over the headlines and summaries in memory (the cached news of the current run). It does not fetch anything and keeps no index of its own;
-/// the offline full-text index of N39 would replace the scan below with the same query type.
+/// the archive reuses a lazily prepared normalized snapshot with the same query type; substring search still scans candidates.
 /// </summary>
 public static class NewsSearch
 {
@@ -15,23 +15,39 @@ public static class NewsSearch
     {
         ArgumentNullException.ThrowIfNull(news);
         ArgumentNullException.ThrowIfNull(query);
+        return FindCore(news.Where(n => n.Kind == NewsItemKind.News).Take(5000).Select(n => new SearchDocument(n)), query);
+    }
+
+    // One normalized document per snapshot item; lazily normalize only if text is searched.
+    // Shared ranking/filter path for live and archived news (substring semantics unchanged).
+    internal sealed class SearchDocument(NewsItem item)
+    {
+        public NewsItem Item { get; } = item;
+        private string? title, body;
+        public string Title => title ??= Breaking.Normalize(Item.Title).ToLowerInvariant();
+        public string Body => body ??= Breaking.Normalize(Item.Summary ?? "").ToLowerInvariant();
+    }
+
+    internal static IReadOnlyList<NewsItem> FindCore(IEnumerable<SearchDocument> documents, NewsQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
         var terms = Terms(query.Text);
         var scored = new List<(NewsItem Item, int Score)>();
-        foreach (var item in news.Where(n => n.Kind == NewsItemKind.News).Take(5000))
+        foreach (var document in documents)
         {
+            var item = document.Item;
             if (query.From is { } from && item.PublishedAt < from) continue;
             if (query.To is { } to && item.PublishedAt > to) continue;
             if (!string.IsNullOrWhiteSpace(query.Source) && !string.Equals(item.Source, query.Source, StringComparison.OrdinalIgnoreCase)) continue;
             var score = 0;
             if (terms.Length > 0)
             {
-                var title = Breaking.Normalize(item.Title).ToLowerInvariant();
-                var body = Breaking.Normalize(item.Summary ?? "").ToLowerInvariant();
+                var title = document.Title;
                 var ok = true;
                 foreach (var t in terms)
                 {
                     var inTitle = title.Contains(t, StringComparison.Ordinal);
-                    if (!inTitle && !body.Contains(t, StringComparison.Ordinal)) { ok = false; break; }
+                    if (!inTitle && !document.Body.Contains(t, StringComparison.Ordinal)) { ok = false; break; }
                     score += inTitle ? 3 : 1;
                 }
                 if (!ok) continue;

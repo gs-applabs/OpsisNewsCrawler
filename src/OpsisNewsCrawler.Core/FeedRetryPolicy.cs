@@ -17,7 +17,7 @@ public static class FeedRetryPolicy
     /// </summary>
     public static TimeSpan? QuietDelay(DateTimeOffset? newestStory, DateTimeOffset now)
     {
-        if (newestStory is not { } newest || newest > now) return null;
+        if (newestStory is not { } newest || newest == DateTimeOffset.MinValue || newest > now) return null;
         var age = now - newest;
         if (age >= TimeSpan.FromDays(30)) return TimeSpan.FromHours(1);
         if (age >= TimeSpan.FromDays(7)) return TimeSpan.FromMinutes(15);

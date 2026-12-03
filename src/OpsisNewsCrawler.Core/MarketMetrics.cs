@@ -29,6 +29,7 @@ public sealed record ValuationPoint(DateOnly Day, decimal Value, decimal Externa
 public static class MarketMetrics
 {
     public const int MinSamples = 20;
+    private static readonly string[] DayFormats = ["yyyyMMdd", "yyyy-MM-dd"];
 
     /// <summary>The closes of a candle list, oldest first; rows with a bad day or a non-positive close are left out, the last row of a day wins.</summary>
     public static IReadOnlyList<DatedClose> Series(IEnumerable<Candle> candles)
@@ -36,7 +37,7 @@ public static class MarketMetrics
         ArgumentNullException.ThrowIfNull(candles);
         var byDay = new SortedDictionary<DateOnly, decimal>();
         foreach (var c in candles)
-            if (c.Close > 0 && DateOnly.TryParseExact(c.Day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) byDay[day] = c.Close;
+            if (c.Close > 0 && DateOnly.TryParseExact(c.Day, DayFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) byDay[day] = c.Close;
         return byDay.Select(p => new DatedClose(p.Key, p.Value)).ToArray();
     }
 

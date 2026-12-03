@@ -14,7 +14,7 @@ public class FaviconLinkTagTests
     {
         // 0.22.0 stored a real backspace instead of \b, so no <link> tag ever matched
         Assert.DoesNotContain(LinkTag.ToString(), c => char.IsControl(c));
-        Assert.True(LinkTag.IsMatch("<link rel=\"icon\" href=\"/favicon.png\">"));
-        Assert.False(LinkTag.IsMatch("<linkage>"));
+        Assert.Matches(LinkTag, "<link rel=\"icon\" href=\"/favicon.png\">");
+        Assert.DoesNotMatch(LinkTag, "<linkage>");
     }
 }

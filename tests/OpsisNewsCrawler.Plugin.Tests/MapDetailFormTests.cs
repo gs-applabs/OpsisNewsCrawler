@@ -1,3 +1,4 @@
+using Microsoft.Web.WebView2.Core;
 using OpsisNewsCrawler.Core;
 using OpsisNewsCrawler.Windows;
 using Xunit;
@@ -40,4 +41,26 @@ public sealed class MapDetailFormTests
         Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "Map construction timed out");
         if (error is not null) throw new Exception("Map regression", error);
     }
+    [Theory]
+    [InlineData("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", CoreWebView2WebResourceContext.Script, true)]
+    [InlineData("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", CoreWebView2WebResourceContext.Stylesheet, true)]
+    [InlineData("https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png", CoreWebView2WebResourceContext.Image, true)]
+    [InlineData("https://tile.openstreetmap.org/11/1150/800.png", CoreWebView2WebResourceContext.Image, true)]
+    [InlineData("https://tile.openstreetmap.org/11/1150/800.png", CoreWebView2WebResourceContext.Script, false)]
+    [InlineData("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js?x=1", CoreWebView2WebResourceContext.Script, false)]
+    [InlineData("https://unpkg.com.evil.example/leaflet@1.9.4/dist/leaflet.js", CoreWebView2WebResourceContext.Script, false)]
+    [InlineData("http://127.0.0.1/map.png", CoreWebView2WebResourceContext.Image, false)]
+    public void MapResourceAllowlist(string address, CoreWebView2WebResourceContext context, bool allowed) =>
+        Assert.Equal(allowed, MapDetailForm.AllowsMapResource(address, context));
+
+    [Theory]
+    [InlineData("https://cdn.example.org/video.mp4", true)]
+    [InlineData("blob:https://cdn.example.org/id", true)]
+    [InlineData("wss://cdn.example.org/socket", true)]
+    [InlineData("http://192.168.0.1/admin", false)]
+    [InlineData("file:///C:/Windows/win.ini", false)]
+    [InlineData("blob:http://127.0.0.1/id", false)]
+    public void UserSelectedLivePageBlocksLocalResourceSchemes(string address, bool allowed) =>
+        Assert.Equal(allowed, LivePreviewForm.AllowsLiveResource(address));
+
 }

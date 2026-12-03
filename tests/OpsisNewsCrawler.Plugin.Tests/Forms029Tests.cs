@@ -78,4 +78,140 @@ public sealed class Forms029Tests
         finally { YahooAccess.Enabled = originalEnabled; try { Directory.Delete(dir, true); } catch (IOException) { } }
     });
 
+    [Fact]
+    public void UiRequestSlotCancelsOldGenerationWithoutCompletingNewOne()
+    {
+        var slot = new UiRequestSlot();
+        using var first = slot.Start();
+        Assert.True(slot.IsCurrent(first));
+        using var second = slot.Start();
+        Assert.True(first.IsCancellationRequested);
+        Assert.False(slot.Complete(first));
+        Assert.True(slot.IsCurrent(second));
+        Assert.True(slot.Cancel());
+        Assert.True(second.IsCancellationRequested);
+        Assert.False(slot.Busy);
+        Assert.False(slot.Complete(second));
+    }
+
+    [Fact]
+    public void GeoSearchDiscardsLateResultAfterLeavingWeatherPage() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-geo-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { HistoryFromYahoo = false, BarsEnabled = false, CheckForUpdates = false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var panel = new SettingsPanel(host, false);
+            using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0), ClientSize = new System.Drawing.Size(1100, 700) };
+            form.Controls.Add(panel);
+            form.Show();
+            Assert.True(panel.SelectPage("weather"));
+            Application.DoEvents();
+            object Field(string name) => typeof(SettingsPanel).GetField(name,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(panel)!;
+            var box = Field("geoQuery");
+            box.GetType().GetProperty("Value")!.SetValue(box, "Athens");
+            var complete = new TaskCompletionSource<IReadOnlyList<GeoPlace>>();
+            CancellationToken observed = default;
+            var pending = panel.RunGeoSearchAsync((_, token) => { observed = token; return complete.Task; });
+            Assert.True(observed.CanBeCanceled);
+            Assert.True(panel.SelectPage("help"));
+            Assert.True(observed.IsCancellationRequested);
+            complete.SetResult(new[] { new GeoPlace("obsolete", null, null, null, "", 37.98, 23.72) });
+            PumpUntil(pending);
+            Assert.DoesNotContain((List<GeoPlace>)Field("geoHits"), p => p.Name == "obsolete");
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
+    [Fact]
+    public void AiConsentRevocationDiscardsLateReplyAndDirectDisposeCancelsNextRequest() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-ai-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { HistoryFromYahoo = false, BarsEnabled = false, CheckForUpdates = false,
+                AiShareData = true, AiKeyProtected = SecretStore.Protect("test-key-not-a-real-credential") }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var form = new AnalysisForm(host) { ShowInTaskbar = false,
+                StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-4000, 0) };
+            form.Show();
+            form.ShowPage(4);
+            Application.DoEvents();
+            object Field(string name) => typeof(AnalysisForm).GetField(name,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(form)!;
+            var box = Field("question");
+            var value = box.GetType().GetProperty("Value")!;
+            value.SetValue(box, "old-private-context");
+            var old = new TaskCompletionSource<string>();
+            CancellationToken first = default;
+            var pending = form.SendAsync((_, _, _, history, ct) =>
+            { first = ct; Assert.Single(history); return old.Task; });
+            Assert.True(first.CanBeCanceled);
+            var share = Field("shareData");
+            share.GetType().GetProperty("Checked")!.SetValue(share, false);
+            Assert.True(first.IsCancellationRequested);
+            old.SetResult("obsolete-private-reply");
+            PumpUntil(pending);
+            Assert.Empty((List<AiMessage>)Field("conversation"));
+            Assert.DoesNotContain("obsolete-private-reply", ((TextBox)Field("transcript")).Text);
+            value.SetValue(box, "new-question");
+            var next = new TaskCompletionSource<string>();
+            CancellationToken second = default;
+            var pendingNext = form.SendAsync((_, _, _, history, ct) =>
+            { second = ct; Assert.Single(history); Assert.Equal("new-question", history[0].Text); return next.Task; });
+            Assert.True(second.CanBeCanceled);
+            form.Dispose();
+            Assert.True(second.IsCancellationRequested);
+            next.SetResult("late-reply");
+            PumpUntil(pendingNext);
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
+    private static void PumpUntil(Task task)
+    {
+        for (int i = 0; i < 100 && !task.IsCompleted; i++) { Application.DoEvents(); Thread.Sleep(10); }
+        Assert.True(task.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public void SettingsTimersFollowVisibleSelectedPage() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-page-timers-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig { HistoryFromYahoo = false, BarsEnabled = false, CheckForUpdates = false }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            using var panel = new SettingsPanel(host, false);
+            using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0), ClientSize = new System.Drawing.Size(1100, 700) };
+            form.Controls.Add(panel);
+            form.Show();
+            Assert.True(panel.SelectPage("general"));
+            Assert.Equal((false, true, false), panel.ActivePageTimers);
+            Assert.True(panel.SelectPage("position"));
+            Assert.Equal((true, false, false), panel.ActivePageTimers);
+            Assert.True(panel.SelectPage("markets"));
+            Assert.Equal((false, false, true), panel.ActivePageTimers);
+            Assert.True(panel.SelectPage("weather"));
+            Assert.Equal((false, false, false), panel.ActivePageTimers);
+            panel.Hide();
+            Assert.Equal((false, false, false), panel.ActivePageTimers);
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
+
+
 }

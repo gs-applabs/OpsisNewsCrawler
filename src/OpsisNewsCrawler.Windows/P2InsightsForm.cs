@@ -424,9 +424,9 @@ public sealed class P2InsightsForm : Form
         if(open.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            var info=new FileInfo(open.FileName);
-            if(info.Length>1_000_000)throw new InvalidDataException("Calendar exceeds 1 MB.");
-            var imported=EconomicCalendar.ImportJson(File.ReadAllText(open.FileName));
+            var json=BoundedLocalFile.ReadText(open.FileName,1_000_000)
+                ?? throw new InvalidDataException("Calendar exceeds 1 MB.");
+            var imported=EconomicCalendar.ImportJson(json);
             var existing=host.Config.EconomicEvents;
             // Duplicates are replaced by stable ID; imported data never triggers automatic downloads.
             host.Config.EconomicEvents=existing.Concat(imported).GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase)

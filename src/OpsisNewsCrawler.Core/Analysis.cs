@@ -19,9 +19,10 @@ public static class Backtest
     public static BacktestResult Run(IReadOnlyList<decimal> closes, BacktestStrategy strategy, int fast = 20, int slow = 50, int rsiPeriod = 14, double buyBelow = 30, double sellAbove = 70, double feePercent = 0)
     {
         var warmup = strategy switch { BacktestStrategy.SmaCross => Math.Max(fast, slow) + 2, BacktestStrategy.MacdCross => 26 + 9 + 2, _ => rsiPeriod + 2 };
-        var macd = strategy == BacktestStrategy.MacdCross ? Technical.Macd(closes) : null;
         if (closes.Count < warmup + 2)
             return new BacktestResult(Array.Empty<BacktestTrade>(), 0, 0, 0, 0, 0, closes.Count, new[] { 100.0 }, $"{warmup + 2}");
+        var macd = strategy == BacktestStrategy.MacdCross ? Technical.Macd(closes) : null;
+        var rsiSeries = strategy == BacktestStrategy.RsiReversion ? Technical.RsiSeries(closes, rsiPeriod) : null;
 
         var inMarket = false;
         var entry = 0m; var entryIndex = 0;
@@ -53,18 +54,18 @@ public static class Backtest
             maxDd = Math.Max(maxDd, (peak - capital) / peak * 100);
 
             // today's signal, valid for tomorrow
-            var upto = Slice(closes, i + 1);
             switch (strategy)
             {
                 case BacktestStrategy.SmaCross:
-                    var f = Technical.Sma(upto, fast); var s = Technical.Sma(upto, slow);
+                    var endOffset = closes.Count - i - 1;
+                    var f = Technical.Sma(closes, fast, endOffset); var s = Technical.Sma(closes, slow, endOffset);
                     if (f is not null && s is not null) wantLong = f > s;
                     break;
                 case BacktestStrategy.MacdCross:
                     if (macd is not null && !double.IsNaN(macd.Signal[i])) wantLong = macd.Macd[i] > macd.Signal[i];
                     break;
                 default:
-                    var rsi = Technical.Rsi(upto, rsiPeriod);
+                    var rsi = rsiSeries?[i];
                     if (rsi is not null)
                     {
                         if (rsi < buyBelow) wantLong = true;
@@ -84,18 +85,6 @@ public static class Backtest
         return new BacktestResult(trades, Math.Round(capital - 100, 2), Math.Round(buyHold, 2), Math.Round(wins, 1), Math.Round(maxDd, 2), daysIn, closes.Count, equity, null);
     }
 
-    private static IReadOnlyList<decimal> Slice(IReadOnlyList<decimal> list, int count) =>
-        count >= list.Count ? list : new SliceView(list, count);
-
-    private sealed class SliceView : IReadOnlyList<decimal>
-    {
-        private readonly IReadOnlyList<decimal> inner;
-        public SliceView(IReadOnlyList<decimal> inner, int count) { this.inner = inner; Count = count; }
-        public int Count { get; }
-        public decimal this[int index] => inner[index];
-        public IEnumerator<decimal> GetEnumerator() { for (var i = 0; i < Count; i++) yield return inner[i]; }
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-    }
 }
 
 public enum FearGreedLevel { ExtremeFear, Fear, Neutral, Greed, ExtremeGreed }

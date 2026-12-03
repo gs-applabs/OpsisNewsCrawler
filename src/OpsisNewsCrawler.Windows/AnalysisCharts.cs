@@ -16,6 +16,10 @@ internal sealed class CandleChart : Control
     private IReadOnlyList<Candle> candles = Array.Empty<Candle>();
     private int hover = -1;
     private string emptyText = "";
+    private double?[] sma20 = [], sma50 = [];
+    private (double Upper, double Lower)?[] bands = [];
+    private MacdSeries? macd;
+    private bool bandMode, macdMode;
 
     public CandleChart()
     {
@@ -27,17 +31,43 @@ internal sealed class CandleChart : Control
     /// <summary>All stored candles; <paramref name="show"/> says how many of the newest ones are drawn (the averages use all).</summary>
     public void SetData(IReadOnlyList<Candle> all, int show, string empty)
     {
-        candles = all;
-        Shown = Math.Max(5, show);
+        var count = Math.Max(5, show);
+        var changed = !candles.SequenceEqual(all);
+        if (!changed && Shown == count && emptyText == empty) return;
+        if (changed)
+        {
+            candles = all.ToArray();
+            sma20 = new double?[candles.Count];
+            sma50 = new double?[candles.Count];
+            for (var i = 0; i < candles.Count; i++)
+            {
+                sma20[i] = SmaAt(candles, i, 20);
+                sma50[i] = SmaAt(candles, i, 50);
+            }
+            bands = [];
+            macd = null;
+            hover = -1;
+        }
+        Shown = count;
         emptyText = empty;
-        hover = -1;
         Invalidate();
     }
 
     private int Shown { get; set; } = 60;
 
     /// <summary>Bollinger bands: the 20-day average plus and minus two standard deviations.</summary>
-    public bool ShowBands { get; set; }
+    public bool ShowBands
+    {
+        get => bandMode;
+        set { if (bandMode == value) return; bandMode = value; Invalidate(); }
+    }
+
+    private void EnsureBands()
+    {
+        if (bands.Length == candles.Count) return;
+        bands = new (double Upper, double Lower)?[candles.Count];
+        for (var i = 0; i < bands.Length; i++) bands[i] = BandAt(i);
+    }
 
     private (double Upper, double Lower)? BandAt(int index)
     {
@@ -60,7 +90,11 @@ internal sealed class CandleChart : Control
     }
 
     /// <summary>A second panel under the price with the MACD lines and histogram.</summary>
-    public bool ShowMacd { get; set; }
+    public bool ShowMacd
+    {
+        get => macdMode;
+        set { if (macdMode == value) return; macdMode = value; Invalidate(); }
+    }
 
     private Rectangle Plot
     {
@@ -107,14 +141,16 @@ internal sealed class CandleChart : Control
             return;
         }
         var first = candles.Count - count;
+        if (ShowBands) EnsureBands();
         var plot = Plot;
         double lo = double.MaxValue, hi = double.MinValue;
         for (var i = first; i < candles.Count; i++)
         {
             lo = Math.Min(lo, (double)candles[i].Low);
             hi = Math.Max(hi, (double)candles[i].High);
-            foreach (var p in new[] { 20, 50 }) if (SmaAt(candles, i, p) is { } v) { lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
-            if (ShowBands && BandAt(i) is { } band) { lo = Math.Min(lo, band.Lower); hi = Math.Max(hi, band.Upper); }
+            if (sma20[i] is { } fast) { lo = Math.Min(lo, fast); hi = Math.Max(hi, fast); }
+            if (sma50[i] is { } slow) { lo = Math.Min(lo, slow); hi = Math.Max(hi, slow); }
+            if (ShowBands && bands[i] is { } band) { lo = Math.Min(lo, band.Lower); hi = Math.Max(hi, band.Upper); }
         }
         if (hi <= lo) { hi = lo + Math.Max(0.01, Math.Abs(lo) * 0.01); lo -= (hi - lo) * 0.5; }
         var pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
@@ -137,7 +173,7 @@ internal sealed class CandleChart : Control
         {
             var up = new List<PointF>(); var down = new List<PointF>();
             for (var i = first; i < candles.Count; i++)
-                if (BandAt(i) is { } band)
+                if (bands[i] is { } band)
                 {
                     var bx = plot.Left + (float)((i - first + 0.5) * plot.Width / count);
                     up.Add(new PointF(bx, Y(band.Upper))); down.Add(new PointF(bx, Y(band.Lower)));
@@ -157,7 +193,7 @@ internal sealed class CandleChart : Control
         {
             var pts = new List<PointF>();
             for (var i = first; i < candles.Count; i++)
-                if (SmaAt(candles, i, period) is { } v) pts.Add(new PointF(plot.Left + (float)((i - first + 0.5) * plot.Width / count), Y(v)));
+                if ((period == 20 ? sma20[i] : sma50[i]) is { } v) pts.Add(new PointF(plot.Left + (float)((i - first + 0.5) * plot.Width / count), Y(v)));
             if (pts.Count > 1) using (var pen = new Pen(color, 1.6f)) g.DrawLines(pen, pts.ToArray());
         }
 
@@ -182,7 +218,7 @@ internal sealed class CandleChart : Control
         if (ShowMacd && candles.Count > 0)
         {
             var macdPlot = new Rectangle(plot.Left, plot.Bottom + 22, plot.Width, Math.Max(10, Height - 14 - 30 - plot.Height - 22 - 8));
-            var m = Technical.Macd(candles.Select(c => c.Close).ToList());
+            var m = macd ??= Technical.Macd(candles.Select(c => c.Close).ToList());
             double mlo = double.MaxValue, mhi = double.MinValue;
             for (var i = first; i < candles.Count; i++)
                 foreach (var v in new[] { m.Macd[i], m.Signal[i], m.Histogram[i], 0 })
@@ -251,7 +287,11 @@ internal sealed class LineChart : Control
     public string NameA { get; set; } = "";
     public string NameB { get; set; } = "";
 
-    public void SetData(IReadOnlyList<double> strategy, IReadOnlyList<double> buyHold) { a = strategy; b = buyHold; Invalidate(); }
+    public void SetData(IReadOnlyList<double> strategy, IReadOnlyList<double> buyHold)
+    {
+        if (a.SequenceEqual(strategy) && b.SequenceEqual(buyHold)) return;
+        a = strategy.ToArray(); b = buyHold.ToArray(); Invalidate();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -304,7 +344,11 @@ internal sealed class FearGreedGauge : Control
         Size = new Size(380, 300);
     }
 
-    public void SetValue(double? value, string text) { score = value; label = text; Invalidate(); }
+    public void SetValue(double? value, string text)
+    {
+        if (score == value && label == text) return;
+        score = value; label = text; Invalidate();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -329,9 +373,11 @@ internal sealed class FearGreedGauge : Control
             g.DrawLine(needle, cx, cy, cx + (float)(Math.Cos(angle) * r), cy - (float)(Math.Sin(angle) * r));
             using var hub = new SolidBrush(Theme.Text);
             g.FillEllipse(hub, cx - 7, cy - 7, 14, 14);
-            TextRenderer.DrawText(g, s.ToString("0"), new Font("Segoe UI Semibold", 26f), new Rectangle((int)cx - 70, (int)cy + 8, 140, 46), Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+            using var scoreFont = new Font("Segoe UI Semibold", 26f);
+            TextRenderer.DrawText(g, s.ToString("0"), scoreFont, new Rectangle((int)cx - 70, (int)cy + 8, 140, 46), Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
         }
-        TextRenderer.DrawText(g, label, new Font("Segoe UI Semibold", 11f), new Rectangle(0, (int)cy + (score is null ? 10 : 54), Width, 28), score is null ? Theme.TextMuted : Theme.Accent,
+        using var labelFont = new Font("Segoe UI Semibold", 11f);
+        TextRenderer.DrawText(g, label, labelFont, new Rectangle(0, (int)cy + (score is null ? 10 : 54), Width, 28), score is null ? Theme.TextMuted : Theme.Accent,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
     }
 }

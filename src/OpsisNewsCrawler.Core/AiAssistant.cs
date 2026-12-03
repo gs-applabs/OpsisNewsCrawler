@@ -26,7 +26,7 @@ public static class AiAssistant
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(120), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
+        var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(120), MaxResponseContentBufferSize = 4 * 1024 * 1024 };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler");
         client.DefaultRequestHeaders.Add("anthropic-version", "2023-06-01");
         return client;
@@ -36,6 +36,7 @@ public static class AiAssistant
     public static async Task<string> AskAsync(string apiKey, string model, string system, IReadOnlyList<AiMessage> conversation, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(apiKey)) throw new AiException("no key");
+        if (apiKey.Any(char.IsControl)) throw new AiException("invalid key");
         var body = JsonSerializer.Serialize(new
         {
             model = string.IsNullOrWhiteSpace(model) ? DefaultModel : model,
@@ -44,14 +45,15 @@ public static class AiAssistant
             messages = conversation.Select(m => new { role = m.Role, content = m.Text }).ToArray()
         });
         using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = new StringContent(body, Encoding.UTF8, new MediaTypeHeaderValue("application/json")) };
-        request.Headers.Add("x-api-key", apiKey.Trim());
         try
         {
+            request.Headers.Add("x-api-key", apiKey.Trim());
             using var response = await Http.SendAsync(request, ct).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) throw new AiException(ErrorText((int)response.StatusCode, text));
             return ParseAnswer(text);
         }
+        catch (FormatException) { throw new AiException("invalid request header"); }
         catch (HttpRequestException ex) { throw new AiException(ex.Message); }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new AiException("timeout"); }
     }
@@ -83,7 +85,7 @@ public static class AiAssistant
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.TryGetProperty("error", out var e) && e.TryGetProperty("message", out var m)) detail = m.GetString() ?? "";
         }
-        catch (JsonException) { }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException) { }
         return detail.Length > 0 ? $"{status}: {detail}" : status.ToString();
     }
 
