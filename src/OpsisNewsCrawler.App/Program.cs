@@ -12,6 +12,13 @@ internal static class Program
         // Only the explicit CI probe reads this timestamp; no production telemetry.
         var startupTimestamp = args.Contains("--resource-soak") ? System.Diagnostics.Stopwatch.GetTimestamp() : 0L;
         if (args.Length > 0 && args[0] == UpdateHelper.Switch) return UpdateHelper.Run(args[1..]);   // the update helper: no window, no script engine
+        // Started by the installer's last page only: plays the family intro and ends. Before any settings, registry or single-instance work.
+        if (args.Length > 0 && args[0] == "--installer-intro")
+        {
+            ApplicationConfiguration.Initialize();
+            Application.Run(new InstallerIntro(args.Length > 1 ? args[1] : "english"));
+            return 0;
+        }
         if (Array.IndexOf(args, "--make-icon") is >= 0 and var iconAt && iconAt + 1 < args.Length)
         {
             // Writes the program icon (Assets\app.ico) from the drawing in AppIconArt; also a strip of animation frames next to it.
