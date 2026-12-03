@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'pull_request' && '0b41f4f38ad7a68bec5f5e69cc27a38137af9a98' || github.sha }}
+          ref: ${{ github.event_name == 'pull_request' && '3a0ab64f1ec64fd58ae0e449eb9edbccfb51050a' || github.sha }}
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           $actual = (git rev-parse HEAD).Trim()
-          if ($actual -ne '0b41f4f38ad7a68bec5f5e69cc27a38137af9a98') { throw 'Incorrect RC source' }
+          if ($actual -ne '3a0ab64f1ec64fd58ae0e449eb9edbccfb51050a') { throw 'Incorrect RC source' }
           Write-Host "RC source: $actual"
           ./tools/ci-install-inno.ps1
           ./tools/release.ps1
