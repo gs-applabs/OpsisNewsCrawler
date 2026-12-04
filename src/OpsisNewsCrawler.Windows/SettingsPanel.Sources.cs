@@ -92,8 +92,9 @@ public sealed partial class SettingsPanel
         right.Controls.Add(new Label { Text = L("worldfeeds.title"), AutoSize = true, Margin = new Padding(0, 10, 0, 4) });
         right.Controls.Add(new Label { Text = L("worldfeeds.note"), AutoSize = true, MaximumSize = new Size(520, 0), ForeColor = Theme.TextMuted, Margin = new Padding(0, 0, 0, 4) });
         var worldFeedRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
+        worldFeedsLoaded = false;
+        shownWorldFeeds = Array.Empty<WorldFeed>();
         worldFeedContinent = new FlatComboBox { Width = 240 };
-        worldFeedContinent.SetItems(WorldPlaces.Continents.Select(c => c.DisplayName), 0);
         worldFeedCountry = new FlatComboBox { Width = 270 };
         worldFeedRow.Controls.Add(worldFeedContinent);
         worldFeedRow.Controls.Add(worldFeedCountry);
@@ -112,13 +113,13 @@ public sealed partial class SettingsPanel
         worldFeedCountry.SelectedIndexChanged += (_, _) => FillWorldFeeds();
         worldFeedAdd.Click += (_, _) => AddWorldFeeds(onlySelected: true);
         worldFeedAddAll.Click += (_, _) => AddWorldFeeds(onlySelected: false);
-        FillWorldFeedCountries();
+        // Populate the shared world catalog on the first visible Sources selection.
 
         root.Controls.Add(left);
         root.Controls.Add(right);
         page.Controls.Add(root);
 
-        categoryList.SelectedIndexChanged += (_, _) => ShowFeedsOfSelectedCategory();
+        categoryList.SelectedIndexChanged += (_, _) => { CancelSourceRequest(); ShowFeedsOfSelectedCategory(); };
         feedList.ItemChecked += (index, isChecked) =>
         {
             if (SelectedCategory() is { } cat && index < cat.Feeds.Count) cat.Feeds[index].Enabled = isChecked;
