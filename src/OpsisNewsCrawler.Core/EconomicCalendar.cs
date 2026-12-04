@@ -437,6 +437,8 @@ public static partial class EconomicCalendar
         }
         var result = new Dictionary<string, EconomicEvent>(StringComparer.Ordinal);
         var cancelled = new HashSet<string>(StringComparer.Ordinal);
+        // Highest SEQUENCE accepted per UID: an older revision never overrides a newer one, whatever the file order.
+        var revisions = new Dictionary<string, int>(StringComparer.Ordinal);
         var stack = new Stack<string>();
         Dictionary<string, (string Header, string Value)>? fields = null;
         var seen = 0;
@@ -472,10 +474,20 @@ public static partial class EconomicCalendar
                     throw new InvalidDataException("Malformed calendar component.");
                 if (stack.Count == 1 && fields is not null && value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
+                    var sequence = fields.TryGetValue("SEQUENCE", out var revision) &&
+                        int.TryParse(revision.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0;
                     if (fields.TryGetValue("STATUS", out var status) && status.Value.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase) &&
                         !fields.ContainsKey("RECURRENCE-ID") && fields.TryGetValue("UID", out var uid) &&
                         !string.IsNullOrWhiteSpace(uid.Value) && uid.Value.Length <= 1024)
-                        cancelled.Add(IcsId(uid.Value));
+                    {
+                        // At the same revision an explicit cancellation wins.
+                        var cancelledId = IcsId(uid.Value);
+                        if (!revisions.TryGetValue(cancelledId, out var accepted) || sequence >= accepted)
+                        {
+                            revisions[cancelledId] = sequence;
+                            cancelled.Add(cancelledId);
+                        }
+                    }
                     if (fields.ContainsKey("UID")) withUid++;
                     if (fields.ContainsKey("SUMMARY")) withSummary++;
                     if (fields.ContainsKey("RRULE") || fields.ContainsKey("RDATE") || fields.ContainsKey("RECURRENCE-ID")) recurring++;
@@ -489,7 +501,13 @@ public static partial class EconomicCalendar
                         if (startFormats.Count < 8) startFormats.Add(shape + "/TZID=" + safeZone);
                     }
                     var item = ParseIcsEvent(fields, source, country, allowDateOnly, defaultZone);
-                    if (item is not null && IsValid(item)) result[item.Id] = item;
+                    if (item is not null && IsValid(item) &&
+                        (!revisions.TryGetValue(item.Id, out var current) || sequence >= current))
+                    {
+                        if (sequence > current) cancelled.Remove(item.Id);
+                        revisions[item.Id] = sequence;
+                        result[item.Id] = item;
+                    }
                     fields = null;
                 }
                 continue;

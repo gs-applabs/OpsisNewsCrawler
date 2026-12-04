@@ -498,6 +498,27 @@ public sealed class Analytics030Tests
         Assert.Single(EconomicCalendar.ImportIcs(EconomicCalendar.ExportIcs(entries.Take(1))));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CalendarRevisionNumberDecidesBetweenCopiesInEitherOrder(bool newestFirst)
+    {
+        static string Copy(string uid, int sequence, string title, bool cancel) =>
+            $"BEGIN:VEVENT\r\nUID:{uid}\r\nSEQUENCE:{sequence}\r\nSUMMARY:{title}\r\nDTSTART:20261203T100000Z\r\n" +
+            (cancel ? "STATUS:CANCELLED\r\n" : "") + "END:VEVENT\r\n";
+        var copies = new[]
+        {
+            (Older: Copy("moved", 1, "Old", false), Newer: Copy("moved", 2, "New", false)),
+            (Older: Copy("restored", 1, "Gone", true), Newer: Copy("restored", 2, "Back", false)),
+            (Older: Copy("dropped", 1, "Stale", false), Newer: Copy("dropped", 2, "Dropped", true)),
+            (Older: Copy("tie", 3, "Tie", false), Newer: Copy("tie", 3, "Tie", true))
+        };
+        var ics = "BEGIN:VCALENDAR\r\n" +
+            string.Concat(copies.Select(c => newestFirst ? c.Newer + c.Older : c.Older + c.Newer)) + "END:VCALENDAR\r\n";
+        var titles = EconomicCalendar.ImportIcs(ics, "BLS", "US").Select(e => e.Title).OrderBy(t => t, StringComparer.Ordinal);
+        Assert.Equal(new[] { "Back", "New" }, titles);
+    }
+
     [Fact]
     public void ArchiveReloadValidatesPersistedStoriesAndChanges()
     {
