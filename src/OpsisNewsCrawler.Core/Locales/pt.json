@@ -761,5 +761,5 @@
   "calendar.category.pay": "Dividendo: pagamento",
   "calendar.import.cancel": "Cancelar",
   "guide.calendar.candidate": "Calendário económico: datas gratuitas BLS/Eurostat, dividendos declarados de títulos cotados nos EUA, importação local JSON/ICS com fonte, país e categoria. Análises → Indicadores: gráficos mensais. Sem chave API para estas fontes. Datas de publicação não são datas futuras de resultados.",
-  "history.candidate": "Versão candidata não publicada após 0.30.1: fontes sem chave, importação classificada, gráficos mensais, armazenamento limitado e proteção contra recusa de acesso."
+  "history.candidate": "Versão candidata não publicada após 0.30.1: fontes sem chave, importação classificada, gráficos mensais, armazenamento limitado e proteção contra recusa de acesso. Introdução OPSIS opcional no fim da instalação separada. Atualizações e cancelamentos do calendário respeitam o número de revisão."
 }

@@ -761,5 +761,5 @@
   "calendar.category.pay": "Temettü: ödeme",
   "calendar.import.cancel": "İptal",
   "guide.calendar.candidate": "Ekonomik takvim: ücretsiz BLS/Eurostat takvimleri, ABD'de işlem gören menkul kıymetlerin açıklanan temettüleri, kaynak, ülke ve kategori ile yerel JSON/ICS içe aktarma. Analiz → Göstergeler: aylık grafikler. Bu kaynaklar API anahtarı istemez. Yayın tarihleri gelecekteki sonuç açıklama tarihleri değildir.",
-  "history.candidate": "0.30.1 sonrası yayımlanmamış aday: anahtarsız kaynaklar, sınıflandırılmış takvim, aylık grafikler, depolama sınırı ve erişim reddi koruması."
+  "history.candidate": "0.30.1 sonrası yayımlanmamış aday: anahtarsız kaynaklar, sınıflandırılmış takvim, aylık grafikler, depolama sınırı ve erişim reddi koruması. Ayrı kurulumun sonunda isteğe bağlı OPSIS tanıtımı. Takvim güncellemeleri ve iptalleri düzeltme numarasını dikkate alır."
 }

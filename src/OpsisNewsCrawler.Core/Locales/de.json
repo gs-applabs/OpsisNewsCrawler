@@ -761,5 +761,5 @@
   "calendar.category.pay": "Dividende: Zahlung",
   "calendar.import.cancel": "Abbrechen",
   "guide.calendar.candidate": "Wirtschaftskalender: kostenlose BLS-/Eurostat-Termine, erklärte Dividenden US-notierter Titel, lokale JSON-/ICS-Dateien mit Quelle, Land und Kategorie. Analysen → Indikatoren: Monatsdiagramme. Kein API-Schlüssel für diese Quellen. Veröffentlichungsdaten sind keine zukünftigen Ergebnistermine.",
-  "history.candidate": "Unveröffentlichter Kandidat nach 0.30.1: Quellen ohne Schlüssel, klassifizierter Import, Monatsdiagramme, Speicherbegrenzung und Schutz bei Zugriffsverweigerung."
+  "history.candidate": "Unveröffentlichter Kandidat nach 0.30.1: Quellen ohne Schlüssel, klassifizierter Import, Monatsdiagramme, Speicherbegrenzung und Schutz bei Zugriffsverweigerung. Optionales OPSIS-Intro am Ende der separaten Installation. Kalenderaktualisierungen und -absagen beachten die Revisionsnummer."
 }

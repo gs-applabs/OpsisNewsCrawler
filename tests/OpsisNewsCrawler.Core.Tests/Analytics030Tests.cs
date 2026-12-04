@@ -520,6 +520,26 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task CalendarStoredRevisionSurvivesAnOlderLaterDownload()
+    {
+        static string Calendar(int? sequence, bool cancel) =>
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:cpi\r\nSUMMARY:CPI\r\nDTSTART:20261201T133000Z\r\n" +
+            (sequence is { } n ? $"SEQUENCE:{n}\r\n" : "") + (cancel ? "STATUS:CANCELLED\r\n" : "") + "END:VEVENT\r\nEND:VCALENDAR\r\n";
+        Task<EconomicScheduleUpdate> Download(int? sequence, bool cancel) =>
+            EconomicCalendar.FetchUpdateAsync(false, handler: new CalendarFixtureHandler(Calendar(sequence, cancel)));
+
+        var saved = EconomicCalendar.ApplyUpdate(Array.Empty<EconomicEvent>(), await Download(2, false));
+        Assert.Equal(2, Assert.Single(saved).Sequence);
+        Assert.Equal(2, Assert.Single(EconomicCalendar.ImportJson(EconomicCalendar.ExportJson(saved))).Sequence);
+        Assert.Equal(2, Assert.Single(EconomicCalendar.ImportIcs(EconomicCalendar.ExportIcs(saved))).Sequence);
+        Assert.Equal(2, Assert.Single(EconomicCalendar.ApplyUpdate(saved, await Download(1, false))).Sequence);
+        Assert.Single(EconomicCalendar.ApplyUpdate(saved, await Download(1, true)));
+        Assert.Empty(EconomicCalendar.ApplyUpdate(saved, await Download(2, true)));
+        Assert.Empty(EconomicCalendar.ApplyUpdate(saved, await Download(null, true)));
+        Assert.Equal(3, Assert.Single(EconomicCalendar.ApplyUpdate(saved, await Download(3, false))).Sequence);
+    }
+
+    [Fact]
     public void ArchiveReloadValidatesPersistedStoriesAndChanges()
     {
         var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");

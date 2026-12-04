@@ -761,5 +761,5 @@
   "calendar.category.pay": "股息：支付日",
   "calendar.import.cancel": "取消",
   "guide.calendar.candidate": "经济日历：免费 BLS/Eurostat 日程、美国上市证券已宣布的股息、按来源、国家和类别导入本地 JSON/ICS。在分析 → 指标查看月度图表。这些来源无需 API 密钥。公告发布日期不是未来业绩公布日期。",
-  "history.candidate": "0.30.1 之后尚未发布的候选版本：无密钥数据源、分类导入、月度图表、存储上限和拒绝访问保护。"
+  "history.candidate": "0.30.1 之后尚未发布的候选版本：无密钥数据源、分类导入、月度图表、存储上限和拒绝访问保护。独立安装结束时可选择播放 OPSIS 简介。日历更新和取消遵循修订号。"
 }

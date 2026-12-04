@@ -761,5 +761,5 @@
   "calendar.category.pay": "Dividende : paiement",
   "calendar.import.cancel": "Annuler",
   "guide.calendar.candidate": "Calendrier économique : dates BLS/Eurostat gratuites, dividendes déclarés de titres cotés aux États-Unis, import JSON/ICS local avec source, pays et catégorie. Analyses → Indicateurs : graphiques mensuels. Aucune clé API pour ces sources. Les dates de publication ne sont pas les dates futures de résultats.",
-  "history.candidate": "Version candidate non publiée après 0.30.1 : sources sans clé, import classé, graphiques mensuels, stockage limité et protection en cas de refus d’accès."
+  "history.candidate": "Version candidate non publiée après 0.30.1 : sources sans clé, import classé, graphiques mensuels, stockage limité et protection en cas de refus d’accès. Introduction OPSIS facultative à la fin de l’installation séparée. Les mises à jour et annulations du calendrier respectent le numéro de révision."
 }

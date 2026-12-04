@@ -18,9 +18,16 @@ public sealed record EconomicEvent(string Id, string Title, string Country, Date
     public string? Revised { get; init; }
     /// <summary>A published calendar date with no verified release time. StartsAt is only a UTC date anchor.</summary>
     public DateOnly? ScheduledDate { get; init; }
+    /// <summary>iCalendar SEQUENCE when the source states one; null when it does not.</summary>
+    public int? Sequence { get; init; }
 }
 
-public sealed record EconomicScheduleUpdate(IReadOnlyList<EconomicEvent> Events, IReadOnlySet<string> CancelledIds);
+public sealed record EconomicScheduleUpdate(IReadOnlyList<EconomicEvent> Events, IReadOnlySet<string> CancelledIds)
+{
+    /// <summary>The explicit SEQUENCE of a cancellation; ids whose cancellation states none are absent.</summary>
+    public IReadOnlyDictionary<string, int> CancelledRevisions { get; init; } =
+        new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+}
 
 /// <summary>Published monthly observation, not a calendar release date or forecast.</summary>
 public sealed record EconomicObservation(string SeriesId, DateOnly Month, decimal Value, string Unit, string Footnote)
@@ -261,7 +268,10 @@ public static partial class EconomicCalendar
         var cancelled = update.CancelledIds.Select(id => prefix + id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (entries.Length == 0 && cancelled.Count == 0) throw new InvalidDataException("No supported scheduled events returned.");
         ct.ThrowIfCancellationRequested();
-        return new EconomicScheduleUpdate(entries, cancelled);
+        return new EconomicScheduleUpdate(entries, cancelled)
+        {
+            CancelledRevisions = update.CancelledRevisions.ToDictionary(r => prefix + r.Key, r => r.Value, StringComparer.OrdinalIgnoreCase)
+        };
     }
 
     public const int StoredEventLimit = 1000;
@@ -272,7 +282,7 @@ public static partial class EconomicCalendar
         DateTimeOffset? now = null)
     {
         var unique = existing.Concat(incoming).Where(IsValid).GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.Last()).ToList();
+            .Select(g => g.Aggregate((kept, next) => IsOlderRevision(next.Sequence, kept.Sequence) ? kept : next)).ToList();
         if (unique.Count > StoredEventLimit)
         {
             var clock = now ?? DateTimeOffset.Now;
@@ -299,14 +309,16 @@ public static partial class EconomicCalendar
     /// <summary>Apply explicit provider cancellations only; never infer cancellation from an absent entry.</summary>
     public static List<EconomicEvent> ApplyUpdate(IEnumerable<EconomicEvent> existing, EconomicScheduleUpdate update)
     {
-        var retained = existing.Where(IsValid).Where(e => !update.CancelledIds.Contains(e.Id)).ToList();
+        // A cancellation that states an older revision than the saved event does not remove it.
+        var retained = existing.Where(IsValid).Where(e => !update.CancelledIds.Contains(e.Id) ||
+            IsOlderRevision(update.CancelledRevisions.TryGetValue(e.Id, out var cancelledAt) ? cancelledAt : null, e.Sequence)).ToList();
         var byId = retained.GroupBy(e => e.Id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
         var incoming = update.Events.Where(IsValid).Where(e => !update.CancelledIds.Contains(e.Id)).Select(e =>
         {
             // A schedule does not carry release figures. Preserve explicitly imported enrichment
             // only when the identity, source, title and release time still describe the same event.
-            if (!byId.TryGetValue(e.Id, out var old) ||
+            if (!byId.TryGetValue(e.Id, out var old) || IsOlderRevision(e.Sequence, old.Sequence) ||
                 !string.Equals(old.Source, e.Source, StringComparison.Ordinal) ||
                 !string.Equals(old.Country, e.Country, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(old.Title, e.Title, StringComparison.Ordinal) ||
@@ -322,6 +334,9 @@ public static partial class EconomicCalendar
         });
         return Merge(retained, incoming);
     }
+
+    /// <summary>Only two stated revisions can be compared; without one the newest received copy applies.</summary>
+    private static bool IsOlderRevision(int? candidate, int? saved) => candidate is { } c && saved is { } s && c < s;
 
     public static IReadOnlyList<EconomicEvent> Upcoming(IEnumerable<EconomicEvent> entries,
         DateTimeOffset now, int days = 14) =>
@@ -439,6 +454,7 @@ public static partial class EconomicCalendar
         var cancelled = new HashSet<string>(StringComparer.Ordinal);
         // Highest SEQUENCE accepted per UID: an older revision never overrides a newer one, whatever the file order.
         var revisions = new Dictionary<string, int>(StringComparer.Ordinal);
+        var cancelledRevisions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var stack = new Stack<string>();
         Dictionary<string, (string Header, string Value)>? fields = null;
         var seen = 0;
@@ -474,8 +490,9 @@ public static partial class EconomicCalendar
                     throw new InvalidDataException("Malformed calendar component.");
                 if (stack.Count == 1 && fields is not null && value.Equals("VEVENT", StringComparison.OrdinalIgnoreCase))
                 {
-                    var sequence = fields.TryGetValue("SEQUENCE", out var revision) &&
-                        int.TryParse(revision.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0;
+                    int? stated = fields.TryGetValue("SEQUENCE", out var revision) &&
+                        int.TryParse(revision.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+                    var sequence = stated ?? 0;
                     if (fields.TryGetValue("STATUS", out var status) && status.Value.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase) &&
                         !fields.ContainsKey("RECURRENCE-ID") && fields.TryGetValue("UID", out var uid) &&
                         !string.IsNullOrWhiteSpace(uid.Value) && uid.Value.Length <= 1024)
@@ -486,6 +503,8 @@ public static partial class EconomicCalendar
                         {
                             revisions[cancelledId] = sequence;
                             cancelled.Add(cancelledId);
+                            if (stated is { } cancelledAt) cancelledRevisions[cancelledId] = cancelledAt;
+                            else cancelledRevisions.Remove(cancelledId);
                         }
                     }
                     if (fields.ContainsKey("UID")) withUid++;
@@ -504,9 +523,13 @@ public static partial class EconomicCalendar
                     if (item is not null && IsValid(item) &&
                         (!revisions.TryGetValue(item.Id, out var current) || sequence >= current))
                     {
-                        if (sequence > current) cancelled.Remove(item.Id);
+                        if (sequence > current)
+                        {
+                            cancelled.Remove(item.Id);
+                            cancelledRevisions.Remove(item.Id);
+                        }
                         revisions[item.Id] = sequence;
-                        result[item.Id] = item;
+                        result[item.Id] = item with { Sequence = stated };
                     }
                     fields = null;
                 }
@@ -519,7 +542,7 @@ public static partial class EconomicCalendar
         var events = result.Values.Where(e => !cancelled.Contains(e.Id)).OrderBy(e => e.StartsAt).ToArray();
         if (requireEvents && events.Length == 0 && cancelled.Count == 0)
             throw new InvalidDataException($"No supported scheduled events returned. VEVENT={seen}; UID={withUid}; SUMMARY={withSummary}; DTSTART={withStart}; recurring={recurring}; formats={string.Join(", ", startFormats)}.");
-        return new EconomicScheduleUpdate(events, cancelled);
+        return new EconomicScheduleUpdate(events, cancelled) { CancelledRevisions = cancelledRevisions };
     }
 
     private static EconomicEvent? ParseIcsEvent(Dictionary<string, (string Header, string Value)> fields,
@@ -599,7 +622,8 @@ public static partial class EconomicCalendar
         !string.IsNullOrWhiteSpace(entry.Title) && entry.Title.Length <= 300 &&
         !string.IsNullOrWhiteSpace(entry.Country) && entry.Country.Length <= 100 &&
         !string.IsNullOrWhiteSpace(entry.Source) && entry.Source.Length <= 300 &&
-        entry.Impact is >= 0 and <= 3;
+        entry.Impact is >= 0 and <= 3 &&
+        entry.Sequence is null or >= 0;
 
     /// <summary>RFC 5545 3.1: content lines are folded at 75 octets (CRLF + one space); a UTF-8 character is never split.</summary>
     public static string Fold(string line)
@@ -632,6 +656,7 @@ public static partial class EconomicCalendar
                     : "\r\nDTSTART:" + x.StartsAt.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture))
                 .Append("\r\n").Append(Fold("SUMMARY:" + Clean(x.Title)))
                 .Append("\r\n").Append(Fold("DESCRIPTION:" + Clean(x.Source))) .Append("\r\n");
+            if (x.Sequence is { } sequence) sb.Append("SEQUENCE:").Append(sequence.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
             if (NetGuard.IsPublicHttpUrl(x.Url)) sb.Append(Fold("URL:" + x.Url)).Append("\r\n");
             sb.Append("END:VEVENT\r\n");
         }
