@@ -7,13 +7,16 @@ name: security-scan
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/security-scan.yml'
   schedule:
     - cron: '17 5 * * 1'
   release:
     types: [published]
 
 concurrency:
-  group: security-scan
+  group: security-scan-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -27,8 +30,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && '215c11a3c22d8673aec4799549d0e254a0c62546' || github.sha }}
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Build exact frozen RC candidate (no publication)
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne '215c11a3c22d8673aec4799549d0e254a0c62546') { throw 'Incorrect RC source' }
+          Write-Host "RC source: $actual"
+          ./tools/ci-install-inno.ps1
+          ./tools/release.ps1
+          New-Item -ItemType Directory -Force assets | Out-Null
+          Copy-Item Output/OpsisNewsCrawler-Setup.exe, Output/OpsisNewsCrawler-Setup.exe.sha256, Output/*-portable.zip, Output/*-portable.zip.sha256 assets
 
       - name: Download the latest release files
+        if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,6 +62,9 @@ jobs:
         shell: pwsh
         run: |
           $bad = 0
+          $files = @(Get-ChildItem assets -File | Where-Object { $_.Extension -in '.exe','.zip' })
+          if (!$files.Count) { throw 'No binaries to scan' }
+          foreach ($file in $files) { if (!(Test-Path ($file.FullName + '.sha256'))) { throw "Missing checksum: $($file.Name)" } }
           Get-ChildItem assets -Filter *.sha256 | ForEach-Object {
             $target = Join-Path assets ($_.Name -replace '\.sha256$','')
             if (Test-Path $target) {
@@ -59,19 +83,30 @@ jobs:
           $svc = Get-Service WinDefend -ErrorAction SilentlyContinue
           "WinDefend: $($svc.Status)"
           try { Update-MpSignature -ErrorAction Stop } catch { "signature update failed: $($_.Exception.Message)" }
+          if ('${{ github.event_name }}' -eq 'pull_request') {
+            # An update can fail when signatures are already current; require actual freshness evidence.
+            $status = Get-MpComputerStatus -ErrorAction Stop
+            $updated = $status.AntivirusSignatureLastUpdated
+            if (!$updated -or $status.AntivirusSignatureAge -gt 1 -or $updated -lt (Get-Date).AddHours(-36) -or $updated -gt (Get-Date).AddMinutes(5)) {
+              throw 'Defender signature freshness not verified for RC'
+            }
+            Write-Host "Defender signature version: $($status.AntivirusSignatureVersion); updated: $updated; age: $($status.AntivirusSignatureAge) day(s)"
+          }
           $dir = (Resolve-Path assets).Path
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           if (-not (Test-Path $mp)) { $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Recurse -Filter MpCmdRun.exe -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName }
-          if (-not $mp -or -not (Test-Path $mp)) { Write-Host '::warning::Defender is not available on this runner: NOT VERIFIED'; exit 0 }
+          if (-not $mp -or -not (Test-Path $mp)) { if ('${{ github.event_name }}' -eq 'pull_request') { throw 'Defender unavailable: RC NOT VERIFIED' }; Write-Host '::warning::Defender is not available on this runner: NOT VERIFIED'; exit 0 }
+          if ($svc.Status -ne 'Running') { if ('${{ github.event_name }}' -eq 'pull_request') { throw 'Defender service not running: RC NOT VERIFIED' }; Write-Host '::warning::Defender service not running: NOT VERIFIED'; exit 0 }
           $detected = $false
-          Get-ChildItem $dir -File -Include *.exe,*.zip | ForEach-Object {
+          $unverified = $false
+          Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Extension -in '.exe','.zip' } | ForEach-Object {
             $o = & $mp -Scan -ScanType 3 -File $_.FullName -DisableRemediation 2>&1 | Out-String
             "{0}: {1}" -f $_.Name, (($o -split "`r?`n" | Where-Object { $_ -match 'found|no threats|Scan starting|Scan finished|error|0x' } | Select-Object -First 3) -join ' | ')
-            if ($o -match 'found \d+ threats' -and $o -notmatch 'found no threats') { $detected = $true; "DETECTED in $($_.Name): $o" }
-            elseif ($o -match '0x8\w+') { Write-Host "::warning::Defender could not scan $($_.Name) (NOT VERIFIED)" }
+            if ($o -match 'found [1-9]\d* threats') { $detected = $true; "DETECTED in $($_.Name)" }
+            elseif ($LASTEXITCODE -ne 0 -or $o -match '0x8\w+' -or $o -notmatch 'found no threats|no threats found|found 0 threats') { $unverified = $true; Write-Host "::warning::Defender could not certify $($_.Name) (NOT VERIFIED)" }
           }
           if ($detected) { throw 'Defender reported a detection in the release files' }
-          'Defender: no detection reported'
+          if ($unverified) { if ('${{ github.event_name }}' -eq 'pull_request') { throw 'Defender could not certify every RC binary' }; 'Defender: NOT VERIFIED on one or more files' } else { 'Defender: no detection reported on scanned files' }
       - name: Trace scan inside the portable zips (personal data and build paths)
         shell: pwsh
         run: |
@@ -97,18 +132,46 @@ jobs:
           if ($hits.Count -gt 0) { throw "$($hits.Count) trace(s) of personal data or build paths inside the release files" }
           'trace scan: clean'
 
+      # Build the same pinned scanner through the public Go module/checksum service.
+      # This avoids stale signed release-asset redirects (HTTP 618 jwt:expired).
+      - uses: actions/setup-go@v5
+        if: always() && !cancelled()
+        with:
+          go-version: '1.25.x'
+          cache: false
+
       - name: Secrets scan of the repository (gitleaks)
+        if: always() && !cancelled()
         shell: pwsh
+        env:
+          GOSUMDB: sum.golang.org
+          GOPROXY: https://proxy.golang.org
+          GOPRIVATE: ''
+          GONOSUMDB: ''
+          GONOPROXY: ''
         run: |
-          $v = '8.21.2'
-          Invoke-WebRequest "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_windows_x64.zip" -OutFile gl.zip
-          Expand-Archive gl.zip gl -Force
-          ./gl/gitleaks.exe detect --source . --no-banner --redact -v --exit-code 1
+          $env:GOBIN = Join-Path $env:RUNNER_TEMP 'crawler-security-tools'
+          New-Item -ItemType Directory -Force $env:GOBIN | Out-Null
+          go install github.com/zricethezav/gitleaks/v8@v8.21.2
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Gitleaks installation failed' }
+          $scanner = Join-Path $env:GOBIN 'gitleaks.exe'
+          if (!(Test-Path $scanner)) { throw 'Gitleaks binary missing' }
+          $identity = go version -m $scanner | Out-String
+          if ($LASTEXITCODE -ne 0 -or $identity -notmatch 'github\.com/zricethezav/gitleaks/v8\s+v8\.21\.2\s') { throw 'Unexpected scanner module identity' }
+          Write-Host 'Gitleaks module verified: v8.21.2'
+          # Scan all ancestors of the checked-out frozen candidate, not an unrelated published release.
+          & $scanner detect --source . --no-banner --redact=100 --log-opts='HEAD' --exit-code 1
+          if ($LASTEXITCODE -ne 0) { throw 'Gitleaks reported findings or scan failed; review redacted output' }
 
       - name: Known-vulnerable NuGet packages
+        if: always() && !cancelled()
         shell: pwsh
         run: |
           $sln = Get-ChildItem -Recurse -Include *.sln,*.slnx -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $sln) { 'no .NET solution'; exit 0 }
+          dotnet restore $sln.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet restore failed' }
           dotnet list $sln.FullName package --vulnerable --include-transitive 2>&1 | Tee-Object vuln.txt
-          if (Select-String -Path vuln.txt -Pattern '\bHigh\b|\bCritical\b' -Quiet) { throw 'a package with a High/Critical vulnerability is referenced' }
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet vulnerability query failed' }
+          if (Select-String -Path vuln.txt -Pattern '\bHigh\b|\bCritical\b|NU190[34]' -Quiet) { throw 'a package with a High/Critical vulnerability is referenced' }
+          if (Select-String -Path vuln.txt -Pattern 'NU1900|NU1301|unable to load|unable to retrieve' -Quiet) { throw 'Vulnerability data unavailable' }
