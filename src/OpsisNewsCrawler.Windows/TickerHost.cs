@@ -411,15 +411,15 @@ public sealed partial class TickerHost : IDisposable
         w.ItemOpened += item =>
         {
             if (item.Kind != NewsItemKind.News) return;
-            if (!string.IsNullOrEmpty(item.Url)) readStore.MarkRead(item.Url);
             if (breakingActive)
             {
                 // Opening an urgent headline acknowledges the alert: ALL current urgent items are marked as seen and the bar goes back to normal.
                 // (Before, the bar stayed red and showed nothing but the other urgent items - e.g. the same story from several sources - until the timeout.)
-                foreach (var urgent in breakingItems.Where(i => !string.IsNullOrEmpty(i.Url))) readStore.MarkRead(urgent.Url);
+                readStore.MarkReadMany(breakingItems.Select(i => i.Url).Prepend(item.Url));
                 EndBreaking();
                 return;
             }
+            readStore.MarkRead(item.Url);
             if (Config.HideRead && allItems.Count > 0) PushAll();
         };
         w.SettingsRequested += () => SettingsRequested?.Invoke();
@@ -1465,7 +1465,7 @@ public sealed partial class TickerHost : IDisposable
             PublishSuiteEvent(new SuiteEvent(SuiteEventKind.Breaking, "crawler", item.Url,
                 item.Title, item.PublishedAt, item.Url, item.Why));
         var isNew = urgent.Where(i => !readStore.IsRead("breaking:" + i.Url)).ToList();
-        foreach (var i in isNew) readStore.MarkRead("breaking:" + i.Url); // remembered, so a restart does not replay the intro
+        readStore.MarkReadMany(isNew.Select(i => "breaking:" + i.Url)); // one immediate durable commit for this batch
         // Price and weather alerts have no link: they stay on the bar next to the urgent headlines.
         breakingItems = urgent.Concat(breakingItems.Where(i => string.IsNullOrEmpty(i.Url))).ToList();
         breakingUntil = DateTimeOffset.Now.AddMinutes(Config.BreakingDurationMinutes);

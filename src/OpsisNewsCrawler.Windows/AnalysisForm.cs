@@ -48,7 +48,10 @@ internal sealed class AnalysisForm : Form
     private FlatComboBox modelBox = null!;
     private Panel keyPanel = null!, askPanel = null!;
     private readonly List<AiMessage> conversation = new();
-    private CancellationTokenSource? askCts;
+    private readonly UiRequestSlot askRequest = new();
+    private bool conversationContainsSharedData;
+    private bool analysisReleased;
+    private int quoteUpdatePosted;
 
     public AnalysisForm(TickerHost host)
     {
@@ -73,13 +76,9 @@ internal sealed class AnalysisForm : Form
         AcceptButton = sendButton;   // Enter sends the question
 
         LoadItems();
-        nav.SelectedIndexChanged += (_, _) => Refill();
+        nav.SelectedIndexChanged += (_, _) => { if (nav.SelectedIndex != 4) { LoadItems(); Refill(); } };
         host.QuotesUpdated += OnQuotes;
-        FormClosed += (_, _) =>
-        {
-            host.QuotesUpdated -= OnQuotes;
-            askCts?.Cancel();
-        };
+        FormClosed += (_, _) => ReleaseAnalysis();
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && !question.ContainsFocus) Close(); };
         HandleCreated += (_, _) => Theme.ApplyTitleBar(this);
@@ -92,10 +91,38 @@ internal sealed class AnalysisForm : Form
     /// <summary>Test aid: the page shown first (0 chart, 1 back-test, 2 fear &amp; greed, 3 assistant).</summary>
     public void ShowPage(int index) => nav.SelectedIndex = index;
 
+    private void ReleaseAnalysis()
+    {
+        if (analysisReleased) return;
+        analysisReleased = true;
+        host.QuotesUpdated -= OnQuotes;
+        askRequest.Cancel();
+        conversation.Clear();
+        conversationContainsSharedData = false;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ReleaseAnalysis();
+        base.Dispose(disposing);
+    }
+
     private void OnQuotes()
     {
-        if (IsDisposed) return;
-        BeginInvoke(new Action(() => { LoadItems(); Refill(); }));
+        if (analysisReleased || IsDisposed || Disposing || !IsHandleCreated ||
+            Interlocked.Exchange(ref quoteUpdatePosted, 1) != 0) return;
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                Interlocked.Exchange(ref quoteUpdatePosted, 0);
+                if (analysisReleased || IsDisposed || Disposing || !Visible) return;
+                // The AI page has no live chart; refresh its input only when the user asks.
+                if (nav.SelectedIndex != 4) { LoadItems(); Refill(); }
+            }));
+        }
+        catch (InvalidOperationException) when (analysisReleased || IsDisposed || Disposing || !IsHandleCreated)
+        { Interlocked.Exchange(ref quoteUpdatePosted, 0); }
     }
 
     // ---- instruments ---------------------------------------------------------------------------------------------
@@ -109,20 +136,24 @@ internal sealed class AnalysisForm : Form
         foreach (var p in host.Config.Portfolio) map[p.StoreKey] = $"{p.Symbol} — {p.DisplayName(greek)}";
         foreach (var code in host.QuoteService.Store.Codes()) map.TryAdd(code, code);
         var store = host.QuoteService.Store;
-        items = map.Select(kv => new Item(kv.Key, kv.Value)).Where(i => store.Candles(i.Code).Count > 0)
-            .OrderByDescending(i => store.Candles(i.Code).Count).ThenBy(i => i.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var next = map.Select(kv => (Item: new Item(kv.Key, kv.Value), Count: store.CandleCount(kv.Key)))
+            .Where(i => i.Count > 0).OrderByDescending(i => i.Count)
+            .ThenBy(i => i.Item.Label, StringComparer.CurrentCultureIgnoreCase).Select(i => i.Item).ToList();
+        if (items.SequenceEqual(next)) return;
+        var previous = items;
+        items = next;
         syncing = true;
-        foreach (var combo in new[] { chartInstrument, btInstrument })
+        try
         {
-            var keep = combo.SelectedIndex >= 0 && combo.SelectedIndex < itemsPrevious.Count ? itemsPrevious[combo.SelectedIndex] : null;
-            var index = keep is null ? 0 : Math.Max(0, items.FindIndex(i => i.Code == keep.Code));
-            combo.SetItems(items.Select(i => i.Label), items.Count == 0 ? -1 : index);
+            foreach (var combo in new[] { chartInstrument, btInstrument })
+            {
+                var keep = combo.SelectedIndex >= 0 && combo.SelectedIndex < previous.Count ? previous[combo.SelectedIndex] : null;
+                var index = keep is null ? 0 : Math.Max(0, items.FindIndex(i => string.Equals(i.Code, keep.Code, StringComparison.OrdinalIgnoreCase)));
+                combo.SetItems(items.Select(i => i.Label), items.Count == 0 ? -1 : index);
+            }
         }
-        itemsPrevious = items;
-        syncing = false;
+        finally { syncing = false; }
     }
-
-    private List<Item> itemsPrevious = new();
 
     private Item? Selected(FlatComboBox combo) => combo.SelectedIndex >= 0 && combo.SelectedIndex < items.Count ? items[combo.SelectedIndex] : null;
 
@@ -165,7 +196,8 @@ internal sealed class AnalysisForm : Form
     private static Control Labelled(string text, Control control)
     {
         var flow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 0, 14, 0) };
-        flow.Controls.Add(new Label { Text = text, AutoSize = false, Width = TextRenderer.MeasureText(text, new Font("Segoe UI", 9.5f)).Width + 12, Height = 32, TextAlign = ContentAlignment.MiddleLeft });
+        using var font = new Font("Segoe UI", 9.5f);
+        flow.Controls.Add(new Label { Text = text, AutoSize = false, Width = TextRenderer.MeasureText(text, font).Width + 12, Height = 32, TextAlign = ContentAlignment.MiddleLeft });
         flow.Controls.Add(control);
         return flow;
     }
@@ -295,7 +327,8 @@ internal sealed class AnalysisForm : Form
         var store = host.QuoteService.Store;
         var series = items.Select(i => (IReadOnlyList<decimal>)store.Candles(i.Code).Select(c => c.Close).ToList()).ToList();
         var result = FearGreed.Compute(series);
-        fgRows.Controls.Clear();
+        // Clear does not dispose WinForms children; release the old controls before rebuilding.
+        foreach (Control old in fgRows.Controls.Cast<Control>().ToArray()) old.Dispose();
         if (result.Score is { } score && result.Level is { } level)
             gauge.SetValue(score, Loc.T("fg.level." + (int)level));
         else
@@ -374,12 +407,18 @@ internal sealed class AnalysisForm : Form
         {
             host.Config.AiKeyProtected = "";
             host.SaveConfig();
-            conversation.Clear();
-            transcript.Clear();
+            ResetConversation();
             UpdateAiState();
         };
         modelBox.SelectedIndexChanged += (_, _) => { host.Config.AiModel = AiAssistant.Models[Math.Max(0, modelBox.SelectedIndex)]; host.SaveConfig(); };
-        shareData.CheckedChanged += (_, _) => { host.Config.AiShareData = shareData.Checked; host.SaveConfig(); };
+        shareData.CheckedChanged += (_, _) =>
+        {
+            host.Config.AiShareData = shareData.Checked;
+            // Responses may repeat earlier portfolio details. Revoking sharing must remove
+            // the entire previous transcript from subsequent requests, not just the system prompt.
+            if (!shareData.Checked) ResetConversation();
+            host.SaveConfig();
+        };
         sendButton.Click += async (_, _) => await SendAsync();
         page.Controls.Add(transcript);
         page.Controls.Add(askPanel);
@@ -502,34 +541,61 @@ internal sealed class AnalysisForm : Form
         return sb.ToString();
     }
 
-    private async Task SendAsync()
+    private void ResetConversation()
     {
+        askRequest.Cancel();
+        conversation.Clear();
+        conversationContainsSharedData = false;
+        transcript.Clear();
+        sendButton.Enabled = true;
+    }
+
+    internal async Task SendAsync(Func<string, string, string, IReadOnlyList<AiMessage>, CancellationToken, Task<string>>? ask = null)
+    {
+        if (analysisReleased || IsDisposed || Disposing || askRequest.Busy) return;
         var text = question.Value.Trim();
-        var key = SecretStore.Unprotect(host.Config.AiKeyProtected);
+        if (!host.Config.AiShareData && conversationContainsSharedData) ResetConversation();
+        var protectedKey = host.Config.AiKeyProtected;
+        var key = SecretStore.Unprotect(protectedKey);
         if (text.Length == 0 || key.Length == 0 || !sendButton.Enabled) return;
+        using var lease = askRequest.Start();
+        bool Current() => askRequest.IsCurrent(lease) && !analysisReleased && !IsDisposed && !Disposing;
         sendButton.Enabled = false;
         question.Value = "";
         Append(Loc.T("ai.you"), text);
-        conversation.Add(new AiMessage("user", text));
+        var message = new AiMessage("user", text);
+        conversation.Add(message);
         Append(Loc.T("ai.assistant"), Loc.T("ai.thinking"));
-        askCts?.Cancel();
-        askCts = new CancellationTokenSource();
         try
         {
-            var system = AiAssistant.SystemPrompt(Loc.IsGreek, host.Config.AiShareData ? DataBlock() : null);
-            var answer = await AiAssistant.AskAsync(key, host.Config.AiModel, system, conversation.TakeLast(20).ToList(), askCts.Token);
+            var share = host.Config.AiShareData;
+            if (share) LoadItems();
+            conversationContainsSharedData |= share;
+            var system = AiAssistant.SystemPrompt(Loc.IsGreek, share ? DataBlock() : null);
+            // Keep complete user/assistant turns; do not start a bounded request with an orphaned assistant reply.
+            var history = conversation.TakeLast(19).ToList();
+            var answer = await (ask ?? AiAssistant.AskAsync)(key, host.Config.AiModel, system, history, lease.Token);
+            if (!Current()) return;
+            if ((!host.Config.AiShareData && conversationContainsSharedData) ||
+                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+            { ResetConversation(); return; }
             conversation.Add(new AiMessage("assistant", answer));
+            if (conversation.Count > 20) conversation.RemoveRange(0, conversation.Count - 20);
             ReplaceLast(answer);
         }
         catch (AiException ex)
         {
-            conversation.RemoveAt(conversation.Count - 1);   // the question that got no answer
+            if (!Current()) return;
+            if ((!host.Config.AiShareData && conversationContainsSharedData) ||
+                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+            { ResetConversation(); return; }
+            if (conversation.Count > 0 && ReferenceEquals(conversation[^1], message)) conversation.RemoveAt(conversation.Count - 1);
             ReplaceLast(Loc.T("ai.error", ex.Message));
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
         finally
         {
-            if (!IsDisposed) sendButton.Enabled = true;
+            if (askRequest.Complete(lease) && !IsDisposed && !Disposing) sendButton.Enabled = true;
         }
     }
 

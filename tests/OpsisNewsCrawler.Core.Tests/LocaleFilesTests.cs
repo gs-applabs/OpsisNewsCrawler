@@ -62,7 +62,7 @@ public sealed class LocaleFilesTests
             var history = Load(lang)["history.text"];
             foreach (var release in releases)
                 Assert.Matches(@"(?m)^" + System.Text.RegularExpressions.Regex.Escape(release) + @"(?![\d.])", history);
-            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(history, @"(?m)^0\.30\.0(?![\d.])").Count);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(history, @"(?m)^0\.30\.0(?![\d.])"));
         }
     }
 

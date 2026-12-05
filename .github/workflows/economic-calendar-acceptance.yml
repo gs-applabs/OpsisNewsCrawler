@@ -1,0 +1,74 @@
+name: Economic calendar live acceptance
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/economic-calendar-acceptance.yml'
+      - 'tests/OpsisNewsCrawler.Core.Tests/EconomicCalendarLiveAcceptanceTests.cs'
+      - 'src/OpsisNewsCrawler.Core/EconomicCalendar.cs'
+      - 'src/OpsisNewsCrawler.Core/EconomicCalendar.Corporate.cs'
+      - 'src/OpsisNewsCrawler.Core/RedirectGuardHandler.cs'
+      - 'src/OpsisNewsCrawler.Core/DownloadPolicy.cs'
+      - 'src/OpsisNewsCrawler.Core/RssNewsProvider.cs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provider-acceptance:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      OPSIS_CALENDAR_LIVE_ACCEPTANCE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Fetch and parse real free economic and dividend responses
+        run: dotnet test tests/OpsisNewsCrawler.Core.Tests/OpsisNewsCrawler.Core.Tests.csproj --configuration Release --filter FullyQualifiedName~EconomicCalendarLiveAcceptanceTests --logger "console;verbosity=detailed" --logger "trx;LogFileName=calendar-live.trx"
+      - name: Upload provider acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calendar-live-acceptance
+          path: tests/OpsisNewsCrawler.Core.Tests/TestResults/calendar-live.trx
+          if-no-files-found: warn
+
+  earnings-candidate-probe:
+    name: Research only — XOOMAR anonymous estimated dates
+    if: github.head_ref == 'feat/post-0301-auto-corporate-calendar' || github.ref == 'refs/heads/feat/post-0301-auto-corporate-calendar'
+    runs-on: windows-latest
+    timeout-minutes: 3
+    steps:
+      - name: One documented public API request, count/schema evidence only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $from = [DateTime]::UtcNow.ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
+          $to = [DateTime]::UtcNow.AddDays(14).ToString('yyyy-MM-dd',[Globalization.CultureInfo]::InvariantCulture)
+          $uri = "https://xoomar.com/api/markets/earnings?from=$from&to=$to&status=estimated&limit=100"
+          # No credentials, redirects, retries, or dataset redistribution.
+          $handler = [Net.Http.HttpClientHandler]::new()
+          $handler.AllowAutoRedirect = $false
+          $handler.UseCookies = $false
+          $client = [Net.Http.HttpClient]::new($handler)
+          $client.Timeout = [TimeSpan]::FromSeconds(20)
+          $client.MaxResponseContentBufferSize = 1000000
+          try {
+            $client.DefaultRequestHeaders.UserAgent.ParseAdd('OpsisNewsCrawler/0.31.0')
+            $client.DefaultRequestHeaders.Accept.ParseAdd('application/json')
+            $res = $client.GetAsync($uri).GetAwaiter().GetResult()
+            try {
+              Write-Host "Candidate provider HTTP status: $([int]$res.StatusCode)"
+              $res.EnsureSuccessStatusCode() | Out-Null
+              $json = $res.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+              if ($null -eq $json.data -or $json.data -isnot [array] -or $json.data.Count -gt 100) { throw 'Unexpected public earnings envelope' }
+              $valid = 0
+              foreach ($row in $json.data) {
+                if ($row.status -eq 'estimated' -and [string]$row.date -match '^\d{4}-\d{2}-\d{2}$' -and
+                    [string]$row.ticker -match '^[A-Za-z0-9.-]{1,32}$' -and $row.date -ge $from -and $row.date -le $to) { $valid++ }
+              }
+              Write-Host "Candidate response: $valid valid estimated dates of $($json.data.Count); attribution present=$([bool]$json.attribution); license present=$([bool]$json.license)"
+              if ($valid -eq 0) { throw 'No usable estimated-date sample' }
+              # Only counts are recorded. No rows, company names, or response data are uploaded.
+            } finally { $res.Dispose() }
+          } finally { $client.Dispose() }

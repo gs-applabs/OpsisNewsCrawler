@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <OpsisMinimumUiFileVersion>0.6.1.0</OpsisMinimumUiFileVersion>
+    <OpsisCertifiedUiSha256>73348D684F16F508402CD488F56E71F5779A9E33E325A2518B7924D647231095</OpsisCertifiedUiSha256>
+    <OpsisSharedUiPath>$(MSBuildThisFileDirectory)libs/Opsis.UI.dll</OpsisSharedUiPath>
+  </PropertyGroup>
+  <!-- Only projects that directly reference the shared library are subject to this gate. -->
+  <Target Name="ValidateCertifiedSharedUi" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <_OpsisSharedUiReference Include="@(Reference)" Condition="'%(Reference.Identity)' == 'Opsis.UI'" />
+    </ItemGroup>
+    <Error Condition="'@(_OpsisSharedUiReference)' != '' And !Exists('$(OpsisSharedUiPath)')"
+           Text="Opsis.UI 0.6.1 or newer certified compatible build required." />
+    <GetFileHash Condition="'@(_OpsisSharedUiReference)' != ''" Files="$(OpsisSharedUiPath)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_OpsisActualUiSha256" />
+    </GetFileHash>
+    <Error Condition="'@(_OpsisSharedUiReference)' != '' And '$(_OpsisActualUiSha256)' != '$(OpsisCertifiedUiSha256)'"
+           Text="Uncertified Opsis.UI binary. Restore the certified 0.6.1 dependency or certify and repin a newer build." />
+  </Target>
+</Project>

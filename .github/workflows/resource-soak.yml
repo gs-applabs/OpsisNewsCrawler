@@ -16,7 +16,7 @@ on:
       tier:
         description: 'Performance profile'
         type: choice
-        options: [Low, Balanced, High]
+        options: [Low, Balanced, High, All]
         default: Low
 permissions:
   contents: read
@@ -25,7 +25,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   soak:
-    if: github.event.action != 'labeled' || github.event.label.name == 'extended-soak'
+    if: github.event.action != 'labeled' || contains(fromJSON('["extended-soak","all-tier-soak"]'), github.event.label.name)
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: ${{ fromJSON((inputs.tier == 'All' || contains(github.event.pull_request.labels.*.name, 'all-tier-soak')) && '["Low","Balanced","High"]' || format('["{0}"]', inputs.tier || 'Low')) }}
     runs-on: windows-latest
     timeout-minutes: 270
     steps:
@@ -37,17 +41,17 @@ jobs:
       - name: Run real ticker and record resource samples
         shell: pwsh
         env:
-          SOAK_MINUTES: ${{ inputs.minutes || (contains(github.event.pull_request.labels.*.name, 'extended-soak') && '30') || '3' }}
-          SOAK_TIER: ${{ inputs.tier || 'Low' }}
+          SOAK_MINUTES: ${{ inputs.minutes || ((contains(github.event.pull_request.labels.*.name, 'extended-soak') || contains(github.event.pull_request.labels.*.name, 'all-tier-soak')) && '30') || '3' }}
+          SOAK_TIER: ${{ matrix.tier }}
         run: ./tools/resource-soak.ps1 -Minutes ([int]$env:SOAK_MINUTES) -Tier $env:SOAK_TIER -Out "$env:RUNNER_TEMP/crawler-soak"
       - name: Verify idle configuration without optional services
         shell: pwsh
         env:
-          SOAK_TIER: ${{ inputs.tier || 'Low' }}
+          SOAK_TIER: ${{ matrix.tier }}
         run: ./tools/resource-soak.ps1 -Minutes 2 -Tier $env:SOAK_TIER -Scenario Idle -Out "$env:RUNNER_TEMP/crawler-soak"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: resource-soak
+          name: resource-soak-${{ matrix.tier }}
           path: ${{ runner.temp }}/crawler-soak/*
           if-no-files-found: warn

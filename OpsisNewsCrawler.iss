@@ -17,7 +17,7 @@
 #define MyAppName "Opsis News Crawler"
 #define MyPublisher "gs-applabs"
 #define MyAppUrl "https://github.com/gs-applabs/OpsisNewsCrawler"
-#define MyAppVersion "0.30.1"
+#define MyAppVersion "0.31.0"
 #ifndef BinDir
 #define BinDir "bin"
 #endif
@@ -100,6 +100,7 @@ english.StartWithWindows=Start with Windows
 english.DesktopShortcut=Desktop shortcut
 english.UninstallShortcut=Uninstall {#MyAppName}
 english.LaunchApp=Launch {#MyAppName}
+english.PlayIntro=Play the OPSIS introduction (15 seconds)
 english.ModeTitle=Installation type
 english.ModeSubtitle=How do you want to install {#MyAppName}?
 english.ModeIntegrated=Integrate with Opsis - Desktop Customization (as a plugin)
@@ -120,6 +121,7 @@ greek.StartWithWindows=Εκκίνηση με τα Windows
 greek.DesktopShortcut=Συντόμευση στην επιφάνεια εργασίας
 greek.UninstallShortcut=Απεγκατάσταση {#MyAppName}
 greek.LaunchApp=Εκκίνηση του {#MyAppName}
+greek.PlayIntro=Αναπαραγωγή της εισαγωγής OPSIS (15 δευτερόλεπτα)
 greek.ModeTitle=Τρόπος εγκατάστασης
 greek.ModeSubtitle=Πώς θέλετε να εγκατασταθεί το {#MyAppName};
 greek.ModeIntegrated=Ενσωμάτωση στο Opsis - Desktop Customization (ως plugin)
@@ -140,6 +142,7 @@ german.StartWithWindows=Mit Windows starten
 german.DesktopShortcut=Desktopverknüpfung
 german.UninstallShortcut={#MyAppName} deinstallieren
 german.LaunchApp={#MyAppName} starten
+german.PlayIntro=OPSIS-Intro abspielen (15 Sekunden)
 german.ModeTitle=Installationsart
 german.ModeSubtitle=Wie möchten Sie {#MyAppName} installieren?
 german.ModeIntegrated=In Opsis - Desktop Customization integrieren (als Plugin)
@@ -160,6 +163,7 @@ french.StartWithWindows=Démarrer avec Windows
 french.DesktopShortcut=Raccourci sur le Bureau
 french.UninstallShortcut=Désinstaller {#MyAppName}
 french.LaunchApp=Lancer {#MyAppName}
+french.PlayIntro=Lire l’introduction OPSIS (15 secondes)
 french.ModeTitle=Type d'installation
 french.ModeSubtitle=Comment voulez-vous installer {#MyAppName} ?
 french.ModeIntegrated=Intégrer à Opsis - Desktop Customization (comme plugin)
@@ -180,6 +184,7 @@ spanish.StartWithWindows=Iniciar con Windows
 spanish.DesktopShortcut=Acceso directo en el escritorio
 spanish.UninstallShortcut=Desinstalar {#MyAppName}
 spanish.LaunchApp=Iniciar {#MyAppName}
+spanish.PlayIntro=Reproducir la introducción de OPSIS (15 segundos)
 spanish.ModeTitle=Tipo de instalación
 spanish.ModeSubtitle=¿Cómo desea instalar {#MyAppName}?
 spanish.ModeIntegrated=Integrar con Opsis - Desktop Customization (como plugin)
@@ -200,6 +205,7 @@ korean.StartWithWindows=Windows와 함께 시작
 korean.DesktopShortcut=바탕 화면 바로 가기
 korean.UninstallShortcut={#MyAppName} 제거
 korean.LaunchApp={#MyAppName} 실행
+korean.PlayIntro=OPSIS 소개 영상 재생(15초)
 korean.ModeTitle=설치 유형
 korean.ModeSubtitle={#MyAppName}을(를) 어떻게 설치하시겠습니까?
 korean.ModeIntegrated=Opsis - Desktop Customization에 통합 (플러그인으로)
@@ -220,6 +226,7 @@ chinese.StartWithWindows=随 Windows 启动
 chinese.DesktopShortcut=桌面快捷方式
 chinese.UninstallShortcut=卸载 {#MyAppName}
 chinese.LaunchApp=启动 {#MyAppName}
+chinese.PlayIntro=播放 OPSIS 介绍（15 秒）
 chinese.ModeTitle=安装类型
 chinese.ModeSubtitle=您想如何安装 {#MyAppName}？
 chinese.ModeIntegrated=集成到 Opsis - Desktop Customization（作为插件）
@@ -240,6 +247,7 @@ italian.StartWithWindows=Avvia con Windows
 italian.DesktopShortcut=Collegamento sul desktop
 italian.UninstallShortcut=Disinstalla {#MyAppName}
 italian.LaunchApp=Avvia {#MyAppName}
+italian.PlayIntro=Riproduci l’introduzione di OPSIS (15 secondi)
 italian.ModeTitle=Tipo di installazione
 italian.ModeSubtitle=Come vuoi installare {#MyAppName}?
 italian.ModeIntegrated=Integra in Opsis - Desktop Customization (come plugin)
@@ -260,6 +268,7 @@ russian.StartWithWindows=Запускать вместе с Windows
 russian.DesktopShortcut=Ярлык на рабочем столе
 russian.UninstallShortcut=Удалить {#MyAppName}
 russian.LaunchApp=Запустить {#MyAppName}
+russian.PlayIntro=Показать вступление OPSIS (15 секунд)
 russian.ModeTitle=Тип установки
 russian.ModeSubtitle=Как установить {#MyAppName}?
 russian.ModeIntegrated=Встроить в Opsis - Desktop Customization (как плагин)
@@ -280,6 +289,7 @@ japanese.StartWithWindows=Windows と同時に起動
 japanese.DesktopShortcut=デスクトップにショートカットを作成
 japanese.UninstallShortcut={#MyAppName} をアンインストール
 japanese.LaunchApp={#MyAppName} を起動
+japanese.PlayIntro=OPSIS の紹介を再生 (15 秒)
 japanese.ModeTitle=インストールの種類
 japanese.ModeSubtitle={#MyAppName} をどのようにインストールしますか?
 japanese.ModeIntegrated=Opsis - Desktop Customization に統合 (プラグインとして)
@@ -300,6 +310,7 @@ portuguese.StartWithWindows=Iniciar com o Windows
 portuguese.DesktopShortcut=Atalho no ambiente de trabalho
 portuguese.UninstallShortcut=Desinstalar {#MyAppName}
 portuguese.LaunchApp=Iniciar {#MyAppName}
+portuguese.PlayIntro=Reproduzir a introdução OPSIS (15 segundos)
 portuguese.ModeTitle=Tipo de instalação
 portuguese.ModeSubtitle=Como pretende instalar o {#MyAppName}?
 portuguese.ModeIntegrated=Integrar no Opsis - Desktop Customization (como plugin)
@@ -320,6 +331,7 @@ turkish.StartWithWindows=Windows ile başlat
 turkish.DesktopShortcut=Masaüstü kısayolu
 turkish.UninstallShortcut={#MyAppName} programını kaldır
 turkish.LaunchApp={#MyAppName} programını başlat
+turkish.PlayIntro=OPSIS tanıtımını oynat (15 saniye)
 turkish.ModeTitle=Kurulum türü
 turkish.ModeSubtitle={#MyAppName} nasıl kurulsun?
 turkish.ModeIntegrated=Opsis - Desktop Customization ile bütünleştir (eklenti olarak)
@@ -340,6 +352,7 @@ arabic.StartWithWindows=التشغيل مع Windows
 arabic.DesktopShortcut=اختصار على سطح المكتب
 arabic.UninstallShortcut=إلغاء تثبيت {#MyAppName}
 arabic.LaunchApp=تشغيل {#MyAppName}
+arabic.PlayIntro=تشغيل مقدمة OPSIS (15 ثانية)
 arabic.ModeTitle=نوع التثبيت
 arabic.ModeSubtitle=كيف تريد تثبيت {#MyAppName}؟
 arabic.ModeIntegrated=الدمج مع Opsis - Desktop Customization (كإضافة)
@@ -360,6 +373,7 @@ hindi.StartWithWindows=Windows के साथ शुरू करें
 hindi.DesktopShortcut=डेस्कटॉप शॉर्टकट
 hindi.UninstallShortcut={#MyAppName} अनइंस्टॉल करें
 hindi.LaunchApp={#MyAppName} चलाएँ
+hindi.PlayIntro=OPSIS परिचय चलाएँ (15 सेकंड)
 hindi.ModeTitle=इंस्टॉलेशन का प्रकार
 hindi.ModeSubtitle=आप {#MyAppName} को कैसे इंस्टॉल करना चाहते हैं?
 hindi.ModeIntegrated=Opsis - Desktop Customization में जोड़ें (प्लगइन के रूप में)
@@ -409,6 +423,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 Root: HKCU; Subkey: "Software\Opsis\PluginPaths"; ValueName: "OpsisNewsCrawler"; Flags: deletevalue
 
 [Run]
+; Optional OPSIS family intro on the last page (can be unticked; Skip / Esc inside; closes by itself after 22 s at most). Silent installs never play it.
+Filename: "{app}\{#MyAppExe}"; Parameters: "--installer-intro {language}"; Description: "{cm:PlayIntro}"; Flags: postinstall skipifsilent runasoriginaluser; Check: IsSeparate
 Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent; Check: IsSeparate
 
 ; Dependencies page (.NET Desktop Runtime, WebView2 Runtime): see installerdependencies.iss
@@ -670,9 +686,12 @@ var
   Wnd: HWND;
   Pid: Cardinal;
   I, Attempt, ResultCode, Scanned: Integer;
+  Signalled: TStringList;
 begin
   Result := False;
+  Signalled := TStringList.Create;
   try
+    try
     Pids := InstalledProcesses(Dir);
     if GetArrayLength(Pids) = 0 then
     begin
@@ -681,9 +700,12 @@ begin
     end;
     for I := 0 to GetArrayLength(Pids) - 1 do
       if RequestShutdownSignal(Pids[I]) then
-        Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I])
+      begin
+        Signalled.Add(Pids[I]);
+        Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I]);
+      end
       else
-        Log('No shutdown event for installed Crawler PID ' + Pids[I] + '; checking legacy windows');
+        Log('No shutdown event yet for installed Crawler PID ' + Pids[I] + '; checking legacy windows');
     Wnd := FindCrawlerWindow(0, 0, 0, '{#MyAppName}');
     Scanned := 0;
     while (Wnd <> 0) and (Scanned < 1024) do
@@ -709,6 +731,15 @@ begin
         Result := True;
         Exit;
       end;
+      // A cold startup may publish its event after the first lookup.
+      // Retry only freshly path-verified PIDs, once successful never signal again.
+      for I := 0 to GetArrayLength(Pids) - 1 do
+        if Signalled.IndexOf(Pids[I]) < 0 then
+          if RequestShutdownSignal(Pids[I]) then
+          begin
+            Signalled.Add(Pids[I]);
+            Log('Signalled normal shutdown of installed Crawler PID ' + Pids[I] + ' after startup retry');
+          end;
     end;
     if AllowForce then
     begin
@@ -721,8 +752,11 @@ begin
       Pids := InstalledProcesses(Dir);
     end;
     Result := GetArrayLength(Pids) = 0;
-  except
-    Log('Could not verify or close the installed Crawler: ' + GetExceptionMessage);
+    except
+      Log('Could not verify or close the installed Crawler: ' + GetExceptionMessage);
+    end;
+  finally
+    Signalled.Free;
   end;
 end;
 
@@ -848,7 +882,7 @@ begin
   Probe := OpsisSharedFile('Opsis.UI.dll');
   if Probe = '' then Exit;
   if not GetVersionNumbersString(Probe, V) then Exit;
-  if CompareText(V, '0.6.0.0') <> 0 then Exit;
+  if CompareText(V, '0.6.1.0') <> 0 then Exit;
   ExtractTemporaryFile('crawler-ui-check.dll');
   Result := CompareText(GetSHA256OfFile(Probe),
     GetSHA256OfFile(ExpandConstant('{tmp}\crawler-ui-check.dll'))) = 0;
@@ -1008,8 +1042,8 @@ begin
   end;
   if IsIntegrated() and not CompatibleOpsisUi() then
   begin
-    Result := 'Opsis.UI 0.6.0 DLL must match the integrated Crawler plugin exactly (SHA256).';
-    Result := Result + #13#10 + 'Απαιτείται κοινή βιβλιοθήκη Opsis.UI 0.6.0 με ταυτόσημο SHA256.';
+    Result := 'Opsis.UI 0.6.1 DLL must match the integrated Crawler plugin exactly (SHA256).';
+    Result := Result + #13#10 + 'Απαιτείται κοινή βιβλιοθήκη Opsis.UI 0.6.1 με ταυτόσημο SHA256.';
     Result := Result + #13#10 + 'The standalone installation mode remains available.';
     Exit;
   end;

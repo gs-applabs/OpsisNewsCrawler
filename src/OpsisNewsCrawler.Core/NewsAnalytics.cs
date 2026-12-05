@@ -89,8 +89,8 @@ public static class NewsAnalytics
     {
         buckets = Math.Clamp(buckets, 1, 48);
         hoursPerBucket = Math.Clamp(hoursPerBucket, 1, 24);
-        var matching = NewsSearch.Find(news, new NewsQuery(term));
-        if (string.IsNullOrWhiteSpace(term)) matching = Array.Empty<NewsItem>();
+        var matching = NewsSearch.Terms(term).Length == 0 ? Array.Empty<NewsItem>()
+            : NewsSearch.FindBounded(news, new NewsQuery(term, From: now.AddHours(-buckets * hoursPerBucket), To: now), NewsSearch.MaxScannedNews);
         var result = new List<TrendBucket>();
         for (var i = buckets - 1; i >= 0; i--)
         {

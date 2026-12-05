@@ -15,9 +15,30 @@ public sealed class P2InsightsForm : Form
     private readonly FlatComboBox digestScope = new() { Width=250 };
     private readonly DateTimePicker digestDate = new() { Format=DateTimePickerFormat.Short, Width=125 };
     private readonly FlatButton importCalendar = new();
+    private readonly FlatButton onlineCalendar = new();
+    private readonly FlatButton eurostatCalendar = new();
+    private readonly FlatButton corporateCalendar = new();
+    private readonly FlatButton officialAnnouncements = new();
+    private DateOnly? cachedDividendDay;
+    private DateTimeOffset cachedDividendAt;
+    private IReadOnlyList<EconomicEvent> cachedDividends = Array.Empty<EconomicEvent>();
+    private static readonly CorporateRequestBudget dividendBudget = new(TimeSpan.FromMinutes(1));
+    private bool DividendUnavailable => dividendBlocked || dividendBudget.IsRefused;
+    private bool dividendBlocked;
+    private DateOnly? autoDividendBase;
+    private int autoDividendOffset;
+    private CancellationTokenSource? calendarDownload;
+    private readonly FlatComboBox calendarAuto = new() { Width=230 };
+    private System.Windows.Forms.Timer? calendarTimer;
+    private bool autoRefreshRunning;
+    private bool blsScheduleBlocked, eurostatScheduleBlocked;
     private readonly FlatComboBox calendarRange = new() { Width=180 };
     private readonly FlatComboBox calendarImpact = new() { Width=180 };
     private readonly FlatComboBox calendarCountry = new() { Width=180 };
+    private readonly FlatComboBox calendarCategory = new() { Width=190 };
+    private readonly FlatButton backupCalendar = new();
+    private readonly FlowLayoutPanel bar = new() { Dock=DockStyle.Top, Height=195, FlowDirection=FlowDirection.LeftToRight,
+        WrapContents=true, AutoScroll=true, Padding=new Padding(10,8,8,0) };
     private readonly FlatButton relatedCalendarNews = new();
     private readonly List<EconomicEvent> displayedEvents = new();
     private readonly List<string> calendarCountries = new() { "" };
@@ -48,7 +69,7 @@ public sealed class P2InsightsForm : Form
     public P2InsightsForm(TickerHost host)
     {
         this.host=host;
-        Text=Loc.IsGreek ? "Opsis News Crawler 0.30.1 — Κέντρο πληροφοριών" : "Opsis News Crawler 0.30.1 — Intelligence";
+        Text=Loc.IsGreek ? "Opsis News Crawler 0.31.0 — Κέντρο πληροφοριών" : "Opsis News Crawler 0.31.0 — Intelligence";
         StartPosition=FormStartPosition.CenterParent;
         Size=new Size(1060,680);
         MinimumSize=new Size(720,460);
@@ -58,11 +79,12 @@ public sealed class P2InsightsForm : Form
         lines.Columns.Add(Loc.IsGreek ? "Πηγή / στοιχεία" : "Source / details",290);
         lines.AccessibleRole=AccessibleRole.List;
         lines.AccessibleName=Loc.IsGreek ? "Ροή πληροφοριών" : "Intelligence feed";
-        var bar=new FlowLayoutPanel { Dock=DockStyle.Top, Height=54,FlowDirection=FlowDirection.LeftToRight,WrapContents=false,Padding=new Padding(10,8,8,0)};
+        // Navigation stays first; the scrollable toolbar keeps every action reachable at minimum size.
+        bar.Controls.Add(views);
         views.SetItems(Loc.IsGreek ?
             new[]{"Χρονολόγιο","Ομάδες ειδήσεων","Παρακολούθηση θεμάτων","Συναλλαγές χαρτοφυλακίου","Οικονομικό ημερολόγιο"}
             :new[]{"Timeline","Story clusters","Topic watchlist","Portfolio transactions","Economic calendar"},0);
-        views.SelectedIndexChanged+=(_,_)=>Reload();
+        views.SelectedIndexChanged+=(_,_)=>{if(views.SelectedIndex!=4)calendarDownload?.Cancel();ConfigureCalendarTimer();Reload();};
         clusterFilter.SetItems(Loc.IsGreek ? new[]{ "Όλες οι ομάδες", "Πολλαπλές ομάδες εκδοτών", "Μία ή άγνωστη ομάδα" }
             : new[]{ "All clusters", "Multiple publisher groups", "One or unknown group" },0);
         clusterFilter.Visible=false;
@@ -82,22 +104,43 @@ public sealed class P2InsightsForm : Form
         digestDate.Value=DateTime.Today;
         importCalendar.Text=Loc.IsGreek?"Εισαγωγή ημερολογίου":"Import calendar";
         importCalendar.Click+=(_,_)=>ImportCalendar();
+        onlineCalendar.Text=Loc.IsGreek?"Ενημέρωση BLS (ΗΠΑ)":"Update BLS (US)";
+        onlineCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(false);
+        eurostatCalendar.Text=Loc.IsGreek?"Ενημέρωση Eurostat (ΕΕ)":"Update Eurostat (EU)";
+        eurostatCalendar.Click+=async (_,_)=>await UpdateOnlineCalendarAsync(true);
+        corporateCalendar.Text=Loc.IsGreek?"Δωρεάν μερίσματα ΗΠΑ":"Free US dividends";
+        corporateCalendar.Click+=async (_,_)=>await UpdateCorporateCalendarAsync();
+        officialAnnouncements.Text=Loc.IsGreek?"Επίσημο ημερολόγιο ΧΑ":"Official Athens calendar";
+        officialAnnouncements.Click+=(_,_)=>OpenOfficialAnnouncements();
+        eurostatCalendar.Visible=false;
+        onlineCalendar.Visible=false;
+        calendarAuto.SetItems(Loc.IsGreek ? new[]{"Αυτόματη ενημέρωση: όχι","Ανά ώρα: BLS","Ανά ώρα: Eurostat","Ανά ώρα: και οι δύο","Ανά ώρα: μερίσματα (7 ημέρες)","Ανά ώρα: όλες οι πηγές"}
+            : new[]{"Auto refresh: off","Hourly: BLS","Hourly: Eurostat","Hourly: both","Hourly: dividends (7 days)","Hourly: all sources"},0);
+        calendarAuto.AccessibleName=Loc.IsGreek?"Αυτόματη ενημέρωση όσο είναι ανοιχτό το ημερολόγιο":"Auto refresh while calendar is open";
+        calendarAuto.SelectedIndexChanged+=(_,_)=>{calendarDownload?.Cancel();ConfigureCalendarTimer();};
+        VisibleChanged+=(_,_)=>{if(!Visible)calendarDownload?.Cancel();else UpdateCalendarButtons();ConfigureCalendarTimer();};
         calendarRange.SetItems(Loc.IsGreek ? new[]{ "Επόμενες 7 ημέρες", "Επόμενες 30 ημέρες", "Επόμενες 90 ημέρες", "Προηγούμενες 30 ημέρες" }
             : new[]{ "Next 7 days", "Next 30 days", "Next 90 days", "Previous 30 days" },2);
         calendarImpact.SetItems(Loc.IsGreek ? new[]{ "Όλες οι επιπτώσεις", "Επίπεδο 1+", "Επίπεδο 2+", "Επίπεδο 3" }
             : new[]{ "All impact levels", "Level 1+", "Level 2+", "Level 3" },0);
+        calendarCategory.SetItems(new[]{Loc.T("calendar.category.all"),Loc.T("calendar.category.results"),
+            Loc.T("calendar.category.ex"),Loc.T("calendar.category.pay"),Loc.T("calendar.category.macro"),Loc.T("calendar.category.other")},0);
+        calendarCategory.AccessibleName=Loc.T("calendar.import.category");
+        calendarCategory.SelectedIndexChanged+=(_,_)=>Reload();
+        backupCalendar.Text=Loc.IsGreek?"Πλήρες αντίγραφο JSON":"Full JSON backup";
+        backupCalendar.Click+=(_,_)=>ExportCalendar(true);
         calendarRange.SelectedIndexChanged+=(_,_)=>Reload();
         calendarImpact.SelectedIndexChanged+=(_,_)=>Reload();
         calendarCountry.SelectedIndexChanged+=(_,_)=>{if(!updatingCountries)Reload();};
         relatedCalendarNews.Text=Loc.IsGreek?"Συναφείς ειδήσεις":"Related headlines";
         relatedCalendarNews.Click+=(_,_)=>ShowRelatedCalendarNews();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,officialAnnouncements,calendarAuto,backupCalendar})
         {control.Visible=false;bar.Controls.Add(control);}
-        exportCalendar.Text="ICS";
+        exportCalendar.Text=Loc.IsGreek?"Εξαγωγή ημερολογίου":"Export calendar";
         exportCalendar.Click+=(_,_)=>ExportCalendar();
         bar.WrapContents=true;
         bar.Height=105;
-        bar.Controls.Add(views);bar.Controls.Add(clusterFilter);bar.Controls.Add(refresh);bar.Controls.Add(export);
+        bar.Controls.Add(clusterFilter);bar.Controls.Add(refresh);bar.Controls.Add(export);
         evidence.Text=Loc.IsGreek?"Σύγκριση πηγών":"Compare sources";
         evidence.Click+=(_,_)=>CompareSelectedStory();
         newTransaction.Text=Loc.IsGreek?"Νέα συναλλαγή":"Add trade";
@@ -126,10 +169,19 @@ public sealed class P2InsightsForm : Form
         bar.Controls.Add(evidence);bar.Controls.Add(newTransaction);bar.Controls.Add(openPortfolio);bar.Controls.Add(openAnalysis);bar.Controls.Add(mediaPlaylist);
         bar.Height=195;
         Controls.Add(lines);Controls.Add(summary);Controls.Add(bar);
+        lines.SizeChanged+=(_,_)=>FitColumns();
         lines.DoubleClick+=(_,_)=>OpenSelected();
         lines.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){OpenSelected();e.Handled=true;}};
         Theme.Changed+=ApplyLook;
-        Shown+=(_,_)=>{ApplyLook();Reload();};
+        Shown+=(_,_)=>{ApplyLook();Reload();FitColumns();};
+    }
+
+    private void FitColumns()
+    {
+        if(lines.Columns.Count!=2 || lines.ClientSize.Width<300)return;
+        var width=lines.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4;
+        lines.Columns[0].Width=Math.Max(120,width*45/100);
+        lines.Columns[1].Width=Math.Max(120,width-lines.Columns[0].Width);
     }
 
     private void ApplyLook()
@@ -143,13 +195,17 @@ public sealed class P2InsightsForm : Form
     private void Reload()
     {
         if(IsDisposed || !IsHandleCreated)return;
+        UpdateCalendarButtons();
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
-        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,relatedCalendarNews})
+        foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,officialAnnouncements,calendarAuto,backupCalendar})
             control.Visible=views.SelectedIndex==4;
+        importCalendar.Visible=exportCalendar.Visible=views.SelectedIndex==4;
+        var digestView=views.SelectedIndex is 0 or 1 or 2;
+        export.Visible=exportWeekly.Visible=digestScope.Visible=digestDate.Visible=mediaPlaylist.Visible=digestView;
         clusterFilter.Visible=views.SelectedIndex==1;
-        evidence.Enabled=views.SelectedIndex==1;
+        evidence.Visible=evidence.Enabled=views.SelectedIndex==1;
         storyTimeline.Visible=views.SelectedIndex==1;
         searchBox.Visible=views.SelectedIndex is 1 or 2;
         focusReader.Visible=views.SelectedIndex is 1 or 2;
@@ -187,7 +243,7 @@ public sealed class P2InsightsForm : Form
                 RefreshCalendarCountries();
                 displayedEvents.AddRange(SelectedCalendarEvents());
                 foreach(var entry in displayedEvents)
-                    visible.Add((entry.Title,$"{entry.StartsAt.ToLocalTime():dd/MM/yyyy HH:mm} · {entry.Country} · {entry.Source} · {entry.Impact}/3 · A: {entry.Actual??"—"} / F: {entry.Forecast??"—"} / P: {entry.Previous??"—"}",entry.Url));
+                    visible.Add((entry.Title,$"{EconomicCalendar.DisplayDate(entry,Loc.IsGreek)} · {entry.Country} · {entry.Source} · {entry.Impact}/3 · A: {entry.Actual??"—"} / F: {entry.Forecast??"—"} / P: {entry.Previous??"—"}",entry.Url));
                 break;
             case 3:
                 foreach(var group in host.Config.PortfolioTransactions.GroupBy(x=>(Instrument:(x.InstrumentKey??"").Trim().ToUpperInvariant(), Currency:(x.Currency??"").Trim().ToUpperInvariant())).Take(100))
@@ -419,25 +475,264 @@ public sealed class P2InsightsForm : Form
 
     private void ImportCalendar()
     {
-        using var open=new OpenFileDialog {Filter="JSON (*.json)|*.json",Title=Loc.IsGreek?
+        using var open=new OpenFileDialog {Filter="JSON / iCalendar (*.json;*.ics)|*.json;*.ics|JSON (*.json)|*.json|iCalendar (*.ics)|*.ics",Title=Loc.IsGreek?
             "Εισαγωγή οικονομικού ημερολογίου από αξιόπιστο αρχείο":"Import economic calendar from trusted file"};
         if(open.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
             var info=new FileInfo(open.FileName);
             if(info.Length>1_000_000)throw new InvalidDataException("Calendar exceeds 1 MB.");
-            var imported=EconomicCalendar.ImportJson(File.ReadAllText(open.FileName));
+            var bytes=BoundedLocalFile.Read(open.FileName,1_000_000) ?? throw new InvalidDataException("Calendar exceeds 1 MB.");
+            using var reader=new StreamReader(new MemoryStream(bytes,writable:false));
+            var content=reader.ReadToEnd();
+            IReadOnlyList<EconomicEvent> imported;
+            if(Path.GetExtension(open.FileName).Equals(".ics",StringComparison.OrdinalIgnoreCase))
+            {
+                if(!ChooseIcsMetadata(out var source,out var country,out var category))return;
+                imported=EconomicCalendar.ImportClassifiedIcs(content,source,country,category);
+            }
+            else imported=EconomicCalendar.ImportJson(content);
             var existing=host.Config.EconomicEvents;
             // Duplicates are replaced by stable ID; imported data never triggers automatic downloads.
-            host.Config.EconomicEvents=existing.Concat(imported).GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase)
-                .Select(g=>g.Last()).OrderBy(x=>x.StartsAt).TakeLast(1000).ToList();
-            host.SaveConfig(); views.SelectedIndex=4;Reload();
+            if(imported.Count==0)throw new InvalidDataException(Loc.IsGreek?"Δεν βρέθηκαν έγκυρα γεγονότα.":"No valid events found.");
+            SaveCalendar(EconomicCalendar.Merge(existing,imported));
+            views.SelectedIndex=4;Reload();
             summary.Text=Loc.IsGreek?$"Εισαγωγή: {imported.Count} γεγονότα":$"Imported {imported.Count} calendar events";
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
             MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
+    }
+
+    private bool ChooseIcsMetadata(out string source,out string country,out string category)
+    {
+        source=country=category="";
+        var sourceLabel=Loc.T("calendar.import.source");
+        var countryLabel=Loc.T("calendar.import.country");
+        var categoryLabel=Loc.T("calendar.import.category");
+        using var dialog=new Form { Text=Loc.T("calendar.import.metadata"), StartPosition=FormStartPosition.CenterParent,
+            FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
+            ClientSize=new Size(470,270), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
+            BackColor=Theme.Background, ForeColor=Theme.Text, RightToLeft=Loc.IsRtl?RightToLeft.Yes:RightToLeft.No,
+            RightToLeftLayout=Loc.IsRtl };
+        using var panel=new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(12), ColumnCount=1, RowCount=7, AutoScroll=true };
+        using var src=new TextBox { Dock=DockStyle.Top, MaxLength=300, Text="iCalendar import", AccessibleName=sourceLabel };
+        using var region=new TextBox { Dock=DockStyle.Top, MaxLength=100, Text="—", AccessibleName=countryLabel };
+        using var kind=new ComboBox { Dock=DockStyle.Top, DropDownStyle=ComboBoxStyle.DropDownList, AccessibleName=categoryLabel };
+        kind.Items.AddRange(new[] {Loc.T("calendar.category.other"),Loc.T("calendar.category.macro"),Loc.T("calendar.category.results"),
+            Loc.T("calendar.category.ex"),Loc.T("calendar.category.pay")});
+        kind.SelectedIndex=0;
+        using var submit=new Button { Text=Loc.T("settings.import"), DialogResult=DialogResult.OK, AutoSize=true };
+        using var cancel=new Button { Text=Loc.T("calendar.import.cancel"), DialogResult=DialogResult.Cancel, AutoSize=true };
+        using var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, FlowDirection=FlowDirection.RightToLeft };
+        buttons.Controls.AddRange(new Control[]{cancel,submit});
+        panel.Controls.Add(new Label { Text=sourceLabel, AutoSize=true });
+        panel.Controls.Add(src);
+        panel.Controls.Add(new Label { Text=countryLabel, AutoSize=true });
+        panel.Controls.Add(region);
+        panel.Controls.Add(new Label { Text=categoryLabel, AutoSize=true });
+        panel.Controls.Add(kind);
+        panel.Controls.Add(buttons);dialog.Controls.Add(panel);dialog.AcceptButton=submit;dialog.CancelButton=cancel;
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+        source=src.Text;country=region.Text;
+        category=kind.SelectedIndex switch {1=>"macro",2=>"results",3=>"dividend-ex",4=>"dividend-pay",_=>"other"};
+        return true;
+    }
+
+    private bool ScheduleBlocked(bool eurostat) => eurostat ? eurostatScheduleBlocked : blsScheduleBlocked;
+
+    private void UpdateCalendarButtons()
+    {
+        var idle=calendarDownload is null;
+        onlineCalendar.Enabled=idle && !blsScheduleBlocked;
+        eurostatCalendar.Enabled=idle && !eurostatScheduleBlocked;
+        corporateCalendar.Enabled=idle && !DividendUnavailable;
+    }
+
+    private void BlockScheduleProvider(bool eurostat)
+    {
+        if(eurostat)eurostatScheduleBlocked=true;
+        else blsScheduleBlocked=true;
+        UpdateCalendarButtons();
+        ConfigureCalendarTimer();
+    }
+
+    private void BlockDividendProvider()
+    {
+        dividendBlocked=true;
+        UpdateCalendarButtons();
+        ConfigureCalendarTimer();
+    }
+
+    private DateOnly NextAutomaticDividendDay(DateOnly today)
+    {
+        if(autoDividendBase!=today){autoDividendBase=today;autoDividendOffset=0;}
+        var day=today.AddDays(autoDividendOffset);
+        autoDividendOffset=(autoDividendOffset+1)%7;
+        return day;
+    }
+
+    private void ConfigureCalendarTimer()
+    {
+        var selected=calendarAuto.SelectedIndex;
+        var allowed=(selected is 1 or 3 or 5 && !blsScheduleBlocked) ||
+            (selected is 2 or 3 or 5 && !eurostatScheduleBlocked) ||
+            (selected is 4 or 5 && !DividendUnavailable);
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || !allowed)
+        {
+            calendarTimer?.Stop();
+            calendarTimer?.Dispose();
+            calendarTimer=null;
+            return;
+        }
+        if(calendarTimer is not null)return;
+        calendarTimer=new System.Windows.Forms.Timer {Interval=60*60*1000};
+        calendarTimer.Tick+=async (_,_)=>await RefreshSelectedCalendarsAsync();
+        calendarTimer.Start();
+    }
+
+    private async Task RefreshSelectedCalendarsAsync()
+    {
+        if(autoRefreshRunning || calendarDownload is not null || IsDisposed || !Visible || views.SelectedIndex!=4)return;
+        UpdateCalendarButtons();ConfigureCalendarTimer();
+        if(calendarTimer is null)return;
+        autoRefreshRunning=true;
+        var selection=calendarAuto.SelectedIndex;
+        try
+        {
+            if(selection is 1 or 3 or 5 && !blsScheduleBlocked)await UpdateOnlineCalendarAsync(false);
+            bool StillSelected()=>!IsDisposed && !Disposing && Visible && views.SelectedIndex==4 && calendarAuto.SelectedIndex==selection;
+            if(StillSelected() && selection is 2 or 3 or 5 && !eurostatScheduleBlocked)
+                await UpdateOnlineCalendarAsync(true);
+            if(StillSelected() && selection is 4 or 5 && !DividendUnavailable && dividendBudget.CanReserve(DateTimeOffset.UtcNow))
+                await FetchDividendDayAsync(NextAutomaticDividendDay(DateOnly.FromDateTime(DateTime.Today)));
+        }
+        finally {autoRefreshRunning=false;}
+    }
+
+    private async Task UpdateOnlineCalendarAsync(bool eurostat)
+    {
+        if(calendarDownload is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || ScheduleBlocked(eurostat))return;
+        using var request=new CancellationTokenSource();
+        calendarDownload=request;
+        UpdateCalendarButtons();
+        var provider=eurostat?"Eurostat":"BLS";
+        summary.Text=Loc.IsGreek?$"Λήψη ημερολογίου {provider}…":$"Downloading {provider} schedule…";
+        try
+        {
+            var update=await EconomicCalendar.FetchUpdateAsync(eurostat,request.Token);
+            if(request.IsCancellationRequested || IsDisposed || Disposing || views.SelectedIndex!=4)return;
+            var merged=EconomicCalendar.ApplyUpdate(host.Config.EconomicEvents,update);
+            SaveCalendar(merged);
+            Reload();
+            summary.Text=Loc.IsGreek?$"{provider}: {update.Events.Count} ανακοινώσεις · {update.CancelledIds.Count} ακυρώσεις πηγής":$"{provider}: {update.Events.Count} releases · {update.CancelledIds.Count} source cancellations";
+        }
+        catch(OperationCanceledException) when(request.IsCancellationRequested) { }
+        catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
+        {
+            if(!IsDisposed && !Disposing)
+            {
+                BlockScheduleProvider(eurostat);
+                if(Visible && views.SelectedIndex==4)
+                    summary.Text=Loc.IsGreek?$"{provider}: άρνηση πρόσβασης. Η πηγή σταμάτησε για το παρόν παράθυρο.":$"{provider}: access refused. This source is stopped for the current window.";
+            }
+        }
+        catch(Exception ex) when(ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
+        {
+            if(!IsDisposed && !Disposing && views.SelectedIndex==4 && !request.IsCancellationRequested)
+                summary.Text=Loc.IsGreek?$"Η λήψη {provider} απέτυχε. Το υπάρχον ημερολόγιο διατηρήθηκε.":$"{provider} download failed. Existing calendar retained.";
+        }
+        finally
+        {
+            calendarDownload=null;
+            if(!IsDisposed && !Disposing)UpdateCalendarButtons();
+        }
+    }
+
+    private void OpenOfficialAnnouncements()
+    {
+        try { Process.Start(new ProcessStartInfo("https://athens.euronext.com/en/market-data/financial-calendar") { UseShellExecute=true }); }
+        catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) { }
+    }
+
+    private async Task UpdateCorporateCalendarAsync()
+    {
+        if(calendarDownload is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || DividendUnavailable)return;
+        using var dialog=new Form { Text=Loc.IsGreek?"Δωρεάν μερίσματα — SmarterDividends":"Free dividends — SmarterDividends",
+            StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
+            ClientSize=new Size(440,180), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
+            BackColor=Theme.Background, ForeColor=Theme.Text };
+        using var panel=new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(12), ColumnCount=1, RowCount=4 };
+        using var date=new DateTimePicker { Dock=DockStyle.Top, Format=DateTimePickerFormat.Short, MinDate=DateTime.Today.AddDays(-90),
+            MaxDate=DateTime.Today.AddDays(90), Value=DateTime.Today, AccessibleName=Loc.IsGreek?"Ημερομηνία αποκοπής":"Ex-dividend date" };
+        using var submit=new Button { Text=Loc.IsGreek?"Λήψη":"Fetch", DialogResult=DialogResult.OK, AutoSize=true };
+        using var cancel=new Button { Text=Loc.IsGreek?"Ακύρωση":"Cancel", DialogResult=DialogResult.Cancel, AutoSize=true };
+        using var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, FlowDirection=FlowDirection.RightToLeft };
+        buttons.Controls.AddRange(new Control[]{cancel,submit});
+        panel.Controls.Add(new Label { Text=Loc.IsGreek?"Ημερομηνία αποκοπής — τίτλοι εισηγμένοι στις ΗΠΑ":"Ex-dividend date — US-listed securities", AutoSize=true });
+        panel.Controls.Add(date);
+        panel.Controls.Add(new Label { Text=Loc.IsGreek?"Δωρεάν, χωρίς λογαριασμό ή κλειδί. Πηγή: SmarterDividends.":"Free, no account or key. Source: SmarterDividends.", AutoSize=true });
+        panel.Controls.Add(buttons);dialog.Controls.Add(panel);dialog.AcceptButton=submit;dialog.CancelButton=cancel;
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+        await FetchDividendDayAsync(DateOnly.FromDateTime(date.Value));
+    }
+
+    private async Task FetchDividendDayAsync(DateOnly day)
+    {
+        if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null || DividendUnavailable)return;
+        using var request=new CancellationTokenSource();
+        calendarDownload=request;
+        UpdateCalendarButtons();
+        try
+        {
+            var now=DateTimeOffset.UtcNow;
+            IReadOnlyList<EconomicEvent> events;
+            if(cachedDividendDay==day && now-cachedDividendAt<TimeSpan.FromHours(1))events=cachedDividends;
+            else
+            {
+                if(!dividendBudget.TryReserve(now))
+                {
+                    summary.Text=Loc.IsGreek?"Ισχύει προσωρινό όριο αιτημάτων της πηγής.":"Provider request cooldown is active.";
+                    return;
+                }
+                events=await EconomicCalendar.FetchFreeDividendsAsync(day,request.Token);
+                if(request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4)return;
+                cachedDividendDay=day;cachedDividendAt=DateTimeOffset.UtcNow;cachedDividends=events;
+            }
+            if(request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4)return;
+            SaveCalendar(EconomicCalendar.Merge(host.Config.EconomicEvents,events));
+            Reload();
+            summary.Text=Loc.IsGreek?$"SmarterDividends: {events.Count} δηλωμένες εγγραφές":$"SmarterDividends: {events.Count} declared entries";
+        }
+        catch(OperationCanceledException) when(request.IsCancellationRequested) { }
+        catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
+        {
+            dividendBudget.Refuse();
+            if(!IsDisposed && !Disposing)BlockDividendProvider();
+            if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
+                summary.Text=Loc.IsGreek?"Η πηγή αρνήθηκε πρόσβαση. Η λήψη σταμάτησε για τη συνεδρία.":"Provider refused access. Fetching stopped for the session.";
+        }
+        catch(Exception ex) when(ex is ArgumentException or IOException or InvalidDataException or HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
+                summary.Text=Loc.IsGreek?"Η δωρεάν λήψη απέτυχε. Οι προηγούμενες εγγραφές διατηρήθηκαν.":"Free fetch failed. Previous entries retained.";
+        }
+        finally
+        {
+            calendarDownload=null;
+            if(!IsDisposed && !Disposing)UpdateCalendarButtons();
+        }
+    }
+
+    private void SaveCalendar(List<EconomicEvent> merged)
+    {
+        var previous=host.Config.EconomicEvents;
+        if(previous.SequenceEqual(merged))return;
+        host.Config.EconomicEvents=merged;
+        if(host.TrySaveConfig())return;
+        host.Config.EconomicEvents=previous;
+        throw new IOException(Loc.IsGreek?"Η αποθήκευση απέτυχε. Το υπάρχον ημερολόγιο διατηρήθηκε.":"Save failed. Existing calendar retained.");
     }
 
     private void RefreshCalendarCountries()
@@ -455,7 +750,8 @@ public sealed class P2InsightsForm : Form
     {
         var days=calendarRange.SelectedIndex switch {0=>7,1=>30,3=>30,_=>90};
         var country=calendarCountry.SelectedIndex>=0 && calendarCountry.SelectedIndex<calendarCountries.Count?calendarCountries[calendarCountry.SelectedIndex]:"";
-        return EconomicCalendar.Select(host.Config.EconomicEvents,DateTimeOffset.Now,days,calendarImpact.SelectedIndex,country,calendarRange.SelectedIndex==3);
+        var category=calendarCategory.SelectedIndex switch {1=>"results",2=>"dividend-ex",3=>"dividend-pay",4=>"macro",5=>"other",_=>null};
+        return EconomicCalendar.Select(host.Config.EconomicEvents,DateTimeOffset.Now,days,calendarImpact.SelectedIndex,country,calendarRange.SelectedIndex==3,category);
     }
 
     private void ShowRelatedCalendarNews()
@@ -470,26 +766,52 @@ public sealed class P2InsightsForm : Form
         using var form=new P3EvidenceForm(cluster);form.ShowDialog(this);
     }
 
-    private void ExportCalendar()
+    private void ExportCalendar(bool fullBackup=false)
     {
-        using var save=new SaveFileDialog {Filter="iCalendar (*.ics)|*.ics",DefaultExt="ics",
-            FileName="OpsisEconomicCalendar.ics"};
+        using var save=new SaveFileDialog {Filter=fullBackup?"JSON (*.json)|*.json":"iCalendar (*.ics)|*.ics|JSON (*.json)|*.json",
+            DefaultExt=fullBackup?"json":"ics", FileName=fullBackup?"OpsisEconomicCalendar-backup.json":"OpsisEconomicCalendar.ics"};
         if(save.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            File.WriteAllText(save.FileName,
-                EconomicCalendar.ExportIcs(views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90)));
+            var entries=fullBackup?host.Config.EconomicEvents:views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90);
+            var json=fullBackup || save.FilterIndex==2 || Path.GetExtension(save.FileName).Equals(".json",StringComparison.OrdinalIgnoreCase);
+            SafeFile.WriteAllText(save.FileName,json?EconomicCalendar.ExportJson(entries):EconomicCalendar.ExportIcs(entries));
             summary.Text=save.FileName;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
             MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error);
         }
     }
 
+    /// <summary>In-memory admission only: no timer, retry, disk or credentials.
+    /// Reserve before starting I/O so multiple windows cannot race the rate limit.
+    /// Explicit refusal stops requests for this process, even after reopening a window.</summary>
+    internal sealed class CorporateRequestBudget(TimeSpan interval)
+    {
+        private readonly object sync = new();
+        private DateTimeOffset next;
+        private bool refused;
+        internal bool IsRefused { get { lock(sync)return refused; } }
+        internal bool CanReserve(DateTimeOffset now)
+        {
+            lock(sync)return !refused && now>=next;
+        }
+        internal bool TryReserve(DateTimeOffset now)
+        {
+            lock(sync)
+            {
+                if(refused || now<next)return false;
+                next=now+interval;
+                return true;
+            }
+        }
+        internal void Refuse() { lock(sync)refused=true; }
+    }
+
     protected override void Dispose(bool disposing)
     {
-        if(disposing)Theme.Changed-=ApplyLook;
+        if(disposing){calendarDownload?.Cancel();calendarTimer?.Stop();calendarTimer?.Dispose();calendarTimer=null;Theme.Changed-=ApplyLook;}
         base.Dispose(disposing);
     }
 }
