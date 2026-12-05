@@ -17,7 +17,7 @@
 #define MyAppName "Opsis News Crawler"
 #define MyPublisher "gs-applabs"
 #define MyAppUrl "https://github.com/gs-applabs/OpsisNewsCrawler"
-#define MyAppVersion "0.30.1"
+#define MyAppVersion "0.31.0"
 #ifndef BinDir
 #define BinDir "bin"
 #endif
@@ -882,7 +882,7 @@ begin
   Probe := OpsisSharedFile('Opsis.UI.dll');
   if Probe = '' then Exit;
   if not GetVersionNumbersString(Probe, V) then Exit;
-  if CompareText(V, '0.6.0.0') <> 0 then Exit;
+  if CompareText(V, '0.6.1.0') <> 0 then Exit;
   ExtractTemporaryFile('crawler-ui-check.dll');
   Result := CompareText(GetSHA256OfFile(Probe),
     GetSHA256OfFile(ExpandConstant('{tmp}\crawler-ui-check.dll'))) = 0;
@@ -1042,8 +1042,8 @@ begin
   end;
   if IsIntegrated() and not CompatibleOpsisUi() then
   begin
-    Result := 'Opsis.UI 0.6.0 DLL must match the integrated Crawler plugin exactly (SHA256).';
-    Result := Result + #13#10 + 'Απαιτείται κοινή βιβλιοθήκη Opsis.UI 0.6.0 με ταυτόσημο SHA256.';
+    Result := 'Opsis.UI 0.6.1 DLL must match the integrated Crawler plugin exactly (SHA256).';
+    Result := Result + #13#10 + 'Απαιτείται κοινή βιβλιοθήκη Opsis.UI 0.6.1 με ταυτόσημο SHA256.';
     Result := Result + #13#10 + 'The standalone installation mode remains available.';
     Exit;
   end;

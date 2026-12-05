@@ -81,7 +81,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022]
-        scenario: [fresh, from-per-user, from-latest, from-candidate, from-candidate-hidden, update-helper]
+        scenario: [fresh, from-per-user, from-latest, from-candidate, from-candidate-hidden, update-helper, integrated]
         include:
           - os: windows-2025
             scenario: fresh
@@ -95,7 +95,7 @@ jobs:
           path: setup
       - name: Install, upgrade, smoke test, uninstall (${{ matrix.scenario }} on ${{ matrix.os }})
         shell: pwsh
-        run: ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup "$PWD/setup/OpsisNewsCrawler-Setup.exe" -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e"
+        run: ./tools/e2e-installer.ps1 -Scenario '${{ matrix.scenario }}' -NewSetup "$PWD/setup/OpsisNewsCrawler-Setup.exe" -Repository '${{ github.repository }}' -Out "$env:RUNNER_TEMP/e2e" -ContractFile "$PWD/libs/OpsisNewsCrawler.Plugin.Abstractions.dll"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

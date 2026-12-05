@@ -69,7 +69,7 @@ public sealed class P2InsightsForm : Form
     public P2InsightsForm(TickerHost host)
     {
         this.host=host;
-        Text=Loc.IsGreek ? "Opsis News Crawler 0.30.1 — Κέντρο πληροφοριών" : "Opsis News Crawler 0.30.1 — Intelligence";
+        Text=Loc.IsGreek ? "Opsis News Crawler 0.31.0 — Κέντρο πληροφοριών" : "Opsis News Crawler 0.31.0 — Intelligence";
         StartPosition=FormStartPosition.CenterParent;
         Size=new Size(1060,680);
         MinimumSize=new Size(720,460);

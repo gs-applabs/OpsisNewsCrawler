@@ -41,10 +41,10 @@ if ((ManagedVersion $hostUi) -ne '0.1.0.0' -or (ManagedVersion $pluginUi) -ne '0
   throw 'Opsis.UI AssemblyVersion mismatch (expected 0.1.0.0).'
 }
 if ((Sha $hostUi) -ne (Sha $pluginUi)) {
-  throw 'The host and Crawler Opsis.UI 0.6.0 binaries have different hashes.'
+  throw 'The host and Crawler Opsis.UI 0.6.1 binaries have different hashes.'
 }
 $uiFileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $hostUi).Path).FileVersion
-if ($uiFileVersion -ne '0.6.0.0') { throw "Wrong Opsis.UI file version: $uiFileVersion" }
+if ($uiFileVersion -ne '0.6.1.0') { throw "Wrong Opsis.UI file version: $uiFileVersion" }
 if ($ChronikologioFolder) {
   $chronContract = Join-Path $ChronikologioFolder 'OpsisNewsCrawler.Plugin.Abstractions.dll'
   if ((ManagedVersion $chronContract) -ne '1.0.0.0' -or (Sha $hostContract) -ne (Sha $chronContract)) {

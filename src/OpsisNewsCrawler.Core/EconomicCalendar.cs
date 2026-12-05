@@ -79,7 +79,7 @@ public static partial class EconomicCalendar
             Timeout = TimeSpan.FromSeconds(20),
             MaxResponseContentBufferSize = 1_000_000
         };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler/0.30.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("OpsisNewsCrawler/0.31.0");
         return http;
     }
 

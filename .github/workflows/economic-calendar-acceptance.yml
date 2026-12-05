@@ -54,7 +54,7 @@ jobs:
           $client.Timeout = [TimeSpan]::FromSeconds(20)
           $client.MaxResponseContentBufferSize = 1000000
           try {
-            $client.DefaultRequestHeaders.UserAgent.ParseAdd('OpsisNewsCrawler/0.30.1')
+            $client.DefaultRequestHeaders.UserAgent.ParseAdd('OpsisNewsCrawler/0.31.0')
             $client.DefaultRequestHeaders.Accept.ParseAdd('application/json')
             $res = $client.GetAsync($uri).GetAwaiter().GetResult()
             try {

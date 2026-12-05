@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0 — 2026-12-05: release of the post-0.30.1 line (Pass 24-61)
+
+- Owner decisions: release now, with the certified Opsis.UI 0.6.1 (`libs/`, commits `3a621ce` and `c1a8852`). Consequence, accepted: plugin mode needs an OPSIS with the same UI bytes; published OPSIS 2.8.0.2511 ships 0.6.0, so those users stay on 0.30.1.
+- Release blocker found and fixed: the installer still required UI file version 0.6.0.0 while shipping 0.6.1, so integrated installation could never succeed. The `integrated` installer scenario, not run since 0.28.0, is part of installer E2E again. Host verification script and host smoke updated to 0.6.1.
+- Product version 0.31.0; plugin and contract ABI stay 1.0.0.0. In-app History, README and `docs/releases/RELEASE-0.31.0.md` updated.
+- Not verified: physical Windows 10/11, multiple screens/DPI, GPU, UAC/SmartScreen, installed-host lifecycle, multi-hour run, Authenticode. Gate results are recorded below once read.
+
 ## Unreleased — post-0.30.1 Pass 61 (2026-12-04) — candidate; physical acceptance and release decision open
 
 - Base: Pass 60 branch head `6aa0c1659e0622bf4c85e09dfdf0369470933127` (PR #53, unmerged). Its automatic checks passed: Windows build and tests 47249948377 (PR) and 47249946837 (push), plugin DLL ABI 47249948492, installer E2E 47249948727, resource soak 47249948360, economic calendar live acceptance 47249948457.
