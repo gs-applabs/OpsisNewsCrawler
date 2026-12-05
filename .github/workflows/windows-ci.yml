@@ -38,13 +38,13 @@ jobs:
               if (-not (Test-Path (Join-Path $tmp $safe))) { throw "Unsafe release pruning deleted $safe" }
             }
           } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
-      - name: Verify Opsis.UI 0.6.0 host parity
+      - name: Verify Opsis.UI 0.6.1 host parity
         shell: pwsh
         run: |
           $ui = (Resolve-Path libs/Opsis.UI.dll).Path
           $assembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
           $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
-          if ($assembly -ne '0.1.0.0' -or $file -ne '0.6.0.0') { throw "Wrong Opsis.UI: $assembly / $file" }
+          if ($assembly -ne '0.1.0.0' -or $file -ne '0.6.1.0') { throw "Wrong Opsis.UI: $assembly / $file" }
       - name: Restore
         run: dotnet restore OpsisNewsCrawler.sln
       - name: Build solution

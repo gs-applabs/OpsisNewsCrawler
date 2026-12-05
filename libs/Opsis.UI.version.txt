@@ -1,2 +1,5 @@
-Opsis.UI 0.6.0 net11.0-windows; AssemblyVersion 0.1.0.0; FileVersion 0.6.0.0
-Exact host Opsis 2.8.0.2510 lib/Opsis.UI.dll; Git blob 4a5b4e0a1e1ec56780a1f581b79f0b272e3b52bd
+Opsis.UI 0.6.1 net11.0-windows; AssemblyVersion 0.1.0.0; FileVersion 0.6.1.0
+Minimum supported for this development line: 0.6.1; upgrades require individual compatibility certification.
+Source 841bd9ac6ba26fd40cd3568a45066c66815f6a91; library CI 47510974721; U147 compatibility CI 47540057480
+Git blob f29fad8de13bcf795c19b5bd747e6d68837e115e
+SHA256 73348d684f16f508402cd488f56e71f5779a9e33e325a2518b7924d647231095
