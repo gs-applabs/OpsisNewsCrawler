@@ -95,20 +95,25 @@ if ($opsisCopy) {
   }
 }
 "contract version: $contract"
-# Opsis 2.8.x shares Opsis.UI from its default AssemblyLoadContext. The plugin
+# OPSIS 3.0+ shares Opsis.UI from its default AssemblyLoadContext. The plugin
 # must ship the exact DLL to avoid an older UI implementation at runtime.
 $ui = "$pluginDst\Opsis.UI.dll"
 if (-not (Test-Path $ui)) { throw "Missing Opsis.UI.dll in plugin payload" }
 $uiAssembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
 $uiVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
-if ($uiAssembly -ne '0.1.0.0' -or $uiVersion -ne '0.6.0.0') {
-  throw "Opsis.UI mismatch: AssemblyVersion=$uiAssembly, FileVersion=$uiVersion (expected 0.1.0.0 / 0.6.0.0)"
+if ($uiAssembly -ne '0.1.0.0' -or $uiVersion -ne '0.6.1.0') {
+  throw "Opsis.UI mismatch: AssemblyVersion=$uiAssembly, FileVersion=$uiVersion (expected 0.1.0.0 / 0.6.1.0)"
+}
+$canonicalUi = "$r\libs\Opsis.UI.dll"
+$certifiedUiHash = '73348D684F16F508402CD488F56E71F5779A9E33E325A2518B7924D647231095'
+if (!(Test-Path $canonicalUi) -or (Get-FileHash $canonicalUi -Algorithm SHA256).Hash -ne $certifiedUiHash -or (Get-FileHash $ui -Algorithm SHA256).Hash -ne $certifiedUiHash) {
+  throw 'Packaged Opsis.UI is not the certified 0.6.1 binary.'
 }
 $opsisUi = @("$r\..\Opsis\lib\Opsis.UI.dll", "$r\..\Opsis\libs\Opsis.UI.dll") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($opsisUi) {
   $expectedHash = (Get-FileHash $opsisUi -Algorithm SHA256).Hash
   $actualHash = (Get-FileHash $ui -Algorithm SHA256).Hash
-  if ($expectedHash -ne $actualHash) { throw 'Opsis.UI.dll differs from the sibling Opsis 2.8 host - stage a matching DLL before packaging.' }
+  if ($expectedHash -ne $actualHash) { throw 'Opsis.UI.dll differs from the sibling OPSIS 3.0+ host - stage a matching DLL before packaging.' }
 }
 "Opsis.UI: $uiAssembly / file $uiVersion"
 
