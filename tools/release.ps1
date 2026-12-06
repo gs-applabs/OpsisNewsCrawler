@@ -5,6 +5,31 @@ $ErrorActionPreference = "Stop"
 $r = Split-Path -Parent $PSScriptRoot
 Set-Location $r
 
+# Retry only explicit generated staging directories on transient filesystem failure.
+function Remove-GeneratedStage([string]$Path) {
+  $full = [IO.Path]::GetFullPath($Path)
+  $output = [IO.Path]::GetFullPath((Join-Path $r 'Output'))
+  $name = [IO.Path]::GetFileName($full)
+  if ([IO.Path]::GetDirectoryName($full) -ne $output -or
+      ($name -ne 'stage' -and $name -ne 'portable-stage' -and $name -notmatch '^portable-stage-[0-9a-f]{32}$')) {
+    throw "Refusing unexpected generated stage: $full"
+  }
+  for ($attempt = 1; $attempt -le 6; $attempt++) {
+    if (!(Test-Path -LiteralPath $full)) { return }
+    $item = Get-Item -LiteralPath $full -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing staging reparse point: $full" }
+    try {
+      Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction Stop
+      if (!(Test-Path -LiteralPath $full)) { return }
+    } catch {
+      if ($attempt -eq 6) { throw }
+      Write-Host "Generated stage cleanup retry $attempt (temporary filesystem failure)"
+    }
+    Start-Sleep -Milliseconds (250 * $attempt)
+  }
+  if (Test-Path -LiteralPath $full) { throw "Generated stage cleanup failed: $full" }
+}
+
 Get-Process OpsisNewsCrawler -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$r\*" } | Stop-Process -Force
 Start-Sleep -Seconds 1
 
@@ -12,7 +37,7 @@ dotnet build OpsisNewsCrawler.sln -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 # The payload is staged in Output\stage: a copy of the program that is running from bin\ (even an elevated one that cannot be stopped) never blocks a release.
 $stage = "$r\Output\stage"
-if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+Remove-GeneratedStage $stage
 dotnet publish src\OpsisNewsCrawler.App\OpsisNewsCrawler.App.csproj -c Release --no-build -o $stage --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 # Prevent an older .NET 10 executable from being included under the 0.28.0 name.
@@ -70,20 +95,25 @@ if ($opsisCopy) {
   }
 }
 "contract version: $contract"
-# Opsis 2.8.x shares Opsis.UI from its default AssemblyLoadContext. The plugin
+# OPSIS 3.0+ shares Opsis.UI from its default AssemblyLoadContext. The plugin
 # must ship the exact DLL to avoid an older UI implementation at runtime.
 $ui = "$pluginDst\Opsis.UI.dll"
 if (-not (Test-Path $ui)) { throw "Missing Opsis.UI.dll in plugin payload" }
 $uiAssembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
 $uiVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
-if ($uiAssembly -ne '0.1.0.0' -or $uiVersion -ne '0.6.0.0') {
-  throw "Opsis.UI mismatch: AssemblyVersion=$uiAssembly, FileVersion=$uiVersion (expected 0.1.0.0 / 0.6.0.0)"
+if ($uiAssembly -ne '0.1.0.0' -or $uiVersion -ne '0.6.1.0') {
+  throw "Opsis.UI mismatch: AssemblyVersion=$uiAssembly, FileVersion=$uiVersion (expected 0.1.0.0 / 0.6.1.0)"
+}
+$canonicalUi = "$r\libs\Opsis.UI.dll"
+$certifiedUiHash = '73348D684F16F508402CD488F56E71F5779A9E33E325A2518B7924D647231095'
+if (!(Test-Path $canonicalUi) -or (Get-FileHash $canonicalUi -Algorithm SHA256).Hash -ne $certifiedUiHash -or (Get-FileHash $ui -Algorithm SHA256).Hash -ne $certifiedUiHash) {
+  throw 'Packaged Opsis.UI is not the certified 0.6.1 binary.'
 }
 $opsisUi = @("$r\..\Opsis\lib\Opsis.UI.dll", "$r\..\Opsis\libs\Opsis.UI.dll") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($opsisUi) {
   $expectedHash = (Get-FileHash $opsisUi -Algorithm SHA256).Hash
   $actualHash = (Get-FileHash $ui -Algorithm SHA256).Hash
-  if ($expectedHash -ne $actualHash) { throw 'Opsis.UI.dll differs from the sibling Opsis 2.8 host - stage a matching DLL before packaging.' }
+  if ($expectedHash -ne $actualHash) { throw 'Opsis.UI.dll differs from the sibling OPSIS 3.0+ host - stage a matching DLL before packaging.' }
 }
 "Opsis.UI: $uiAssembly / file $uiVersion"
 
@@ -109,11 +139,24 @@ $h = (Get-FileHash "$r\Output\OpsisNewsCrawler-Setup.exe" -Algorithm SHA256).Has
 $ver = (Get-Item "$stage\OpsisNewsCrawler.exe").VersionInfo.ProductVersion.Split('+')[0]
 $portable = "$r\Output\OpsisNewsCrawler-$ver-portable.zip"
 if (Test-Path $portable) { Remove-Item $portable -Force }
-$tmp = "$r\Output\portable-stage\OpsisNewsCrawler-$ver"
-if (Test-Path "$r\Output\portable-stage") { Remove-Item "$r\Output\portable-stage" -Recurse -Force }
-robocopy $stage $tmp /E /XD plugins /NFL /NDL /NJH /NJS | Out-Null
-Compress-Archive -Path "$r\Output\portable-stage\OpsisNewsCrawler-$ver" -DestinationPath $portable
-Remove-Item "$r\Output\portable-stage" -Recurse -Force
+# Unique scratch directory prevents a failed earlier build contaminating this archive.
+Remove-GeneratedStage (Join-Path $r 'Output\portable-stage')
+$scratch = Join-Path $r ('Output\portable-stage-' + [guid]::NewGuid().ToString('N'))
+$tmp = Join-Path $scratch "OpsisNewsCrawler-$ver"
+try {
+  robocopy $stage $tmp /E /XD plugins /NFL /NDL /NJH /NJS /R:2 /W:1 | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Portable staging failed (robocopy $LASTEXITCODE)" }
+  Compress-Archive -LiteralPath $tmp -DestinationPath $portable -ErrorAction Stop
+  $zip = [IO.Compression.ZipFile]::OpenRead($portable)
+  try {
+    $expected = "OpsisNewsCrawler-$ver/OpsisNewsCrawler.exe"
+    if (!($zip.Entries | Where-Object { $_.FullName.Replace('\','/') -eq $expected } | Select-Object -First 1)) {
+      throw 'Portable archive is missing the executable'
+    }
+  } finally { $zip.Dispose() }
+} finally {
+  Remove-GeneratedStage $scratch
+}
 $ph = (Get-FileHash $portable -Algorithm SHA256).Hash.ToLower()
 [IO.File]::WriteAllText("$portable.sha256", "$ph  OpsisNewsCrawler-$ver-portable.zip`n")
 

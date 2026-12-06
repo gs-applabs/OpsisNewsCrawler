@@ -32,6 +32,8 @@ public sealed class FeedCategory
 /// </summary>
 public sealed class AppConfig
 {
+    public const int MaxConfigBytes = 32 * 1024 * 1024;
+    private string? blockedRecoveryPath;
     public const int MinRefreshSeconds = 30;
     public const int MaxRefreshSeconds = 3600;
     public const int MinScrollSpeed = 10;
@@ -417,7 +419,11 @@ public sealed class AppConfig
         (TickerMode.Sports, "Αθλητικά", "Sports"),
     };
 
-    /// <summary>Suggested sites the user can add to any category with one click.</summary>
+    public const string AthensIssuerFeed = "https://athens.euronext.com/en/rss/issuer-announcements";
+    public const string AthensCorporateActionsFeed = "https://athens.euronext.com/en/rss/corporate-actions";
+    public const string AthensFinancialDataFeed = "https://athens.euronext.com/en/rss/financial-data";
+
+    /// <summary>Suggested sites the user can add to any category with one click. No new automatic feed subscription.</summary>
     public static IReadOnlyList<FeedSource> PresetFeeds { get; } = new List<FeedSource>
     {
         new("in.gr – Κόσμος", "https://www.in.gr/world/feed/"),
@@ -429,6 +435,9 @@ public sealed class AppConfig
         new("Καθημερινή", "https://www.kathimerini.gr/feed/"),
         new("Ναυτεμπορική", "https://www.naftemporiki.gr/feed/"),
         new("CNBC – Top News", "https://www.cnbc.com/id/100003114/device/rss/rss.html"),
+        new("Euronext Athens · Issuer announcements", AthensIssuerFeed),
+        new("Euronext Athens · Corporate actions", AthensCorporateActionsFeed),
+        new("Euronext Athens · Financial data", AthensFinancialDataFeed),
         new("Euronews", "https://www.euronews.com/rss?format=mrss&level=theme&name=news"),
         new("Defence Point", "https://www.defence-point.gr/news/feed/"),
         new("Breaking Defense", "https://breakingdefense.com/feed/"),
@@ -446,7 +455,7 @@ public sealed class AppConfig
     }
 
     public FeedCategory? FindCategory(string? id) =>
-        Categories.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+        Categories?.FirstOrDefault(c => c is not null && string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
 
     public int RefreshIntervalSeconds => Math.Clamp(NewsRefreshSeconds, MinRefreshSeconds, MaxRefreshSeconds);
 
@@ -482,13 +491,13 @@ public sealed class AppConfig
                 return config;
             }
 
-            config = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(path), JsonOptions) ?? new AppConfig();
+            config = BoundedLocalFile.ReadJson<AppConfig>(path, MaxConfigBytes, JsonOptions) ?? throw new JsonException("settings cannot be null");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             // An unreadable file is kept as config.json.bad instead of being overwritten by the defaults.
-            if (ex is JsonException or NotSupportedException) SafeFile.KeepAsBad(path);
-            config = new AppConfig();
+            var recovered = ex is (JsonException or NotSupportedException) && SafeFile.TryKeepAsBad(path);
+            config = new AppConfig { blockedRecoveryPath = recovered ? null : path };
         }
 
         config.Normalize();
@@ -506,7 +515,10 @@ public sealed class AppConfig
         try
         {
             if (!File.Exists(file)) return;
-            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            var marker = BoundedLocalFile.Read(file, 64 * 1024);
+            if (marker is null) return;
+            using var doc = JsonDocument.Parse(marker);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
             // An existing config is authoritative, even if an old setup marker survived.
             if (config.IsFirstRun && doc.RootElement.TryGetProperty("Language", out var lang) &&
                 lang.ValueKind == JsonValueKind.String && lang.GetString() is { Length: > 0 } code)
@@ -544,12 +556,23 @@ public sealed class AppConfig
         }
     }
 
+    /// <summary>Strict import: invalid typed JSON is never converted into default settings.
+    /// The chosen source is not modified and the installer handoff is not consumed.</summary>
+    public static AppConfig ReadForImport(string path)
+    {
+        var config = BoundedLocalFile.ReadJson<AppConfig>(path, MaxConfigBytes, JsonOptions)
+            ?? throw new JsonException("settings cannot be null");
+        config.Normalize();
+        return config;
+    }
+
     public void Save(string? path = null) => TrySave(path);
 
     /// <summary>Saves like <see cref="Save"/> (a failure never crashes the ticker) but tells the caller whether the file was really written, so a multi-step change can roll back.</summary>
     public bool TrySave(string? path = null)
     {
         path ??= DefaultPath;
+        if (string.Equals(blockedRecoveryPath, path, StringComparison.OrdinalIgnoreCase)) return false;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -611,7 +634,15 @@ public sealed class AppConfig
         Watchlist = (Watchlist ?? new()).Where(i => i is not null && !string.IsNullOrWhiteSpace(i.Code)).ToList();
         foreach (var d in QuoteInstrument.Defaults())
             if (!Watchlist.Any(i => i.Source == d.Source && string.Equals(i.Code, d.Code, StringComparison.OrdinalIgnoreCase))) Watchlist.Add(d);
-        foreach (var w in Watchlist.Where(w => w.Source == QuoteSource.Athens && string.IsNullOrEmpty(w.Market))) w.Market = "XATH";
+        foreach (var w in Watchlist)
+        {
+            w.Symbol ??= w.Code;
+            w.NameEl ??= w.Symbol;
+            w.NameEn ??= w.Symbol;
+            w.Unit ??= "";
+            w.Market ??= "";
+            if (w.Source == QuoteSource.Athens && string.IsNullOrEmpty(w.Market)) w.Market = "XATH";
+        }
         // Collapse duplicates saved by older settings panels. Preserve the user's enabled choice
         // if any duplicate was enabled, and keep distinct markets separate.
         Watchlist = Watchlist
@@ -628,9 +659,7 @@ public sealed class AppConfig
             .Select(x => { x.Name=x.Name.Trim()[..Math.Min(80,x.Name.Trim().Length)]; x.Terms=(x.Terms ?? new()).Where(t=>t is not null && t.Trim().Length>=3).Select(t=>t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList(); x.Region=(x.Region??"").Trim(); return x; })
             .Take(50).ToList();
         TopicWatch.EnsureStableIds(TopicWatches);
-        EconomicEvents = (EconomicEvents ?? new()).Where(x => x is not null &&
-            !string.IsNullOrWhiteSpace(x.Title) && x.Id.Length is >0 and <=100 &&
-            x.Impact is >=0 and <=3).DistinctBy(x=>x.Id).OrderBy(x=>x.StartsAt).TakeLast(1000).ToList();
+        EconomicEvents = EconomicCalendar.Merge(Array.Empty<EconomicEvent>(), EconomicEvents ?? new());
         PortfolioTransactions = (PortfolioTransactions ?? new()).Where(x => x is not null &&
             !string.IsNullOrWhiteSpace(x.InstrumentKey) && x.Units > 0 && x.Fees >= 0 && x.UnitPrice >= 0)
             .OrderBy(x=>x.When).TakeLast(5000).ToList();
@@ -674,7 +703,8 @@ public sealed class AppConfig
         MainSlotA = BarSpec.Clean(MainSlotA, Exists); MainSlotB = BarSpec.Clean(MainSlotB, Exists);
         SecondSlotA = BarSpec.Clean(SecondSlotA, Exists); SecondSlotB = BarSpec.Clean(SecondSlotB, Exists);
         MiniSlotA = BarSpec.Clean(MiniSlotA, Exists); MiniSlotB = BarSpec.Clean(MiniSlotB, Exists);
-        foreach (var m in MonitorBars ??= new()) { m.SlotA = BarSpec.Clean(m.SlotA, Exists); m.SlotB = BarSpec.Clean(m.SlotB, Exists); }
+        MonitorBars = (MonitorBars ?? new()).Where(m => m is not null).ToList();
+        foreach (var m in MonitorBars) { m.SlotA = BarSpec.Clean(m.SlotA, Exists); m.SlotB = BarSpec.Clean(m.SlotB, Exists); }
         WeatherFields = (WeatherFields ?? new()).Select(f => (f ?? "").Trim().ToLowerInvariant())
             .Where(f => f is "wind" or "humidity" or "feels" or "rain" or "cloud" or "pressure" or "gusts").Distinct().ToList();
         WidgetProfiles = WidgetStudio.CleanAll(WidgetProfiles);

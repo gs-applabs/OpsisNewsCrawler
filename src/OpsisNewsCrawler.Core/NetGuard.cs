@@ -21,7 +21,13 @@ public static class NetGuard
     }
 
     public static bool IsPublicHttpUrl(string? url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && IsPublicHost(uri.Host);
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
+        string.IsNullOrEmpty(uri.UserInfo) && IsPublicHost(uri.IdnHost);
+
+    // The transport must connect only to these exact resolved addresses, never resolve the
+    // original hostname a second time after validation (DNS rebinding).
+    internal static IPAddress[] PublicAddresses(IEnumerable<IPAddress> addresses) =>
+        addresses.Where(IsPublic).Distinct().ToArray();
 
     private static bool IsPublic(IPAddress ip)
     {

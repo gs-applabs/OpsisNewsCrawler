@@ -41,30 +41,36 @@
 
 For the newest installer always use [latest published release](https://github.com/gs-applabs/OpsisNewsCrawler/releases/latest). Version-specific links below are retained as reference. / Για τη νεότερη έκδοση χρησιμοποίησε τον σύνδεσμο τελευταίας δημοσιευμένης έκδοσης.
 
-- **Installer:** [OpsisNewsCrawler-Setup.exe](https://github.com/gs-applabs/OpsisNewsCrawler/releases/download/v0.30.1/OpsisNewsCrawler-Setup.exe) · [SHA-256](https://github.com/gs-applabs/OpsisNewsCrawler/releases/download/v0.30.1/OpsisNewsCrawler-Setup.exe.sha256)
-- **Requirements / Απαιτήσεις:** Windows 11 · .NET 11 Desktop Runtime · optional OPSIS host.
-- **What's new / Νέα έκδοση:** News intelligence, analytics and independent Chronikologio integration. / Νέο κέντρο πληροφόρησης και αναλύσεων.
+- **Installer:** [OpsisNewsCrawler-Setup.exe](https://github.com/gs-applabs/OpsisNewsCrawler/releases/download/v0.31.0/OpsisNewsCrawler-Setup.exe) · [SHA-256](https://github.com/gs-applabs/OpsisNewsCrawler/releases/download/v0.31.0/OpsisNewsCrawler-Setup.exe.sha256)
+- **Requirements / Απαιτήσεις:** Windows 11 · .NET 11 Desktop Runtime · plugin mode: OPSIS with Opsis.UI 0.6.1.
+- **What's new / Νέα έκδοση:** Free economic calendar sources and classified import. / Οικονομικό ημερολόγιο με δωρεάν πηγές.
 - **Known limits / Όρια:** Text heuristics are not fact-checking; market analytics are not investment advice. Interactive Windows acceptance testing is not complete. / Οι αναλύσεις δεν αποτελούν επαλήθευση ειδήσεων ή επενδυτική σύσταση.
 
-See the [published release](https://github.com/gs-applabs/OpsisNewsCrawler/releases/tag/v0.30.1) for verification details. Review installation prompts and compare the checksum before running the installer. / Δείτε τις σημειώσεις έκδοσης και επαληθεύστε το SHA-256 πριν από την εγκατάσταση.
+See the [published release](https://github.com/gs-applabs/OpsisNewsCrawler/releases/tag/v0.31.0) for verification details. Review installation prompts and compare the checksum before running the installer. / Δείτε τις σημειώσεις έκδοσης και επαληθεύστε το SHA-256 πριν από την εγκατάσταση.
 
 ---
 
-## Νέα στο 0.30.1 / What is new in 0.30.1
+## Νέα στο 0.31.0 / What is new in 0.31.0
 
-**Ελληνικά** — Μια μπάρα πιο ήρεμη και πιο ελαφριά:
-- Οι προαιρετικές υπηρεσίες (τιμές, καιρός, κίνδυνοι, ενημερώσεις) τρέχουν **μόνο όσο κάτι τις χρησιμοποιεί**· σε αδράνεια δεν γίνονται λήψεις ούτε εγγραφές.
-- Λήψεις τροφοδοσιών με συνολικό όριο χρόνου, ακύρωση παρωχημένων ανανεώσεων, λιγότερες εγγραφές στον δίσκο, περιορισμένες cache και εικονίδια.
-- Η μπάρα μέσα στη γραμμή εργασιών **δεν τρεμοπαίζει** και η επιλογή υλικού (Acrylic/Blur/Gradient) λειτουργεί.
-- Ο installer κλείνει ομαλά το πρόγραμμα που τρέχει και ελέγχει τα αναβαθμισμένα αρχεία.
-- Βοήθεια, ιστορικό και άδεια MIT σε τρεις καρτέλες, στις 14 γλώσσες.
+**Ελληνικά**
 
-**English** — A calmer, lighter bar:
-- Optional services (prices, weather, hazards, updates) run **only while something uses them**; when idle nothing is downloaded or written.
-- Feed downloads have an end-to-end time limit, stale refreshes are cancelled, fewer disk writes, bounded caches and icons.
-- The bar inside the taskbar **no longer flickers** and the material choice (Acrylic/Blur/Gradient) works.
-- The installer closes the running program gracefully and verifies the upgraded files.
-- Help, history and MIT licence in three tabs, in 14 languages.
+**Σημαντικό για χρήστες Opsis:** η εγκατάσταση ως plugin απαιτεί OPSIS με ακριβώς την ίδια Opsis.UI 0.6.1. Κανένα δημοσιευμένο OPSIS δεν την έχει ακόμη (το 2.8.0.2511 έχει 0.6.0), οπότε ο installer θα την αρνηθεί: **με Opsis 2.8 μείνετε στην 0.30.1.** Το αυτόνομο πρόγραμμα δεν επηρεάζεται.
+
+- **Οικονομικό ημερολόγιο** με δωρεάν πηγές χωρίς κλειδί: προγράμματα και μηνιαίοι δείκτες BLS/Eurostat με γραφήματα, δηλωμένα μερίσματα τίτλων ΗΠΑ (προαιρετικά, κλειστό από προεπιλογή), εισαγωγή JSON/ICS με πηγή, χώρα και κατηγορία, ιστορική προβολή. Οι ακυρώσεις και οι αναθεωρήσεις σέβονται τον αριθμό αναθεώρησης.
+- Καταργήθηκε πηγή τιμών που απαιτούσε διαπιστευτήρια· προστέθηκαν επίσημες τροφοδοσίες Αθηνών.
+- Πιο γρήγορη αναζήτηση στο τοπικό αρχείο ειδήσεων και διόρθωση στην τάση όρου.
+- Προαιρετική εισαγωγή OPSIS στο τέλος της ξεχωριστής εγκατάστασης.
+- Κοινή βιβλιοθήκη Opsis.UI 0.6.1.
+
+**English**
+
+**Important for Opsis users:** plugin installation requires an OPSIS with exactly the same Opsis.UI 0.6.1. No published OPSIS has it yet (2.8.0.2511 ships 0.6.0), so setup will refuse it: **with Opsis 2.8 stay on 0.30.1.** The standalone program is not affected.
+
+- **Economic calendar** from free keyless sources: BLS/Eurostat schedules and monthly indicators with charts, declared US-listed dividends (optional, off by default), JSON/ICS import with source, country and category, history view. Cancellations and updates respect the revision number.
+- A price source that required credentials was removed; official Athens feeds were added.
+- Faster search in the local news archive and a fix in the term trend.
+- Optional OPSIS introduction at the end of the separate installation.
+- Shared library Opsis.UI 0.6.1.
 
 ## Full documentation / Αναλυτική τεκμηρίωση
 

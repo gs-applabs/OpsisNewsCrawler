@@ -8,6 +8,7 @@ namespace OpsisNewsCrawler.Windows;
 public sealed partial class TickerHost
 {
     private CancellationTokenSource? historyBackfill;
+    private DateOnly? lastHistoryArchiveDay;
 
     private void CancelHistoryBackfill() => historyBackfill?.Cancel();
 
@@ -49,6 +50,27 @@ public sealed partial class TickerHost
 
     private IEnumerable<QuoteInstrument> PortfolioInstruments() => Config.Portfolio.Select(p => p.ToInstrument());
 
+    private void ArchiveInactiveQuoteHistory()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        if (lastHistoryArchiveDay == today) return;
+        lastHistoryArchiveDay = today;
+        // Protect disabled watchlist entries too, positions, price alerts and transaction-only instruments.
+        var keep = Config.Watchlist.Select(w => w.StoreKey).Concat(Config.Portfolio.Select(p => p.StoreKey))
+            .Concat(Config.PriceAlerts.Select(a => a.Source == QuoteSource.Euronext ? (a.Market ?? "") + ":" + a.Code : a.Code))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var tx in Config.PortfolioTransactions)
+        {
+            var key = tx.InstrumentKey.Split('|', 3);
+            // Unknown ledger layout: conservatively defer archival entirely.
+            if (key.Length != 3 || !Enum.TryParse<QuoteSource>(key[0], true, out var source)) return;
+            keep.Add(source == QuoteSource.Euronext ? key[1] + ":" + key[2] : key[2]);
+        }
+        var moved = quotes.Store.ArchiveInactive(keep, now);
+        if (moved > 0) Log.Write($"Archived {moved} inactive quote histories; retained cold snapshots.");
+    }
+
     private async Task RefreshQuotesAsync(bool force = false)
     {
         if (disposed || !started || !NeedsStocks || refreshingQuotes) return;
@@ -82,6 +104,7 @@ public sealed partial class TickerHost
             if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !NeedsStocks) return;
             quotesFailed = quotes.LastFailed.Count > 0 || items.Count == 0 && Config.Watchlist.Any(w => w.Enabled);
             Show(items);
+            ArchiveInactiveQuoteHistory();
             QuotesUpdated?.Invoke();
             StartHistoryBackfill();
             CheckPriceAlerts();
