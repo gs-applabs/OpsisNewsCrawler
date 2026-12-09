@@ -160,11 +160,15 @@ try {
 $ph = (Get-FileHash $portable -Algorithm SHA256).Hash.ToLower()
 [IO.File]::WriteAllText("$portable.sha256", "$ph  OpsisNewsCrawler-$ver-portable.zip`n")
 
-# Everything to publish, in one folder (release\<version>-assets): installer, portable zip, their checksums, release notes (el + en).
+# Build the host-owned plugin asset from the exact already validated staged DLLs.
+$pluginZip = Join-Path $r 'Output\NewsCrawler-Plugin.zip'
+& "$PSScriptRoot\package-plugin.ps1" -PluginFolder $pluginDst -OutputZip $pluginZip
+
+# Everything to publish, in one folder (release\<version>-assets): installer, portable zip, plugin ZIP, their checksums, release notes (el + en).
 $assets = "$r\release\$ver-assets"
 if (Test-Path $assets) { Remove-Item $assets -Recurse -Force }
 New-Item -ItemType Directory -Force $assets | Out-Null
-Copy-Item "$r\Output\OpsisNewsCrawler-Setup.exe", "$r\Output\OpsisNewsCrawler-Setup.exe.sha256", $portable, "$portable.sha256" $assets
+Copy-Item "$r\Output\OpsisNewsCrawler-Setup.exe", "$r\Output\OpsisNewsCrawler-Setup.exe.sha256", $portable, "$portable.sha256", $pluginZip, "$pluginZip.sha256" $assets
 # Ship the explicit rollback helper; it never runs silently during setup.
 Copy-Item "$r\tools\restore-opsis-crawler.ps1" "$assets\OpsisNewsCrawler-$ver-rollback.ps1"
 $rollbackHash = (Get-FileHash "$assets\OpsisNewsCrawler-$ver-rollback.ps1" -Algorithm SHA256).Hash.ToLowerInvariant()

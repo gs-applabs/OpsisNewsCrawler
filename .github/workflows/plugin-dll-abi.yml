@@ -48,6 +48,16 @@ jobs:
           $assembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
           $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
           if ($assembly -ne '0.1.0.0' -or $file -ne '0.6.1.0') { throw "UI6 mismatch $assembly / $file" }
+      - name: Package exact host-owned plugin ZIP
+        shell: powershell
+        run: ./tools/package-plugin.ps1 -PluginFolder publish-plugin -OutputZip plugin-package/NewsCrawler-Plugin.zip
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: NewsCrawler-Plugin-candidate
+          path: plugin-package/
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: success()
         with:

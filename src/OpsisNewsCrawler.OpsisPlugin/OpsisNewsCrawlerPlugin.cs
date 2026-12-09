@@ -9,7 +9,7 @@ namespace OpsisNewsCrawler.OpsisPlugin;
 /// Hosted, the crawler never creates its own tray icon: its commands are offered through <see cref="GetTrayMenuItems"/>
 /// and its settings are a tab of the host.
 /// </summary>
-public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin, IPluginProfileAware, IPluginWidgetProvider, IPluginHostSettingsAware
+public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin, IPluginProfileAware, IPluginWidgetProvider, IPluginHostSettingsAware, IPluginUpdateSource
 {
     public const string NavigationKey = "OpsisNewsCrawler";
 
@@ -37,6 +37,7 @@ public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin, IPluginPro
     // This is the plugin PRODUCT version used by Opsis to choose the newest installed copy.
     // DLL AssemblyVersion/FileVersion are intentionally pinned at 1.0.0.0 for ABI identity.
     public string Version => AboutTexts.Version;
+    public PluginUpdateSource GetUpdateSource() => new("gs-applabs/OpsisNewsCrawler", "NewsCrawler-Plugin.zip");
 
     public void Start()
     {
