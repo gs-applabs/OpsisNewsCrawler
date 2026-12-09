@@ -155,7 +155,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Calendar publish failed' }
           foreach ($name in 'Opsis.UI.dll','OpsisNewsCrawler.Plugin.Abstractions.dll') {
             $expected = (Get-FileHash (Join-Path $hostRoot $name) -Algorithm SHA256).Hash
-            foreach ($copy in (Join-Path $calendar $name),(Join-Path "$PWD/libs" $name)) {
+            # Plugin packaging may intentionally omit the host-owned ABI assembly (Private=false).
+            # Verify the tracked provider binary first; stage only the same exact host bytes if omitted.
+            $provider = Join-Path "$PWD/_compat/chronikologio/libs" $name
+            if ((Get-FileHash -LiteralPath $provider -Algorithm SHA256).Hash -ne $expected) { throw "Calendar source shared DLL mismatch: $name" }
+            $calendarCopy = Join-Path $calendar $name
+            if (!(Test-Path -LiteralPath $calendarCopy)) { Copy-Item -LiteralPath $provider -Destination $calendarCopy }
+            foreach ($copy in $calendarCopy,(Join-Path "$PWD/libs" $name)) {
               if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $expected) { throw "Shared DLL mismatch: $copy" }
             }
           }
