@@ -70,11 +70,15 @@ public static class UpdateChecker
         if (root.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) return null;
         if (root.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True) return null;
         var tag = root.GetProperty("tag_name").GetString() ?? "";
-        if (!TryParseVersion(tag, out var latest) || latest <= current) return null;
+        if (!TryParseVersion(tag, out var latest)) throw new JsonException("Invalid release tag.");
+        if (latest <= current) return null;
 
         var page = root.GetProperty("html_url").GetString() ?? $"https://github.com/{Repository}/releases";
         // Only addresses of this repository's releases are ever followed.
-        if (!page.StartsWith($"https://github.com/{Repository}/", StringComparison.Ordinal) && !page.StartsWith($"https://github.com/{LegacyRepository}/", StringComparison.Ordinal)) return null;
+        if (!new[] { Repository, LegacyRepository }.Any(repo =>
+                page == $"https://github.com/{repo}/releases" ||
+                page == $"https://github.com/{repo}/releases/tag/{Uri.EscapeDataString(tag)}"))
+            throw new JsonException("Untrusted release page.");
         string? setup = null, sum = null, digest = null;
         if (root.TryGetProperty("assets", out var assets))
         {
@@ -82,13 +86,17 @@ public static class UpdateChecker
             {
                 var name = a.GetProperty("name").GetString();
                 var url = a.GetProperty("browser_download_url").GetString();
-                if (!IsTrustedDownloadUrl(url)) continue;
                 if (name == SetupName)
                 {
+                    if (setup != null || !IsReleaseAssetUrl(url, tag, SetupName)) throw new JsonException("Ambiguous or untrusted installer.");
                     setup = url;
                     digest = ParseDigest(a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String ? dg.GetString() : null);
                 }
-                else if (name == SetupName + ".sha256") sum = url;
+                else if (name == SetupName + ".sha256")
+                {
+                    if (sum != null || !IsReleaseAssetUrl(url, tag, SetupName + ".sha256")) throw new JsonException("Ambiguous or untrusted checksum.");
+                    sum = url;
+                }
             }
         }
         return new UpdateInfo(latest, page, setup, sum, digest, tag);
@@ -98,6 +106,12 @@ public static class UpdateChecker
     public static bool IsTrustedDownloadUrl(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.Host == "github.com"
         && string.IsNullOrEmpty(u.UserInfo) && DownloadPrefixes.Any(p => url!.StartsWith(p, StringComparison.Ordinal));
+
+    public static bool IsReleaseAssetUrl(string? url, string tag, string asset) =>
+        IsTrustedDownloadUrl(url) && !string.IsNullOrWhiteSpace(tag) &&
+        Regex.IsMatch(tag, @"\A[A-Za-z0-9._+-]{1,128}\z") && tag is not "." and not ".." &&
+        (asset == SetupName || asset == SetupName + ".sha256") &&
+        DownloadPrefixes.Any(prefix => url == prefix + Uri.EscapeDataString(tag) + "/" + asset);
 
     /// <summary>"sha256:ABC..." gives "abc..." (64 hex digits), anything else null.</summary>
     public static string? ParseDigest(string? digest)
