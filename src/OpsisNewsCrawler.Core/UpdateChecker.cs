@@ -80,6 +80,7 @@ public static class UpdateChecker
                 page == $"https://github.com/{repo}/releases/tag/{Uri.EscapeDataString(tag)}"))
             throw new JsonException("Untrusted release page.");
         string? setup = null, sum = null, digest = null;
+        bool invalidAsset = false, seenSetup = false, seenSum = false;
         if (root.TryGetProperty("assets", out var assets))
         {
             foreach (var a in assets.EnumerateArray())
@@ -88,17 +89,21 @@ public static class UpdateChecker
                 var url = a.GetProperty("browser_download_url").GetString();
                 if (name == SetupName)
                 {
-                    if (setup != null || !IsReleaseAssetUrl(url, tag, SetupName)) throw new JsonException("Ambiguous or untrusted installer.");
+                    if (seenSetup || !IsReleaseAssetUrl(url, tag, SetupName)) invalidAsset = true;
+                    seenSetup = true;
                     setup = url;
                     digest = ParseDigest(a.TryGetProperty("digest", out var dg) && dg.ValueKind == JsonValueKind.String ? dg.GetString() : null);
                 }
                 else if (name == SetupName + ".sha256")
                 {
-                    if (sum != null || !IsReleaseAssetUrl(url, tag, SetupName + ".sha256")) throw new JsonException("Ambiguous or untrusted checksum.");
+                    if (seenSum || !IsReleaseAssetUrl(url, tag, SetupName + ".sha256")) invalidAsset = true;
+                    seenSum = true;
                     sum = url;
                 }
             }
         }
+        // Preserve the release-page fallback for missing, ambiguous or foreign assets.
+        if (invalidAsset) return new UpdateInfo(latest, page, null, null, null, tag);
         return new UpdateInfo(latest, page, setup, sum, digest, tag);
     }
 
