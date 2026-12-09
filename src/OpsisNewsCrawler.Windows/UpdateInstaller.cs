@@ -92,6 +92,7 @@ internal static class UpdateInstaller
     /// </summary>
     public static void LaunchAfterExit(string setupPath, string sha256, bool hostedByOpsis)
     {
+        if (hostedByOpsis) throw new InvalidOperationException("OPSIS owns hosted plugin updates.");
         var exe = UpdateHelper.HelperExecutable();
         if (exe is null)
         {
@@ -103,7 +104,8 @@ internal static class UpdateInstaller
             return;
         }
         // the helper runs from a copy outside the installed folder (the setup replaces that folder); in place only when the copy cannot be made
-        var helperExe = UpdateHelper.PrepareCopy(exe, UpdateDir) ?? exe;
+        var helperExe = UpdateHelper.PrepareCopy(exe, Path.GetDirectoryName(setupPath)!)
+            ?? throw new IOException("Unable to prepare isolated update helper.");
         var info = new ProcessStartInfo(helperExe) { UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { UpdateHelper.Switch, Environment.ProcessId.ToString(), setupPath, sha256, UpdateResultLog.DefaultPath, AboutTexts.Version, hostedByOpsis ? "hosted" : "standalone", hostedByOpsis ? "" : exe })
             info.ArgumentList.Add(a);

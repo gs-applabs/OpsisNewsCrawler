@@ -94,6 +94,8 @@ public sealed partial class SettingsPanel : UserControl
     private FlatButton installUpdate = null!;
     private FlatButton openUpdatePage = null!;
     private FlatProgress updateProgress = null!;
+    private FlatButton updateCheckButton = null!, updateCancelButton = null!;
+    private CancellationTokenSource? activeReleaseOperation;
     private FlatList laterList = null!;
     private Label laterStatus = null!;
     private List<SavedArticle> laterShown = new();
@@ -285,6 +287,7 @@ public sealed partial class SettingsPanel : UserControl
         if (disposing)
         {
             CancelManualRequests(updateUi: false);
+            activeReleaseOperation?.Cancel();
             autoApplyTimer.Stop();
             autoApplyTimer.Dispose();
             previewTimer.Stop();
@@ -424,6 +427,7 @@ public sealed partial class SettingsPanel : UserControl
 
     private void Rebuild()
     {
+        activeReleaseOperation?.Cancel();
         CancelManualRequests(updateUi: false);
         previewTimer.Stop(); overviewTimer.Stop(); sourceTimer.Stop(); historyRetry.Stop();
         historyPageActive = readLaterPageActive = false;
@@ -769,10 +773,11 @@ public sealed partial class SettingsPanel : UserControl
         // from this repository's GitHub releases only, verified with SHA-256, silently after the program has ended, then open it again.
         var updates = new FlatCard(L("card.updates"));
         var updFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        updFlow.Controls.Add(Note(L("note.updates"), 700));
-        autoUpdate = new FlatToggle { RowWidth = 600, Text = L("chk.autoUpdate") };
+        updFlow.Controls.Add(Note(host.HostedByOpsis ? "OPSIS → " + L("tab.updates") : L("note.updates"), 700));
+        autoUpdate = new FlatToggle { RowWidth = 600, Text = L("chk.autoUpdate"), Visible = !host.HostedByOpsis };
         updFlow.Controls.Add(autoUpdate);
-        var checkNow = new FlatButton { Text = L("btn.checkNow") };
+        var checkNow = updateCheckButton = new FlatButton { Text = L("btn.checkNow"), Visible = !host.HostedByOpsis };
+        updateCancelButton = new FlatButton { Text = L("btn.cancel"), Visible = false };
         installUpdate = new FlatButton { Text = L("btn.installUpdate"), Visible = false };
         installUpdate.SetPrimary(true);
         openUpdatePage = new FlatButton { Text = L("btn.openPage"), Visible = false };
@@ -780,6 +785,8 @@ public sealed partial class SettingsPanel : UserControl
         updButtons.Controls.Add(checkNow);
         updButtons.Controls.Add(installUpdate);
         updButtons.Controls.Add(openUpdatePage);
+        updButtons.Controls.Add(updateCancelButton);
+        updateCancelButton.Click += (_, _) => activeReleaseOperation?.Cancel();
         updFlow.Controls.Add(updButtons);
         updateProgress = new FlatProgress { Visible = false, Width = 420 };
         updFlow.Controls.Add(updateProgress);
@@ -1055,95 +1062,107 @@ public sealed partial class SettingsPanel : UserControl
 
     private void ShowUpdateState()
     {
-        if (updateStatus is null || updateStatus.IsDisposed) return;
-        var u = host.AvailableUpdate;
-        installUpdate.Visible = u is not null;
-        openUpdatePage.Visible = u is not null;
-        if (u is not null) updateStatus.Text = Loc.T("msg.updateAvailable", u.Version, AboutTexts.Version);
+        if (IsDisposed || updateStatus is null || updateStatus.IsDisposed) return;
+        var u = host.HostedByOpsis ? null : host.AvailableUpdate;
+        bool busy = activeReleaseOperation != null;
+        updateCheckButton.Visible = !host.HostedByOpsis;
+        updateCheckButton.Enabled = !busy;
+        installUpdate.Visible = u?.CanInstallAutomatically == true && !busy;
+        openUpdatePage.Visible = u is not null && !busy;
+        updateCancelButton.Visible = busy && !host.HostedByOpsis;
+        if (!busy) updateProgress.Visible = false;
+        if (u is not null && !busy) updateStatus.Text = Loc.T("msg.updateAvailable", u.Version, AboutTexts.Version);
     }
 
     private async Task CheckUpdatesNowAsync(FlatButton button)
     {
-        button.Enabled = false;
-        installUpdate.Visible = false;
-        openUpdatePage.Visible = false;
+        if (host.HostedByOpsis || activeReleaseOperation != null) return;
+        using var cts = new CancellationTokenSource();
+        activeReleaseOperation = cts;
+        ShowUpdateState();
         updateStatus.Text = L("msg.checking");
         try
         {
-            var found = await host.CheckForUpdatesAsync();
-            if (IsDisposed) return;
-            if (found is null) updateStatus.Text = Loc.T("msg.upToDate", AboutTexts.Version);
-            ShowUpdateState();
+            var found = await host.CheckForUpdatesAsync(cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if (IsDisposed || button.IsDisposed) return;
+            updateStatus.Text = found is null ? Loc.T("msg.upToDate", AboutTexts.Version)
+                : Loc.T("msg.updateAvailable", found.Version, AboutTexts.Version);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (!IsDisposed && !button.IsDisposed) updateStatus.Text = Loc.T("upd.current", AboutTexts.Version);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            if (!IsDisposed) updateStatus.Text = Loc.T("msg.updateFailed", ex.Message);
+            if (!IsDisposed && !button.IsDisposed) updateStatus.Text = Loc.T("msg.updateFailed", ex.Message);
         }
         finally
         {
-            if (!button.IsDisposed) button.Enabled = true;
+            activeReleaseOperation = null;
+            ShowUpdateState();
         }
     }
 
-    private bool installingUpdate;
-
     private async Task InstallUpdateAsync()
     {
-        if (host.AvailableUpdate is not { } u || installingUpdate) return;
-        // Nothing to verify the file against: nothing is run, the release page opens for a manual download.
-        if (!u.CanInstallAutomatically)
-        {
-            updateStatus.Text = L("upd.noDigest");
-            OpenInBrowser(u.PageUrl);
-            return;
-        }
-        var hosted = host.HostedByOpsis;   // inside Opsis the plugin files are in use: the update waits until Opsis is closed
-        var question = hosted ? L("msg.confirmUpdateOnExit") : Loc.T("upd.confirm", u.Version);
-        if (MessageBox.Show(this, question, hosted ? L("app.name") : L("upd.confirmTitle"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (host.HostedByOpsis || activeReleaseOperation != null || host.AvailableUpdate is not { CanInstallAutomatically: true } u) return;
+        if (MessageBox.Show(this, Loc.T("upd.confirm", u.Version), L("upd.confirmTitle"),
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 
-        installingUpdate = true;
-        installUpdate.Enabled = false;
-        updateProgress.Value = 0;
-        updateProgress.Visible = true;
+        using var cts = new CancellationTokenSource();
+        activeReleaseOperation = cts;
+        ShowUpdateState();
+        var bar = updateProgress;
+        var status = updateStatus;
+        bar.Value = 0;
+        bar.Visible = true;
+        bool launched = false;
         try
         {
             var progress = new Progress<double>(p =>
             {
-                if (IsDisposed) return;
-                updateProgress.Value = p;
-                updateStatus.Text = Loc.T("msg.downloading", (int)Math.Round(p * 100));
+                if (IsDisposed || bar.IsDisposed || cts.IsCancellationRequested) return;
+                bar.Value = p;
+                status.Text = Loc.T("msg.downloading", (int)Math.Round(p * 100));
             });
-            var (path, sha256) = await UpdateInstaller.DownloadAsync(u, progress);
-            if (IsDisposed) return;
-            updateStatus.Text = L(hosted ? "msg.updateScheduled" : "msg.updateStarted");
-            UpdateInstaller.LaunchAfterExit(path, sha256, hosted);
-            if (!hosted)
-            {
-                host.RequestExit();
-                // The helper waits for this process: if the normal exit is blocked (a dialog, a stuck window) the process ends anyway after a few seconds.
-                _ = Task.Delay(8000).ContinueWith(_ => Environment.Exit(0), TaskScheduler.Default);
-            }
+            var (path, sha256) = await UpdateInstaller.DownloadAsync(u, progress, cts.Token);
+            cts.Token.ThrowIfCancellationRequested();
+            if (IsDisposed || bar.IsDisposed) return;
+            UpdateInstaller.LaunchAfterExit(path, sha256, hostedByOpsis: false);
+            launched = true;
+            status.Text = L("msg.updateStarted");
+            host.RequestExit();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (!IsDisposed && !status.IsDisposed) status.Text = Loc.T("upd.current", AboutTexts.Version);
         }
         catch (InvalidDataException)
         {
-            if (!IsDisposed) updateStatus.Text = L("msg.verifyFailed");
+            if (!IsDisposed && !status.IsDisposed) status.Text = L("msg.verifyFailed");
         }
         catch (InvalidOperationException)
         {
-            if (!IsDisposed) { updateStatus.Text = L("upd.noDigest"); OpenInBrowser(u.PageUrl); }
+            if (!IsDisposed && !status.IsDisposed) status.Text = L("upd.noDigest");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            if (!IsDisposed) updateStatus.Text = Loc.T("msg.updateFailed", ex.Message);
+            if (!IsDisposed && !status.IsDisposed) status.Text = Loc.T("msg.updateFailed", ex.Message);
         }
         finally
         {
-            installingUpdate = false;
-            if (!IsDisposed)
+            activeReleaseOperation = null;
+            if (!IsDisposed && !status.IsDisposed)
             {
-                updateProgress.Visible = false;
-                installUpdate.Enabled = true;
+                bar.Visible = false;
+                // Do not overwrite an install result with a generic available-version status.
+                updateCheckButton.Enabled = !launched;
+                updateCancelButton.Visible = false;
+                installUpdate.Visible = !launched;
+                openUpdatePage.Visible = !launched;
             }
+            else ShowUpdateState();
         }
     }
 

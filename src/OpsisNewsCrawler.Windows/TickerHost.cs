@@ -119,7 +119,12 @@ public sealed partial class TickerHost : IDisposable
     public event Action<UpdateInfo>? UpdateFound;
 
     /// <summary>Asks GitHub about a newer release. Returns null for "up to date", throws only network exceptions.</summary>
-    public Task<UpdateInfo?> CheckForUpdatesAsync() => CheckForUpdatesCoreAsync(lifetimeToken);
+    public async Task<UpdateInfo?> CheckForUpdatesAsync(CancellationToken ct = default)
+    {
+        if (HostedByOpsis) return null;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken, ct);
+        return await CheckForUpdatesCoreAsync(linked.Token);
+    }
 
     private async Task<UpdateInfo?> CheckForUpdatesCoreAsync(CancellationToken token)
     {
@@ -152,7 +157,7 @@ public sealed partial class TickerHost : IDisposable
     /// <summary>About 30 seconds after the start and then every 24 hours (GearWin's logic); while offline it asks again after a minute, up to four times.</summary>
     private async Task AutoCheckForUpdatesAsync()
     {
-        if (!started || !Config.CheckForUpdates || autoChecking || disposed) return;
+        if (HostedByOpsis || !started || !Config.CheckForUpdates || autoChecking || disposed) return;
         var checkEpoch = startEpoch;
         var token = updateLease?.Token ?? SessionToken;
         autoChecking = true;
