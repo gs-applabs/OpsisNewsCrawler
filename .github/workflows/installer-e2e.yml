@@ -111,8 +111,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 35
     env:
-      HOST_REF: 796626603cb2b91e8d5856d0e283eccd84363bd7
-      CHRON_REF: 49d0ad1a4f01cc1d161ccf58a7b1e91917e568a0
+      HOST_REF: 197251fb738a8bae0d6a268f658ba950215752ee
+      CHRON_REF: c102382a66faf79b918bfbe2624c132374256783
     steps:
       - uses: actions/checkout@v4
         with:
