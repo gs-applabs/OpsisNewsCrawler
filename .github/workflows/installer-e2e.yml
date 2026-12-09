@@ -11,7 +11,7 @@ on:
     branches: [main, master]
     paths-ignore: ['docs/**', '**/*.md']
   push:
-    branches: [main, master]
+    branches: [main, master, 'test/r3-installed-crawler-restart']
     paths-ignore: ['docs/**', '**/*.md']
 
 concurrency:
@@ -171,8 +171,8 @@ jobs:
           $expected = ((Get-Content 'setup/OpsisNewsCrawler-Setup.exe.sha256' -Raw).Trim() -split '\s+')[0]
           if ($hash -ne $expected) { throw 'Setup checksum mismatch' }
           # No /PLUGINROOT or /DIR override: exercise the normal installer destination.
-          $args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/MODE=integrated','/DEPS=none',('/LOG="' + (Join-Path $out 'install.log') + '"'))
-          $p = Start-Process -FilePath $setup -ArgumentList $args -PassThru
+          $setupArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/MODE=integrated','/DEPS=none',('/LOG="' + (Join-Path $out 'install.log') + '"'))
+          $p = Start-Process -FilePath $setup -ArgumentList $setupArgs -PassThru
           if (!$p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; throw 'Installer timeout' }
           if ($p.ExitCode -ne 0) { throw "Integrated installation failed: $($p.ExitCode)" }
           $package = Join-Path $hostRoot 'plugins/Opsis - Desktop Customization'
