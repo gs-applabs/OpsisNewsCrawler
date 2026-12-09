@@ -98,7 +98,7 @@ internal static class UpdateInstaller
             using var locked = new FileStream(setupPath, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (!string.Equals(Convert.ToHexString(SHA256.HashData(locked)), sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("hash-mismatch");
-            using var process = Process.Start(new ProcessStartInfo(setupPath, UpdateSetupArguments.Build(hostedByOpsis) + " /CLOSEAPPLICATIONS") { UseShellExecute = true, Verb = "runas" })
+            using var installerProcess = Process.Start(new ProcessStartInfo(setupPath, UpdateSetupArguments.Build(hostedByOpsis) + " /CLOSEAPPLICATIONS") { UseShellExecute = true, Verb = "runas" })
                 ?? throw new IOException("installer-not-started");
             return;
         }
