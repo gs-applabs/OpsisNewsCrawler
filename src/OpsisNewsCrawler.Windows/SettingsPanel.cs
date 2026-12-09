@@ -1060,7 +1060,7 @@ public sealed partial class SettingsPanel : UserControl
         return page;
     }
 
-    private void ShowUpdateState()
+    private void ShowUpdateState(bool refreshStatus = true)
     {
         if (IsDisposed || updateStatus is null || updateStatus.IsDisposed) return;
         var u = host.HostedByOpsis ? null : host.AvailableUpdate;
@@ -1071,7 +1071,7 @@ public sealed partial class SettingsPanel : UserControl
         openUpdatePage.Visible = u is not null && !busy;
         updateCancelButton.Visible = busy && !host.HostedByOpsis;
         if (!busy) updateProgress.Visible = false;
-        if (u is not null && !busy) updateStatus.Text = Loc.T("msg.updateAvailable", u.Version, AboutTexts.Version);
+        if (refreshStatus && u is not null && !busy) updateStatus.Text = Loc.T("msg.updateAvailable", u.Version, AboutTexts.Version);
     }
 
     private async Task CheckUpdatesNowAsync(FlatButton button)
@@ -1100,7 +1100,7 @@ public sealed partial class SettingsPanel : UserControl
         finally
         {
             activeReleaseOperation = null;
-            ShowUpdateState();
+            ShowUpdateState(refreshStatus: false);
         }
     }
 

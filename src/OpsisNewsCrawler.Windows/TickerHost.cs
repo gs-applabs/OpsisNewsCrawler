@@ -114,6 +114,7 @@ public sealed partial class TickerHost : IDisposable
 
     /// <summary>A newer release found by the last check (automatic or "Check now"), or null.</summary>
     public UpdateInfo? AvailableUpdate { get; private set; }
+    private readonly SemaphoreSlim releaseCheckGate = new(1, 1);
 
     /// <summary>Raised on the UI thread when an update check found a newer release.</summary>
     public event Action<UpdateInfo>? UpdateFound;
@@ -128,18 +129,24 @@ public sealed partial class TickerHost : IDisposable
 
     private async Task<UpdateInfo?> CheckForUpdatesCoreAsync(CancellationToken token)
     {
-        var current = Version.TryParse(AboutTexts.Version, out var v) ? v : new Version(0, 0);
-        var found = await UpdateChecker.CheckAsync(current, token);
-        token.ThrowIfCancellationRequested();
-        Config.LastUpdateCheck = DateTimeOffset.Now;
-        SaveConfig();
-        AvailableUpdate = found;
-        if (found is not null && !disposed)
+        await releaseCheckGate.WaitAsync(token);
+        try
         {
-            void Raise() => UpdateFound?.Invoke(found);
-            if (Window.IsHandleCreated && Window.InvokeRequired) Window.BeginInvoke(new Action(Raise)); else Raise();
+            AvailableUpdate = null;
+            var current = Version.TryParse(AboutTexts.Version, out var v) ? v : new Version(0, 0);
+            var found = await UpdateChecker.CheckAsync(current, token);
+            token.ThrowIfCancellationRequested();
+            Config.LastUpdateCheck = DateTimeOffset.Now;
+            SaveConfig();
+            AvailableUpdate = found;
+            if (found is not null && !disposed)
+            {
+                void Raise() => UpdateFound?.Invoke(found);
+                if (Window.IsHandleCreated && Window.InvokeRequired) Window.BeginInvoke(new Action(Raise)); else Raise();
+            }
+            return found;
         }
-        return found;
+        finally { releaseCheckGate.Release(); }
     }
 
     private readonly System.Windows.Forms.Timer updateTimer = new() { Interval = (int)TimeSpan.FromHours(24).TotalMilliseconds };
