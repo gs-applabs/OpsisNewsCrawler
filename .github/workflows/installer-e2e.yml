@@ -103,3 +103,112 @@ jobs:
           path: ${{ runner.temp }}/e2e
           if-no-files-found: ignore
           retention-days: 7
+
+  integrated-live-host:
+    # Reuse the actual installer artifact and the existing OPSIS runtime smoke.
+    # This closes the gap between the isolated installer fixture and copied-DLL host CI.
+    needs: build-setup
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      HOST_REF: 796626603cb2b91e8d5856d0e283eccd84363bd7
+      CHRON_REF: 49d0ad1a4f01cc1d161ccf58a7b1e91917e568a0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gs-applabs/Opsis
+          ref: ${{ env.HOST_REF }}
+          path: _compat/host
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gs-applabs/san-shmera
+          ref: ${{ env.CHRON_REF }}
+          path: _compat/chronikologio
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: setup
+      - name: Stage exact OPSIS runtime and calendar fixture at normal discovery location
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Disposable CI only' }
+          if ((git -C _compat/host rev-parse HEAD).Trim() -ne $env:HOST_REF -or
+              (git -C _compat/chronikologio rev-parse HEAD).Trim() -ne $env:CHRON_REF) { throw 'Wrong consumer source' }
+          $hostRoot = Join-Path $env:ProgramFiles 'Opsis - Desktop Customization'
+          if (Test-Path -LiteralPath $hostRoot) { throw 'Expected a clean runner, not an installed host' }
+          dotnet publish _compat/host/Opsis.csproj -c Release -r win-x64 --self-contained false -o "$hostRoot" -m:1 --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Host publish failed' }
+          if ((Get-Item (Join-Path $hostRoot 'Opsis.exe')).VersionInfo.FileVersion -ne '3.0.0.3600') { throw 'Unexpected host version' }
+          $calendar = Join-Path $hostRoot 'plugins/Chronikologio'
+          dotnet publish _compat/chronikologio/src/Chronikologio.OpsisPlugin/Chronikologio.OpsisPlugin.csproj -c Release -o "$calendar" -m:1 --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Calendar publish failed' }
+          foreach ($name in 'Opsis.UI.dll','OpsisNewsCrawler.Plugin.Abstractions.dll') {
+            $expected = (Get-FileHash (Join-Path $hostRoot $name) -Algorithm SHA256).Hash
+            foreach ($copy in (Join-Path $calendar $name),(Join-Path "$PWD/libs" $name)) {
+              if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $expected) { throw "Shared DLL mismatch: $copy" }
+            }
+          }
+      - name: Install actual Crawler setup and verify discovery across two host starts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hostRoot = Join-Path $env:ProgramFiles 'Opsis - Desktop Customization'
+          $out = Join-Path $env:RUNNER_TEMP 'integrated-live-host'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $setup = (Resolve-Path 'setup/OpsisNewsCrawler-Setup.exe').Path
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+          $expected = ((Get-Content 'setup/OpsisNewsCrawler-Setup.exe.sha256' -Raw).Trim() -split '\s+')[0]
+          if ($hash -ne $expected) { throw 'Setup checksum mismatch' }
+          # No /PLUGINROOT or /DIR override: exercise the normal installer destination.
+          $args = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/MODE=integrated','/DEPS=none',('/LOG="' + (Join-Path $out 'install.log') + '"'))
+          $p = Start-Process -FilePath $setup -ArgumentList $args -PassThru
+          if (!$p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; throw 'Installer timeout' }
+          if ($p.ExitCode -ne 0) { throw "Integrated installation failed: $($p.ExitCode)" }
+          $package = Join-Path $hostRoot 'plugins/Opsis - Desktop Customization'
+          $dll = Join-Path $package 'OpsisNewsCrawler.OpsisPlugin.dll'
+          if (!(Test-Path -LiteralPath $dll)) { throw 'Actual setup did not use the normal host discovery location' }
+          $before = (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash
+          if ([Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString() -ne '1.0.0.0') { throw 'Wrong installed plugin ABI' }
+          foreach ($name in 'Opsis.UI.dll','OpsisNewsCrawler.Plugin.Abstractions.dll') {
+            if ((Get-FileHash (Join-Path $package $name) -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $hostRoot $name) -Algorithm SHA256).Hash) { throw "Installed shared DLL mismatch: $name" }
+          }
+          $env:OPSIS_APPDATA = Join-Path $out 'profile'
+          $env:OPSIS_E2E = '1'
+          # Existing opt-in CI diagnostic only; not a production consent bypass.
+          foreach ($attempt in 1,2) {
+            $runOut = Join-Path $out "start-$attempt"
+            New-Item -ItemType Directory -Force $runOut | Out-Null
+            $p = Start-Process -FilePath (Join-Path $hostRoot 'Opsis.exe') -ArgumentList @('--test-plugin-widget',('"' + $runOut + '"')) -PassThru
+            if (!$p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force; throw "Host start $attempt timed out" }
+            if ($p.ExitCode -ne 0) { throw "Host start $attempt failed: $($p.ExitCode)" }
+            $summary = Get-Content (Join-Path $runOut 'plugin-widget.txt') -Raw
+            if ($summary -notmatch 'pluginDlls=.*giorstergiopoulos\.opsisnewscrawler@1\.0\.0\.0' -or
+                $summary -notmatch 'replaced=True') { throw "Installed Crawler or calendar missing after start $attempt" }
+            if (!(Test-Path -LiteralPath $dll) -or (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash -ne $before) { throw "Installed Crawler changed or disappeared after start $attempt" }
+            $loaded = Get-Content (Join-Path $runOut 'loaded-ui.json') -Raw | ConvertFrom-Json
+            if ($loaded.loadedAssemblyCount -ne 1 -or !$loaded.isDefaultLoadContext -or
+                $loaded.sha256 -ne (Get-FileHash (Join-Path $hostRoot 'Opsis.UI.dll') -Algorithm SHA256).Hash) { throw 'Wrong loaded UI' }
+            $log = Join-Path $env:OPSIS_APPDATA 'plugins.log'
+            if (!(Test-Path -LiteralPath $log)) { throw 'Missing runtime plugin log' }
+            Copy-Item -LiteralPath $log -Destination (Join-Path $runOut 'plugins.log')
+            if (Select-String -LiteralPath $log -Pattern 'Failed to load|failed to start|MissingMethodException|ReflectionTypeLoadException|FileLoadException' -Quiet) { throw 'Runtime compatibility failure' }
+          }
+          [ordered]@{host=$env:HOST_REF;calendar=$env:CHRON_REF;crawler=(git rev-parse HEAD).Trim();setupSha256=$hash;pluginSha256=$before;starts=2;scope='actual Crawler setup, staged real OPSIS runtime, existing isolated CI smoke; not interactive trust or physical certification'} | ConvertTo-Json | Set-Content (Join-Path $out 'evidence.json')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-live-host-restart
+          path: ${{ runner.temp }}/integrated-live-host
+          if-no-files-found: warn
+          retention-days: 7
