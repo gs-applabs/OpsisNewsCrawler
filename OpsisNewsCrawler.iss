@@ -51,6 +51,8 @@ WizardImageBackColorDynamicDark=#0A1022
 WizardSmallImageFile=installer\wizard\small-100.png,installer\wizard\small-125.png,installer\wizard\small-150.png,installer\wizard\small-200.png
 WizardSmallImageFileDynamicDark=installer\wizard\small-100.png,installer\wizard\small-125.png,installer\wizard\small-150.png,installer\wizard\small-200.png
 DefaultDirName={code:GetDefaultDir}
+; A shared AppId must never reuse the other installation mode's directory.
+UsePreviousAppDir=no
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=Output
@@ -509,13 +511,31 @@ begin
   Result := AddBackslash(Root) + '{#PluginFolder}';
 end;
 
-// The default folder: the plugin folder of Opsis for a silent integrated install, the usual program folder otherwise.
+// Retain a previous standalone location only when it actually contains the
+// standalone executable. Never reuse an integrated plugin location.
+function StandaloneDir(): String;
+var
+  Dir, Key: String;
+begin
+  Result := ExpandConstant('{autopf}\{#MyAppName}');
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E3C9A2-5D41-4F68-9A0E-3C1D7F52A8B4}_is1';
+  if RegQueryStringValue(HKLM64, Key, 'InstallLocation', Dir) or
+     RegQueryStringValue(HKLM32, Key, 'InstallLocation', Dir) then
+  begin
+    Dir := RemoveBackslashUnlessRoot(Dir);
+    if FileExists(AddBackslash(Dir) + '{#MyAppExe}') and
+       not FileExists(AddBackslash(Dir) + 'OpsisNewsCrawler.OpsisPlugin.dll') then
+      Result := Dir;
+  end;
+end;
+
+// Mode-specific destination; explicit /DIR is still supported for standalone.
 function GetDefaultDir(Param: String): String;
 begin
   if CompareText(ExpandConstant('{param:MODE|separate}'), 'integrated') = 0 then
     Result := PluginDir()
   else
-    Result := ExpandConstant('{autopf}\{#MyAppName}');
+    Result := StandaloneDir();
 end;
 
 procedure InitializeWizard();
@@ -1023,6 +1043,25 @@ var
   Left: String;
 begin
   Result := '';
+  // Fail before backing up/removing/copying anything if Inno's selected
+  // directory (including an explicit /DIR) is not the selected plugin root.
+  if IsIntegrated() and
+     (CompareText(RemoveBackslashUnlessRoot(ExpandFileName(WizardDirValue())),
+                  RemoveBackslashUnlessRoot(ExpandFileName(PluginDir()))) <> 0) then
+  begin
+    Result := 'Incorrect integrated destination. Use the OPSIS plugin folder, not the standalone directory.';
+    Result := Result + #13#10 + 'Λανθασμένος φάκελος ενσωμάτωσης. Χρησιμοποιήστε τον φάκελο plugins του OPSIS.';
+    Log('Integrated destination rejected: ' + WizardDirValue() + ' expected ' + PluginDir());
+    Exit;
+  end;
+  if IsSeparate() and
+     ((CompareText(RemoveBackslashUnlessRoot(ExpandFileName(WizardDirValue())),
+                   RemoveBackslashUnlessRoot(ExpandFileName(PluginDir()))) = 0) or
+      FileExists(AddBackslash(WizardDirValue()) + 'OpsisNewsCrawler.OpsisPlugin.dll')) then
+  begin
+    Result := 'Standalone setup cannot install into a Crawler plugin package.';
+    Exit;
+  end;
   // Opsis.exe uses this exact mutex (see Opsis 2.8 src/Program.cs).
   // Never overwrite its loaded plugin DLLs while the host is running.
   if IsIntegrated() and CheckForMutexes('Local\Opsis.SingleInstance') then
@@ -1090,7 +1129,13 @@ begin
   end;
   if CurStep = ssPostInstall then
   begin
-    if IsIntegrated() then CommitP0Rollback();
+    if IsIntegrated() then
+    begin
+      Log('Integrated Crawler destination: ' + ExpandConstant('{app}'));
+      if not FileExists(ExpandConstant('{app}\OpsisNewsCrawler.OpsisPlugin.dll')) then
+        RaiseException('Integrated Crawler payload is missing from the selected OPSIS plugin folder.');
+      CommitP0Rollback();
+    end;
     // read once by the app at its next start (AppConfig.ApplyFirstRun). A fresh installation carries the choices of the wizard; an update
     // (a config.json exists) never overwrites the user's language and bar, it only carries the "start with Windows" wish over.
     Dir := ExpandConstant('{userappdata}\OpsisNewsCrawler');
@@ -1163,7 +1208,7 @@ begin
     if IsIntegrated() then
       WizardForm.DirEdit.Text := PluginDir()
     else
-      WizardForm.DirEdit.Text := ExpandConstant('{autopf}\{#MyAppName}');
+      WizardForm.DirEdit.Text := StandaloneDir();
   end;
 end;
 
