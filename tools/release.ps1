@@ -1,6 +1,7 @@
 # Builds everything the installer packs and compiles it, then checks that nothing stale went in.
 #   powershell -ExecutionPolicy Bypass -File tools\release.ps1
 # Output: Output\OpsisNewsCrawler-Setup.exe and Output\OpsisNewsCrawler-Setup.exe.sha256
+param([string]$Compiler)
 $ErrorActionPreference = "Stop"
 $r = Split-Path -Parent $PSScriptRoot
 Set-Location $r
@@ -125,6 +126,7 @@ $iscc = @("$env:LOCALAPPDATA\Programs", $env:ProgramFiles, ${env:ProgramFiles(x8
   ForEach-Object { Join-Path $_.FullName "ISCC.exe" } |
   Where-Object { Test-Path $_ } |
   Select-Object -First 1
+if ($Compiler) { $iscc = (Resolve-Path -LiteralPath $Compiler).Path }
 if (-not $iscc) { $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
 if (-not $iscc) { throw "Inno Setup (ISCC.exe) not found - install it from https://jrsoftware.org/isdl.php" }
 "Inno Setup: $iscc"
