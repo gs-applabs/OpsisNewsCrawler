@@ -100,6 +100,15 @@ if ($Scenario -eq 'integrated') {
     Check (-not (Test-Path (Join-Path $pluginDir 'OpsisNewsCrawler.OpsisPlugin.dll'))) 'refused install did not write plugin DLL'
     Copy-Item $ContractFile $hostContract -Force
     Copy-Item $uiSource $hostUi -Force
+    # A previous standalone install or explicit /DIR must never redirect integration.
+    $wrongDir = Join-Path $Out 'wrong-standalone-destination'
+    $wrong = Run-Setup $NewSetup ($setupArgs + @("/DIR=`"$wrongDir`"")) 'integrated-wrong-directory-denied.log'
+    Check ($wrong -ne 0) 'integrated setup rejects a conflicting destination'
+    Check (-not (Test-Path (Join-Path $wrongDir 'OpsisNewsCrawler.OpsisPlugin.dll'))) 'no plugin is deployed to the wrong directory'
+    # Simulate the remembered standalone destination using the actual installer.
+    $oldStandalone = Join-Path $Out 'previous-standalone'
+    $standalone = Run-Setup $NewSetup @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/MODE=separate',"/DIR=`"$oldStandalone`"",'/DEPS=none') 'integrated-previous-standalone.log'
+    Check ($standalone -eq 0 -and (Test-Path (Join-Path $oldStandalone 'OpsisNewsCrawler.exe'))) 'previous standalone install exists'
     # The Opsis 2.8 host holds Local\Opsis.SingleInstance while running.
     # Integrated setup must not write DLLs before it has exited.
     $hostMutex = [Threading.Mutex]::new($false, 'Local\Opsis.SingleInstance')
@@ -161,6 +170,7 @@ if ($Scenario -eq 'integrated') {
         Check ($abi -eq '1.0.0.0' -and $file -eq '1.0.0.0') "plugin DLL AssemblyVersion/FileVersion are $abi/$file"
     }
     Check (-not (Test-Path (Join-Path $pluginDir 'OpsisNewsCrawler.exe'))) 'integrated mode does not create a standalone executable'
+    Check (-not (Test-Path (Join-Path $oldStandalone 'OpsisNewsCrawler.OpsisPlugin.dll'))) 'remembered standalone location never receives integrated DLL'
     $uninstaller = Join-Path $pluginDir 'unins000.exe'
     Check (Test-Path $uninstaller) 'integrated installer writes the uninstaller'
     if (Test-Path $uninstaller) {

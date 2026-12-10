@@ -23,23 +23,44 @@ public static class UpdateHelper
         var reopen = args.Length > 6 && !hosted ? args[6] : null;
         try
         {
-            try { using var old = Process.GetProcessById(pid); old.WaitForExit(120000); }
+            try
+            {
+                using var old = Process.GetProcessById(pid);
+                if (!old.WaitForExit(120000))
+                {
+                    UpdateResultLog.Append(log, "failed", 6, version, "the running application did not exit; setup was not started");
+                    return 6;
+                }
+            }
             catch (ArgumentException) { }   // already gone
-            if (!File.Exists(setup) || !string.Equals(Hash(setup), sha256, StringComparison.Ordinal))
+            if (!File.Exists(setup) || sha256.Length != 64 || !sha256.All(Uri.IsHexDigit))
             {
                 UpdateResultLog.Append(log, "failed", 2, version, "the downloaded setup does not match its SHA-256");
                 return 2;
             }
             Process? p;
-            try { p = Process.Start(new ProcessStartInfo(setup, UpdateSetupArguments.Build(hosted)) { UseShellExecute = true, Verb = "runas" }); }
+            try
+            {
+                // Hold the verified bytes read-only through process creation.
+                using var locked = new FileStream(setup, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (!string.Equals(Convert.ToHexString(SHA256.HashData(locked)), sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    UpdateResultLog.Append(log, "failed", 2, version, "the downloaded setup does not match its SHA-256");
+                    return 2;
+                }
+                p = Process.Start(new ProcessStartInfo(setup, UpdateSetupArguments.Build(hosted)) { UseShellExecute = true, Verb = "runas" });
+            }
             catch (Win32Exception ex)
             {
                 UpdateResultLog.Append(log, "failed", 1223, version, "the setup could not be started (UAC refused?): " + ex.Message);
                 return 3;
             }
             if (p is null) { UpdateResultLog.Append(log, "failed", 1, version, "the setup could not be started"); return 3; }
-            p.WaitForExit();
-            if (p.ExitCode != 0) { UpdateResultLog.Append(log, "failed", p.ExitCode, version, "the setup ended with an error"); return 4; }
+            using (p)
+            {
+                p.WaitForExit();
+                if (p.ExitCode != 0) { UpdateResultLog.Append(log, "failed", p.ExitCode, version, "the setup ended with an error"); return 4; }
+            }
             UpdateResultLog.Append(log, "ok", 0, version, "");
             if (!string.IsNullOrEmpty(reopen) && File.Exists(reopen)) Process.Start(new ProcessStartInfo(reopen) { UseShellExecute = true });
             return 0;
@@ -49,12 +70,6 @@ public static class UpdateHelper
             UpdateResultLog.Append(log, "failed", 5, version, ex.Message);
             return 5;
         }
-    }
-
-    private static string Hash(string path)
-    {
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
     /// <summary>

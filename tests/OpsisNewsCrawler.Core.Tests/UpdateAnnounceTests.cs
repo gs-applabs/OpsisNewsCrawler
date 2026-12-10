@@ -52,4 +52,13 @@ public sealed class UpdateAnnounceTests
         Assert.Equal("\"abc\"", h.IfNoneMatch[1]);
         UpdateChecker.ResetCache();
     }
+
+    [Fact]
+    public void ReleaseAssetsMustMatchExactTagAndFilename()
+    {
+        const string prefix = "https://github.com/gs-applabs/OpsisNewsCrawler/releases/download/";
+        Assert.True(UpdateChecker.IsReleaseAssetUrl(prefix + "v9.0.0/OpsisNewsCrawler-Setup.exe", "v9.0.0", "OpsisNewsCrawler-Setup.exe"));
+        Assert.False(UpdateChecker.IsReleaseAssetUrl(prefix + "v8.0.0/OpsisNewsCrawler-Setup.exe", "v9.0.0", "OpsisNewsCrawler-Setup.exe"));
+        Assert.False(UpdateChecker.IsReleaseAssetUrl(prefix + "v9.0.0/OpsisNewsCrawler-Setup.exe?x=1", "v9.0.0", "OpsisNewsCrawler-Setup.exe"));
+    }
 }
