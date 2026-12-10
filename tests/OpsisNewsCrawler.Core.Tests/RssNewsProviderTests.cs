@@ -95,6 +95,33 @@ public sealed class RssNewsProviderTests
         Assert.Single(provider.Health());
     }
 
+    [Fact]
+    public async Task ParallelRefreshesAndManualTestsShareHostBudget()
+    {
+        var handler = new SlowFeedHandler();
+        using var provider = new RssNewsProvider(handler);
+        var tasks = Enumerable.Range(0, 12).Select(i => (Task)provider.FetchAsync(
+            new[] { new FeedSource("feed" + i, "https://example.com/feed" + i) }, 3))
+            .Concat(Enumerable.Range(0, 6).Select(i => (Task)provider.TestAsync("https://example.com/test" + i)));
+        await Task.WhenAll(tasks);
+        Assert.InRange(provider.PeakConcurrentRequests, 1, RssNewsProvider.MaxConcurrentPerHost);
+        Assert.Equal(18, handler.Calls);
+    }
+
+    private sealed class SlowFeedHandler : HttpMessageHandler
+    {
+        public int Calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Calls);
+            await Task.Delay(20, cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("<rss><channel><item><title>A headline</title><link>https://example.com/story</link></item></channel></rss>")
+            };
+        }
+    }
+
     private sealed class CountingFeedHandler : HttpMessageHandler
     {
         public int Calls;

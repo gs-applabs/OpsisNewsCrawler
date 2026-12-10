@@ -37,4 +37,12 @@ public sealed class FeedActivityPolicyTests
         Assert.Equal(FeedActivity.TemporaryFailure, FeedActivityPolicy.Classify(
             new FeedHealth("u", null, Now, 1, "timeout"), Now));   // never worked in this run, tried just now
     }
+    [Fact]
+    public void NeverSuccessfulSourceBecomesDormantFromFirstFailure()
+    {
+        Assert.Equal(FeedActivity.Dormant, FeedActivityPolicy.Classify(
+            new FeedHealth("u", null, Now, 20, "timeout", FailureSince: Now.AddDays(-15)), Now));
+        Assert.Equal(FeedActivity.TemporaryFailure, FeedActivityPolicy.Classify(
+            new FeedHealth("u", null, Now, 20, "timeout", FailureSince: Now.AddDays(-1)), Now));
+    }
 }

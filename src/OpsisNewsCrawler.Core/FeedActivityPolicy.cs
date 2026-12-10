@@ -22,7 +22,7 @@ public static class FeedActivityPolicy
         {
             // The state lives in memory (nothing new is written to disk), so this sees the current run: a source that
             // has failed for two weeks or more since its last success is dormant; anything shorter is a passing failure.
-            var reference = health.LastOk ?? health.LastTry!.Value;
+            var reference = health.LastOk ?? health.FailureSince ?? health.LastTry ?? now;
             return now - reference >= DormantAfter ? FeedActivity.Dormant : FeedActivity.TemporaryFailure;
         }
         if (health.NewestItemAt is { } newest && newest <= now && now - newest >= SilentAfter) return FeedActivity.Silent;

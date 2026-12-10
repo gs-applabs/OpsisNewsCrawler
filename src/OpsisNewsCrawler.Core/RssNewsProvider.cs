@@ -10,7 +10,7 @@ namespace OpsisNewsCrawler.Core;
 public sealed record FeedTestResult(bool Ok, int Count, DateTimeOffset? Newest, string Error);
 
 /// <summary>Health of one feed URL: last success, last attempt, failures in a row and the last error message.</summary>
-public sealed record FeedHealth(string Url, DateTimeOffset? LastOk, DateTimeOffset? LastTry, int ConsecutiveFailures, string? LastError, DateTimeOffset? NextRetryAt = null, DateTimeOffset? NewestItemAt = null);
+public sealed record FeedHealth(string Url, DateTimeOffset? LastOk, DateTimeOffset? LastTry, int ConsecutiveFailures, string? LastError, DateTimeOffset? NextRetryAt = null, DateTimeOffset? NewestItemAt = null, DateTimeOffset? FailureSince = null);
 
 /// <summary>
 /// Downloads and parses RSS 2.0 / Atom feeds. A failing feed never breaks the others.
@@ -20,6 +20,33 @@ public sealed class RssNewsProvider : IDisposable
     private const long MaxFeedBytes = 5 * 1024 * 1024;
     public const int MaxConcurrentFeeds = 6;
     public const int MaxConcurrentPerHost = 2;
+    // Instance-wide budgets: concurrent category refreshes and manual tests
+    // use the same provider limits. Fixed host stripes bound semaphore memory.
+    private readonly SemaphoreSlim global = new(MaxConcurrentFeeds);
+    private readonly SemaphoreSlim[] hostGates = Enumerable.Range(0, 64)
+        .Select(_ => new SemaphoreSlim(MaxConcurrentPerHost)).ToArray();
+    private async Task<T> WithBudgetAsync<T>(string url, Func<Task<T>> work, CancellationToken ct)
+    {
+        var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.IdnHost : "";
+        var gate = hostGates[(int)((uint)StringComparer.OrdinalIgnoreCase.GetHashCode(host) % (uint)hostGates.Length)];
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await global.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var active = Interlocked.Increment(ref activeRequests);
+                int previous;
+                while ((previous = Volatile.Read(ref peakRequests)) < active &&
+                       Interlocked.CompareExchange(ref peakRequests, active, previous) != previous) { }
+                try { return await work().ConfigureAwait(false); }
+                finally { Interlocked.Decrement(ref activeRequests); }
+            }
+            finally { global.Release(); }
+        }
+        finally { gate.Release(); }
+    }
+
     private int activeRequests;
     private int peakRequests;
     /// <summary>Peak concurrent feed downloads since construction, for diagnostics.</summary>
@@ -53,6 +80,7 @@ public sealed class RssNewsProvider : IDisposable
         public DateTimeOffset? LastOk;
         public DateTimeOffset? LastTry;
         public int ConsecutiveFailures;
+        public DateTimeOffset? FailureSince;
         public string? LastError;
         public DateTimeOffset? NextRetryAt;
 
@@ -60,7 +88,7 @@ public sealed class RssNewsProvider : IDisposable
         {
             lock (this)
             {
-                LastOk = LastTry = now; ConsecutiveFailures = 0; LastError = null;
+                LastOk = LastTry = now; ConsecutiveFailures = 0; LastError = null; FailureSince = null;
                 // N34: a source whose newest story is weeks old is asked less often (the cached stories are served meanwhile).
                 NextRetryAt = Items is { Count: > 0 } items ? FeedRetryPolicy.QuietDelay(items.Max(i => i.PublishedAt), LastOk.Value) is { } quiet ? LastOk.Value + quiet : null : null;
             }
@@ -70,6 +98,7 @@ public sealed class RssNewsProvider : IDisposable
             lock (this)
             {
                 LastTry = now;
+                FailureSince ??= now;
                 ConsecutiveFailures = Math.Min(ConsecutiveFailures + 1, 30);
                 LastError = error;
                 NextRetryAt = LastTry.Value + FeedRetryPolicy.Delay(ConsecutiveFailures, retryAfter);
@@ -83,7 +112,7 @@ public sealed class RssNewsProvider : IDisposable
     {
         var s = kv.Value;
         lock (s) return new FeedHealth(kv.Key, s.LastOk, s.LastTry, s.ConsecutiveFailures, s.LastError, s.NextRetryAt,
-            s.Items is { Count: > 0 } items ? items.Max(i => i.PublishedAt) : null);
+            s.Items is { Count: > 0 } items ? items.Max(i => i.PublishedAt) : null, s.FailureSince);
     }).OrderBy(x => x.Url, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Release cached stories and retry state for feeds removed from the configuration.</summary>
@@ -124,33 +153,10 @@ public sealed class RssNewsProvider : IDisposable
         int maxAgeHours, bool newestFirst, TimeSpan reuseWithin)
     {
         lock (failLock) failedFeeds = new();
-        using var global = new SemaphoreSlim(MaxConcurrentFeeds);
-        var domainGates = new System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
-        async Task<List<NewsItem>> FetchLimitedAsync(FeedSource source)
-        {
-            await global.WaitAsync(cancellationToken).ConfigureAwait(false);
-            var hostname = Uri.TryCreate(source.Url, UriKind.Absolute, out var uri) ? uri.Host : source.Url;
-            var domain = domainGates.GetOrAdd(hostname, _ => new SemaphoreSlim(MaxConcurrentPerHost));
-            var acquired = false;
-            try
-            {
-                await domain.WaitAsync(cancellationToken).ConfigureAwait(false);
-                acquired = true;
-                var active = Interlocked.Increment(ref activeRequests);
-                int previous;
-                while ((previous = Volatile.Read(ref peakRequests)) < active &&
-                       Interlocked.CompareExchange(ref peakRequests, active, previous) != previous) { }
-                try { return await FetchOneAsync(source, maxPerFeed, cancellationToken, reuseWithin).ConfigureAwait(false); }
-                finally { Interlocked.Decrement(ref activeRequests); }
-            }
-            finally { if (acquired) domain.Release(); global.Release(); }
-        }
-
         var feeds = sources.Where(s => !string.IsNullOrWhiteSpace(s.Url))
             .DistinctBy(s => s.Url, StringComparer.OrdinalIgnoreCase).ToList();
-        List<NewsItem>[] perFeed;
-        try { perFeed = await Task.WhenAll(feeds.Select(FetchLimitedAsync)).ConfigureAwait(false); }
-        finally { foreach (var gate in domainGates.Values) gate.Dispose(); }
+        var perFeed = await Task.WhenAll(feeds.Select(source => WithBudgetAsync(source.Url,
+            () => FetchOneAsync(source, maxPerFeed, cancellationToken, reuseWithin), cancellationToken))).ConfigureAwait(false);
 
         // Round-robin, so every source is visible in the ticker instead of the busiest one winning.
         var result = new List<NewsItem>();
@@ -233,7 +239,10 @@ public sealed class RssNewsProvider : IDisposable
     }
 
     /// <summary>Downloads one feed and says whether it works: number of stories and the newest one.</summary>
-    public async Task<FeedTestResult> TestAsync(string url, CancellationToken ct = default)
+    public Task<FeedTestResult> TestAsync(string url, CancellationToken ct = default) =>
+        WithBudgetAsync(url, () => TestCoreAsync(url, ct), ct);
+
+    private async Task<FeedTestResult> TestCoreAsync(string url, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(requestDeadline);
