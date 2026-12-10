@@ -1,38 +1,37 @@
-using System.Threading.Channels;
 using OpsisNewsCrawler.Plugin.Abstractions;
 
 namespace OpsisNewsCrawler.Windows;
 
-/// <summary>
-/// One bounded single-reader event pump per active Crawler host. A slow or
-/// malfunctioning SuiteEventHub subscriber cannot block ticker painting or
-/// turn a flood of updates into unbounded background tasks and memory usage.
-/// No disk writes. Stops on the plugin Stop and is recreated on Restart.
-/// </summary>
+/// <summary>One bounded, single-reader pump; no optional runtime assembly dependency.
+/// Slow subscribers never block the ticker UI. Full queues discard the oldest item.</summary>
 internal sealed class CrawlerEventDispatch : IDisposable
 {
-    private readonly Channel<SuiteEvent> channel;
+    private readonly object gate = new();
+    private readonly Queue<SuiteEvent> queue = new();
+    private readonly SemaphoreSlim ready = new(0);
     private readonly CancellationTokenSource stop = new();
     private readonly Task pump;
-    private int disposed;
+    private readonly int capacity;
+    private bool disposed;
 
     internal CrawlerEventDispatch(Action<SuiteEvent> publish, int capacity = 128)
     {
         ArgumentNullException.ThrowIfNull(publish);
         if (capacity is < 1 or > 1024) throw new ArgumentOutOfRangeException(nameof(capacity));
-        channel = Channel.CreateBounded<SuiteEvent>(new BoundedChannelOptions(capacity)
-        {
-            SingleReader = true, SingleWriter = false,
-            FullMode = BoundedChannelFullMode.DropOldest,
-            AllowSynchronousContinuations = false
-        });
+        this.capacity = capacity;
         pump = Task.Run(async () =>
         {
             try
             {
-                await foreach (var item in channel.Reader.ReadAllAsync(stop.Token))
+                while (true)
                 {
-                    if (Volatile.Read(ref disposed) != 0) break;
+                    await ready.WaitAsync(stop.Token).ConfigureAwait(false);
+                    SuiteEvent item;
+                    lock (gate)
+                    {
+                        if (disposed) return;
+                        item = queue.Dequeue();
+                    }
                     try { publish(item); }
                     catch (Exception ex)
                     {
@@ -44,17 +43,34 @@ internal sealed class CrawlerEventDispatch : IDisposable
         });
     }
 
-    internal bool TryPublish(SuiteEvent message) =>
-        Volatile.Read(ref disposed) == 0 && channel.Writer.TryWrite(message);
+    internal bool TryPublish(SuiteEvent message)
+    {
+        lock (gate)
+        {
+            if (disposed) return false;
+            bool full = queue.Count == capacity;
+            if (full) queue.Dequeue();
+            queue.Enqueue(message);
+            if (!full) ready.Release();
+            return true;
+        }
+    }
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        lock (gate)
+        {
+            if (disposed) return;
+            disposed = true;
+            queue.Clear();
+        }
         stop.Cancel();
-        channel.Writer.TryComplete();
-        _ = pump.ContinueWith(_ => stop.Dispose(), CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        // Do not await the subscriber on the host UI thread: it may be stuck.
-        // The pump has a bounded queue and self-disposes its token on exit.
+        _ = pump.ContinueWith(task =>
+        {
+            if (task.IsFaulted) System.Diagnostics.Debug.WriteLine(task.Exception);
+            ready.Dispose();
+            stop.Dispose();
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        // Never block the host UI waiting for a subscriber.
     }
 }
