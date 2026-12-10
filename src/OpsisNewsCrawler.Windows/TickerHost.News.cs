@@ -120,6 +120,7 @@ public sealed partial class TickerHost
         catch (Exception ex)
         {
             Debug.WriteLine($"Opsis News Crawler: refresh failed: {ex}");
+            Log.Write($"news refresh failed: {ex.GetType().Name}: {ex.Message}");
         }
         finally
         {

@@ -378,7 +378,7 @@ public sealed partial class TickerHost : IDisposable
         quoteTimer.Tick += (_, _) =>
         {
             // Re-evaluate the interval as the exchange session opens/closes.
-            quoteTimer.Interval = PerformanceProfile.Current.Scaled(GetQuoteRefreshIntervalMilliseconds() / 1000) * 1000;
+            quoteTimer.Interval = CurrentEnergyBudget.RefreshMs(PerformanceProfile.Current.Scaled(GetQuoteRefreshIntervalMilliseconds() / 1000));
             if (!Window.IsPausedByForeground || marketWidgetUsers > 0 || portfolioOpen || analysis is { IsDisposed: false } || Config.PriceAlerts.Any(a => a.Enabled))
                 RequestRefresh("quotes", () => RefreshQuotesAsync());
         };
@@ -870,12 +870,24 @@ public sealed partial class TickerHost : IDisposable
     /// <summary>The one slow tick the host already has (60 s): performance tier and the family feed file (a stat and, only when it changed, a small read).</summary>
     private void OnMinuteTick()
     {
-        PruneExtraCategories();
-        var urls = Config.Categories.SelectMany(c => c.Feeds).Select(f => f.Url).ToArray();
-        news.RetainSources(urls);
-        quoteService?.Store.SaveIfDue();
-        EvaluatePerformance();
-        FamilyFeedBridge.Sync();   // returns at once when a plugin of this process provides the flow
+        if (disposed || !started) return;
+        // A failed maintenance action must not suppress the other independent
+        // periodic operations or escape into the shared Opsis UI message loop.
+        RunMaintenance("news retention", () =>
+        {
+            PruneExtraCategories();
+            var urls = Config.Categories.SelectMany(c => c.Feeds).Select(f => f.Url).ToArray();
+            news.RetainSources(urls);
+        });
+        RunMaintenance("market save", () => quoteService?.Store.SaveIfDue());
+        RunMaintenance("performance", EvaluatePerformance);
+        RunMaintenance("family feed", () => FamilyFeedBridge.Sync());
+    }
+
+    private static void RunMaintenance(string operation, Action action)
+    {
+        try { action(); }
+        catch (Exception ex) { Log.Write($"Periodic maintenance {operation}: {ex.GetType().Name}: {ex.Message}"); }
     }
 
     private void StartBars()
