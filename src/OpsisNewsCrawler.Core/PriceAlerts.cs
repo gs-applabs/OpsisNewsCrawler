@@ -56,6 +56,9 @@ public static class PriceAlertCheck
             foreach (var (instrument, candidate) in prices)
             {
                 if (!alert.Matches(instrument)) continue;
+                // Implausible future observations are never eligible, including
+                // legacy alerts with no configured maximum observation age.
+                if (candidate.AsOf > now.AddMinutes(5)) continue;
                 if (quote is null || candidate.AsOf > quote.AsOf) { quote = candidate; ambiguous = false; }
                 else if (candidate.AsOf == quote.AsOf &&
                     (alert.Metric == "changePercent" ? candidate.ChangePercent != quote.ChangePercent : candidate.Price != quote.Price))
@@ -64,8 +67,8 @@ public static class PriceAlertCheck
             // Never use an older observation or an arbitrary equal-time conflict
             // to fire or re-arm a rule.
             if (quote is null || ambiguous) continue;
-            if (alert.MaxAgeMinutes > 0 && (quote.AsOf > now.AddMinutes(5) ||
-                now - quote.AsOf > TimeSpan.FromMinutes(Math.Clamp(alert.MaxAgeMinutes, 1, 10080)))) continue;
+            if (alert.MaxAgeMinutes > 0 &&
+                now - quote.AsOf > TimeSpan.FromMinutes(Math.Clamp(alert.MaxAgeMinutes, 1, 10080))) continue;
 
             var observed = alert.Metric == "changePercent" ? quote.ChangePercent : quote.Price;
             if (observed is null) continue; // missing data must not re-arm an already fired rule

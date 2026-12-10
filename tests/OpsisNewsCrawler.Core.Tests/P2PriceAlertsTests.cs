@@ -34,6 +34,18 @@ public sealed class P2PriceAlertsTests
         Assert.False(rule.Fired);
     }
 
+    [Fact] public void FutureObservationCannotMaskCurrentPriceOrRearmLegacyAlert()
+    {
+        var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);
+        var now=DateTimeOffset.UtcNow;
+        var rule=new PriceAlert {Source=instrument.Source,Code=instrument.Code,Threshold=100};
+        var valid=new MarketQuote("ABC","A",110,null,now);
+        var future=valid with{Price=50,AsOf=now.AddDays(1)};
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,future),(instrument,valid)}));
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,future)}));
+        Assert.True(rule.Fired);
+    }
+
     [Fact] public void PercentChangeAlertFiresOnlyOnKnownValueAndRearms()
     {
         var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);
