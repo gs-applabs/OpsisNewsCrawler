@@ -74,6 +74,7 @@ public sealed class RssNewsProvider : IDisposable
 
     private sealed class FeedState
     {
+        public readonly SemaphoreSlim RefreshGate = new(1,1);
         public string? ETag;
         public string? LastModified;
         public List<NewsItem>? Items;
@@ -123,11 +124,6 @@ public sealed class RssNewsProvider : IDisposable
             if (!keep.Contains(key)) states.TryRemove(key, out _);
     }
 
-    private void RecordFailure(string name)
-    {
-        lock (failLock) failedFeeds.Add(name);
-    }
-
     public RssNewsProvider(HttpMessageHandler? handler = null, TimeSpan? requestDeadline = null)
         : this(handler, requestDeadline, TimeProvider.System) { }
 
@@ -152,11 +148,13 @@ public sealed class RssNewsProvider : IDisposable
         IEnumerable<FeedSource> sources, int maxPerFeed, CancellationToken cancellationToken,
         int maxAgeHours, bool newestFirst, TimeSpan reuseWithin)
     {
-        lock (failLock) failedFeeds = new();
+        // Diagnostics belong to one completed refresh, not an interleaved
+        // collection shared by simultaneous category requests.
+        var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var feeds = sources.Where(s => !string.IsNullOrWhiteSpace(s.Url))
             .DistinctBy(s => s.Url, StringComparer.OrdinalIgnoreCase).ToList();
         var perFeed = await Task.WhenAll(feeds.Select(source => WithBudgetAsync(source.Url,
-            () => FetchOneAsync(source, maxPerFeed, cancellationToken, reuseWithin), cancellationToken))).ConfigureAwait(false);
+            () => FetchOneAsync(source, maxPerFeed, cancellationToken, reuseWithin, failures.Enqueue), cancellationToken))).ConfigureAwait(false);
 
         // Round-robin, so every source is visible in the ticker instead of the busiest one winning.
         var result = new List<NewsItem>();
@@ -202,6 +200,8 @@ public sealed class RssNewsProvider : IDisposable
             }
         }
         foreach (var (index, reports) in folded) result[index] = result[index] with { StoryReports = reports };
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (failLock) failedFeeds = failures.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return FilterAndOrder(result, maxAgeHours, newestFirst, clock.GetUtcNow());
     }
 
@@ -268,9 +268,16 @@ public sealed class RssNewsProvider : IDisposable
         }
     }
 
-    private async Task<List<NewsItem>> FetchOneAsync(FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin = default)
+    private async Task<List<NewsItem>> FetchOneAsync(FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin, Action<string> recordFailure)
     {
         var state = states.GetOrAdd(source.Url, _ => new FeedState());
+        await state.RefreshGate.WaitAsync(ct).ConfigureAwait(false);
+        try { return await RefreshOneAsync(state, source, maxItems, ct, reuseWithin, recordFailure).ConfigureAwait(false); }
+        finally { state.RefreshGate.Release(); }
+    }
+
+    private async Task<List<NewsItem>> RefreshOneAsync(FeedState state, FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin, Action<string> recordFailure)
+    {
         List<NewsItem> Cached()
         {
             lock (state) return state.Items?.Take(maxItems).Select(i =>
@@ -285,7 +292,7 @@ public sealed class RssNewsProvider : IDisposable
                 return Cached();
             if (state.CoolingDown(now))
             {
-                if (state.ConsecutiveFailures > 0) RecordFailure(source.Name);
+                if (state.ConsecutiveFailures > 0) recordFailure(source.Name);
                 return Cached();
             }
         }
@@ -320,7 +327,7 @@ public sealed class RssNewsProvider : IDisposable
                 if (retry is null && response.Headers.RetryAfter?.Date is { } retryDate)
                     retry = retryDate - clock.GetUtcNow();
                 state.MarkFailed(clock.GetUtcNow(), $"HTTP {(int)response.StatusCode}", retry);
-                RecordFailure(source.Name);
+                recordFailure(source.Name);
                 return Cached();
             }
             response.EnsureSuccessStatusCode();
@@ -348,7 +355,7 @@ public sealed class RssNewsProvider : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or XmlException or IOException or InvalidDataException or UriFormatException or ArgumentException or InvalidOperationException)
         {
             System.Diagnostics.Debug.WriteLine($"OpsisNewsCrawler: feed '{source.Name}' failed: {ex.Message}");
-            RecordFailure(source.Name);
+            recordFailure(source.Name);
             state.MarkFailed(clock.GetUtcNow(), ex.Message);
             // Preserve the last successful snapshot immediately, not only on the next
             // cooldown refresh. The existing final age filter still applies.

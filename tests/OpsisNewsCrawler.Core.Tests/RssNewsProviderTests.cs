@@ -108,6 +108,53 @@ public sealed class RssNewsProviderTests
         Assert.Equal(18, handler.Calls);
     }
 
+    [Fact]
+    public async Task ConcurrentCategoryRefreshesReuseSameInFlightFeed()
+    {
+        var handler=new SlowFeedHandler();
+        using var provider=new RssNewsProvider(handler);
+        var url="https://example.com/feed";
+        var first=provider.FetchAsync(new[]{new FeedSource("A",url)},3,CancellationToken.None,168,false,TimeSpan.FromSeconds(30));
+        var second=provider.FetchAsync(new[]{new FeedSource("B",url)},3,CancellationToken.None,168,false,TimeSpan.FromSeconds(30));
+        await Task.WhenAll(first,second);
+        Assert.Equal(1,handler.Calls);
+        Assert.Equal("A",Assert.Single(await first).Source);
+        Assert.Equal("B",Assert.Single(await second).Source);
+    }
+
+    [Fact]
+    public async Task CancellationWhileWaitingForFeedDoesNotPoisonHealthOrBudget()
+    {
+        var handler=new BlockingOnceHandler();
+        using var provider=new RssNewsProvider(handler);
+        var source=new[]{new FeedSource("A","https://example.com/feed")};
+        var first=provider.FetchAsync(source,3);
+        await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        using var cancel=new CancellationTokenSource();
+        var waiting=provider.FetchAsync(source,3,cancel.Token);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async()=>{await waiting;});
+        handler.Release.TrySetResult(true);
+        Assert.Single(await first);
+        Assert.Single(await provider.FetchAsync(source,3));
+        Assert.Equal(2,handler.Calls);
+        Assert.Equal(0,Assert.Single(provider.Health()).ConsecutiveFailures);
+    }
+
+    private sealed class BlockingOnceHandler : HttpMessageHandler
+    {
+        public int Calls;
+        public TaskCompletionSource<bool> Entered=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<bool> Release=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            if(Interlocked.Increment(ref Calls)==1)
+            {Entered.TrySetResult(true);await Release.Task.WaitAsync(ct);}
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {Content=new StringContent("<rss><channel><item><title>A headline</title><link>https://example.com/story</link></item></channel></rss>")};
+        }
+    }
+
     private sealed class SlowFeedHandler : HttpMessageHandler
     {
         public int Calls;
