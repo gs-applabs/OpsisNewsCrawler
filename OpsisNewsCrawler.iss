@@ -409,6 +409,8 @@ Name: "{group}\{cm:UninstallShortcut}"; Filename: "{uninstallexe}"; Check: IsSep
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon; Check: IsSeparate
 
 [InstallDelete]
+; The intro is MP4 now: remove the earlier WebM copy.
+Type: files; Name: "{app}\assets\intro\intro.webm"
 ; The plugin DLL was renamed (MotionDesk -> Opsis) in 0.12.5: remove the old copy so Opsis does not find two plugin DLLs in one folder.
 Type: files; Name: "{app}\OpsisNewsCrawler.MotionDeskPlugin.*"
 

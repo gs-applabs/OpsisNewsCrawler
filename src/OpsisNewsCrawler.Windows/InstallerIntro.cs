@@ -39,7 +39,7 @@ public sealed class InstallerIntro : Form
         _deadline.Start();
         try
         {
-            if (!File.Exists(Path.Combine(_folder, "intro.webm"))) { Close(); return; }
+            if (!File.Exists(Path.Combine(_folder, "intro.mp4"))) { Close(); return; }
             await _view.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpsisNewsCrawler", "webview2")));
             if (IsDisposed || Disposing) return;
             var core = _view.CoreWebView2;
