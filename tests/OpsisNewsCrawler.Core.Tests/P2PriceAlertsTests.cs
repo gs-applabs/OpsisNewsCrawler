@@ -19,6 +19,21 @@ public sealed class P2PriceAlertsTests
         Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote)}));
     }
 
+    [Fact] public void NewestQuoteWinsAndEqualTimeConflictDoesNotRearm()
+    {
+        var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);
+        var now=DateTimeOffset.UtcNow;
+        var rule=new PriceAlert {Source=instrument.Source,Code=instrument.Code,Threshold=100,MaxAgeMinutes=60};
+        var old=new MarketQuote("ABC","A",90,null,now.AddMinutes(-5));
+        var latest=old with{Price=110,AsOf=now};
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,old),(instrument,latest)}));
+        var conflicting=latest with{Price=80};
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,conflicting),(instrument,latest)}));
+        Assert.True(rule.Fired);
+        PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,conflicting with{AsOf=now.AddSeconds(1)})});
+        Assert.False(rule.Fired);
+    }
+
     [Fact] public void PercentChangeAlertFiresOnlyOnKnownValueAndRearms()
     {
         var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);

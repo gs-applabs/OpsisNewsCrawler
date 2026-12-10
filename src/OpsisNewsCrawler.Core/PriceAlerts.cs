@@ -52,9 +52,18 @@ public static class PriceAlertCheck
         {
             if (!alert.Enabled || (alert.Metric == "changePercent" ? alert.Threshold is < -100 or > 100 : alert.Threshold <= 0)) continue;
             MarketQuote? quote = null;
+            bool ambiguous = false;
             foreach (var (instrument, candidate) in prices)
-                if (alert.Matches(instrument)) { quote = candidate; break; }
-            if (quote is null) continue;
+            {
+                if (!alert.Matches(instrument)) continue;
+                if (quote is null || candidate.AsOf > quote.AsOf) { quote = candidate; ambiguous = false; }
+                else if (candidate.AsOf == quote.AsOf &&
+                    (alert.Metric == "changePercent" ? candidate.ChangePercent != quote.ChangePercent : candidate.Price != quote.Price))
+                    ambiguous = true;
+            }
+            // Never use an older observation or an arbitrary equal-time conflict
+            // to fire or re-arm a rule.
+            if (quote is null || ambiguous) continue;
             if (alert.MaxAgeMinutes > 0 && (quote.AsOf > now.AddMinutes(5) ||
                 now - quote.AsOf > TimeSpan.FromMinutes(Math.Clamp(alert.MaxAgeMinutes, 1, 10080)))) continue;
 
