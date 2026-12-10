@@ -39,6 +39,29 @@ public class WeatherAlertsTests
         Assert.Empty(WeatherAlerts.Evaluate(Hours(3), new double[] { 20 }, new double[0], new double[0], new int[0]));
     }
 
+    [Theory]
+    [InlineData("999999")]
+    [InlineData("61")]
+    [InlineData("null")]
+    public void InvalidOffsetIsNotAValidForecast(string offset)
+    {
+        Assert.Null(WeatherAlerts.ParseAndEvaluate("{\"utc_offset_seconds\":" + offset + ",\"hourly\":{\"time\":[\"2026-10-19T09:00\"]}}"));
+    }
+
+    [Fact]
+    public void MalformedForecastDoesNotBecomeAnAllClear()
+    {
+        Assert.Null(WeatherAlerts.ParseAndEvaluate("{"));
+        Assert.Null(WeatherAlerts.ParseAndEvaluate("{\"hourly\":{\"time\":[123]}}"));
+        Assert.Null(WeatherAlerts.ParseAndEvaluate("{\"hourly\":{\"time\":[\"2026-10-19T09:00\"],\"temperature_2m\":[20],\"precipitation\":[],\"wind_gusts_10m\":[10],\"weather_code\":[1]}}"));
+    }
+
+    [Fact]
+    public void NonFiniteObservationsAndUnknownWeatherCodesAreIgnored()
+    {
+        Assert.Empty(Run(12, _ => double.PositiveInfinity, _ => double.PositiveInfinity, _ => double.PositiveInfinity, _ => 100));
+    }
+
     [Fact]
     public void Parse_ReadsOpenMeteoAnswer()
     {
