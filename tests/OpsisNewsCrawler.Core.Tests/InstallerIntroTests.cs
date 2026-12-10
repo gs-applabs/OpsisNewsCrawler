@@ -24,12 +24,15 @@ public class InstallerIntroTests
     }
 
     [Fact]
-    public void TheSetupOffersTheIntroOnlyAsAnOptionalLastPageStep()
+    public void TheSetupAutomaticallyPlaysTheIntroAfterInteractiveStandaloneInstallation()
     {
         var iss = File.ReadAllText(Path.Combine(Root(), "OpsisNewsCrawler.iss"), System.Text.Encoding.UTF8);
         var line = Assert.Single(iss.Split('\n'), l => l.Contains("--installer-intro"));
-        Assert.Contains("postinstall skipifsilent runasoriginaluser", line);
+        Assert.Contains("waituntilterminated skipifsilent runasoriginaluser", line);
         Assert.Contains("Check: IsSeparate", line);
-        Assert.Equal(14, iss.Split('\n').Count(l => l.Contains(".PlayIntro=")));
+        Assert.DoesNotContain("postinstall", line);
+        Assert.DoesNotContain("Description:", line);
+        var launch = Assert.Single(iss.Split('\n'), l => l.Contains("{cm:LaunchApp}") && l.Contains("postinstall"));
+        Assert.True(iss.IndexOf(line, StringComparison.Ordinal) < iss.IndexOf(launch, StringComparison.Ordinal));
     }
 }
