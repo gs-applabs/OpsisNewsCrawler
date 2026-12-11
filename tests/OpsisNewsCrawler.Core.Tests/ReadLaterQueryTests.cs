@@ -61,6 +61,24 @@ public class ReadLaterQueryTests
         } finally {Directory.Delete(dir,true);}
     }
 
+    [Fact] public void BookmarkExportEscapesMarkupAndPreservesLiveStore()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            var path=Path.Combine(dir,"saved.json");var store=new ReadLaterStore(path);
+            var article=A("<script>unsafe</script>","source",1,"https://example.org/?a=1&b=2");
+            store.MergeBackup(new[]{article,A("unselected","source",2,"https://example.org/b")});
+            var before=File.ReadAllText(path);var dest=Path.Combine(dir,"bookmarks.html");
+            store.ExportBookmarks(dest,new[]{article});var html=File.ReadAllText(dest);
+            Assert.Contains("NETSCAPE-Bookmark-file-1",html);Assert.Contains("&lt;script&gt;unsafe&lt;/script&gt;",html);
+            Assert.Contains("a=1&amp;b=2",html);Assert.DoesNotContain("<script>",html);Assert.DoesNotContain("unselected",html);
+            Assert.Throws<InvalidDataException>(()=>store.ExportBookmarks(path,new[]{article}));
+            Assert.Throws<InvalidDataException>(()=>store.ExportBookmarks(dest,new[]{A("bad","source",1,"javascript:alert(1)")}));
+            Assert.Equal(html,File.ReadAllText(dest));Assert.Equal(before,File.ReadAllText(path));Assert.Equal(2,store.Items.Count);
+        } finally {Directory.Delete(dir,true);}
+    }
+
     [Fact] public void RemovalCommitsBeforeNotificationAndPreservesMemoryOnWriteFailure()
     {
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));

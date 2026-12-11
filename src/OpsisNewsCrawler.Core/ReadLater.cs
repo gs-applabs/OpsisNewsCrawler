@@ -62,6 +62,26 @@ public sealed class ReadLaterStore
         SafeFile.WriteAllText(destination, json);
     }
 
+    /// <summary>Portable, static browser bookmark file. No script, tracking resources or automatic navigation.</summary>
+    public void ExportBookmarks(string destination, IReadOnlyList<SavedArticle> rows)
+    {
+        if (string.Equals(Path.GetFullPath(destination), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Choose a destination outside the live saved-article store.");
+        ValidateBackup(rows);
+        var html = new System.Text.StringBuilder("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>OPSIS NewsCrawler</TITLE>\n<H1>OPSIS NewsCrawler</H1>\n<DL><p>\n");
+        foreach (var row in rows)
+        {
+            html.Append("    <DT><A HREF=\"").Append(System.Net.WebUtility.HtmlEncode(row.Url))
+                .Append("\" ADD_DATE=\"").Append(row.SavedAt.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Append("\">").Append(System.Net.WebUtility.HtmlEncode(row.Title)).Append("</A>\n");
+        }
+        html.Append("</DL><p>\n");
+        var output = html.ToString();
+        if (System.Text.Encoding.UTF8.GetByteCount(output) > BackupLimitBytes)
+            throw new InvalidDataException("Bookmark export exceeds its byte limit.");
+        SafeFile.WriteAllText(destination, output);
+    }
+
     public static IReadOnlyList<SavedArticle> ReadBackup(string source)
     {
         var backup = BoundedLocalFile.ReadJson<Backup>(source, BackupLimitBytes);

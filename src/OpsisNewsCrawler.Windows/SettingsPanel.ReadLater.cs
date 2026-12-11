@@ -90,7 +90,21 @@ public sealed partial class SettingsPanel
                 laterStatus.Text=Loc.Pick("Αποτυχία αποθήκευσης αντιγράφου.","Could not save backup.");
             }
         };
-        backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(exportSelected);backupButtons.Controls.Add(importBackup);
+        var bookmarks = new FlatButton { Text=Loc.Pick("Εξαγωγή σελιδοδεικτών HTML","Export bookmarks HTML") };
+        bookmarks.Click+=(_,_)=>{
+            var selected=CheckedLater();
+            if(selected.Count==0){laterStatus.Text=Loc.Pick("Επιλέξτε άρθρα για εξαγωγή.","Select articles to export.");return;}
+            using var dialog = new SaveFileDialog { Filter="HTML (*.html)|*.html", FileName="opsis-news-bookmarks.html", AddExtension=true, DefaultExt="html", OverwritePrompt=true };
+            if(dialog.ShowDialog()!=DialogResult.OK)return;
+            try {
+                host.ReadLater.ExportBookmarks(dialog.FileName,selected);
+                laterStatus.Text=Loc.Pick($"Εξήχθησαν {selected.Count} σελιδοδείκτες.",$"Exported {selected.Count} bookmarks.");
+            }
+            catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
+                laterStatus.Text=Loc.Pick("Αποτυχία εξαγωγής σελιδοδεικτών.","Bookmark export failed.");
+            }
+        };
+        backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(exportSelected);backupButtons.Controls.Add(importBackup);backupButtons.Controls.Add(bookmarks);
         inner.Controls.Add(backupButtons);
 
         laterStatus = new Label { AutoSize = true, Tag = "muted", MaximumSize = new Size(780, 0), Margin = new Padding(0, 6, 0, 0) };
