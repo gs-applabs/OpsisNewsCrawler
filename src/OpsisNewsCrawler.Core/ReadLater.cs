@@ -9,6 +9,26 @@ public sealed record SavedArticle(string Title, string Url, string Source, DateT
 public sealed class ReadLaterStore
 {
     private const int MaxItems = 300;
+
+    /// <summary>Read-only projection of saved articles; no network or disk work.</summary>
+    public static IReadOnlyList<SavedArticle> Query(IEnumerable<SavedArticle> source, string search, int sort)
+    {
+        var words=(search??"").Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        var compare=System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
+        bool Match(string value,string word)=>compare.IndexOf(value??"",word,System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace)>=0;
+        var rows=source.Where(a=>words.All(w=>Match(a.Title,w)||Match(a.Source,w)||Match(a.Url,w)));
+        return (sort switch {
+            1=>rows.OrderBy(a=>a.SavedAt),
+            2=>rows.OrderBy(a=>a.Source,StringComparer.CurrentCultureIgnoreCase).ThenByDescending(a=>a.SavedAt),
+            _=>rows.OrderByDescending(a=>a.SavedAt)
+        }).ToArray();
+    }
+
+    /// <summary>Plain text, not an HTML or executable export.</summary>
+    public static string CopyText(IEnumerable<SavedArticle> rows) =>
+        string.Join(Environment.NewLine+Environment.NewLine,rows
+            .Where(a=>Uri.TryCreate(a.Url,UriKind.Absolute,out var uri) && (uri.Scheme=="http"||uri.Scheme=="https"))
+            .Select(a=>a.Title+Environment.NewLine+a.Source+Environment.NewLine+a.Url));
     private readonly string path;
     private bool saveBlocked;
     private List<SavedArticle> items = new();
