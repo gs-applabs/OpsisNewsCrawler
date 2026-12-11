@@ -76,7 +76,21 @@ public sealed partial class SettingsPanel
                 laterStatus.Text=Loc.Pick("Το αντίγραφο δεν εισήχθη. Η υπάρχουσα λίστα διατηρήθηκε.","Backup not imported. Existing list preserved.");
             }
         };
-        backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(importBackup);
+        var exportSelected = new FlatButton { Text=Loc.Pick("Αντίγραφο επιλεγμένων JSON","Backup selected (JSON)") };
+        exportSelected.Click+=(_,_)=>{
+            var selected=CheckedLater();
+            if(selected.Count==0){laterStatus.Text=Loc.Pick("Δεν επιλέχθηκαν άρθρα.","No articles selected.");return;}
+            using var dialog = new SaveFileDialog { Filter="JSON (*.json)|*.json", FileName="read-later-selection.json", AddExtension=true, DefaultExt="json", OverwritePrompt=true };
+            if(dialog.ShowDialog()!=DialogResult.OK)return;
+            try {
+                host.ReadLater.ExportBackup(dialog.FileName,selected);
+                laterStatus.Text=Loc.Pick($"Αποθηκεύτηκαν {selected.Count} άρθρα.",$"Saved {selected.Count} articles.");
+            }
+            catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
+                laterStatus.Text=Loc.Pick("Αποτυχία αποθήκευσης αντιγράφου.","Could not save backup.");
+            }
+        };
+        backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(exportSelected);backupButtons.Controls.Add(importBackup);
         inner.Controls.Add(backupButtons);
 
         laterStatus = new Label { AutoSize = true, Tag = "muted", MaximumSize = new Size(780, 0), Margin = new Padding(0, 6, 0, 0) };

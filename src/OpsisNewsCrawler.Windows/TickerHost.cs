@@ -444,8 +444,14 @@ public sealed partial class TickerHost : IDisposable
         w.HazardRequested += ShowHazardDetail;
         w.ItemSaveRequested += item =>
         {
-            var added = ReadLater.Add(item);
-            w.ShowToast(Loc.T(added ? "msg.savedLater" : "msg.alreadySaved"));
+            var result = ReadLater.AddDetailed(item);
+            w.ShowToast(result switch
+            {
+                ReadLaterStore.AddResult.Added => Loc.T("msg.savedLater"),
+                ReadLaterStore.AddResult.Duplicate => Loc.T("msg.alreadySaved"),
+                ReadLaterStore.AddResult.Invalid => Loc.Pick("Μη έγκυρο άρθρο.", "Invalid article."),
+                _ => Loc.Pick("Η αποθήκευση απέτυχε.", "Could not save article.")
+            });
         };
         w.ItemMarkReadRequested += item =>
         {

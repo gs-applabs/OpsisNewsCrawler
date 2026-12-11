@@ -49,11 +49,12 @@ public sealed class ReadLaterStore
         }
     }
 
-    public void ExportBackup(string destination)
+    public void ExportBackup(string destination) => ExportBackup(destination, items.ToArray());
+
+    public void ExportBackup(string destination, IReadOnlyList<SavedArticle> rows)
     {
         if (string.Equals(Path.GetFullPath(destination), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Choose a destination outside the live saved-article store.");
-        var rows = items.ToArray();
         ValidateBackup(rows);
         var json = JsonSerializer.Serialize(new Backup(1, rows));
         if (System.Text.Encoding.UTF8.GetByteCount(json) > BackupLimitBytes)
@@ -115,13 +116,20 @@ public sealed class ReadLaterStore
     public bool Contains(string? url) => !string.IsNullOrEmpty(url) && items.Any(i => string.Equals(i.Url, url, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>False when the article (same address) is already in the list.</summary>
-    public bool Add(NewsItem item)
+    public enum AddResult { Added, Duplicate, Invalid, WriteFailed }
+
+    public bool Add(NewsItem item) => AddDetailed(item) == AddResult.Added;
+
+    public AddResult AddDetailed(NewsItem item)
     {
-        if (string.IsNullOrWhiteSpace(item.Url) || Contains(item.Url)) return false;
+        var row = new SavedArticle(item.Title, item.Url, item.Source, DateTimeOffset.Now);
+        try { ValidateBackup(new[] { row }); }
+        catch (InvalidDataException) { return AddResult.Invalid; }
+        if (Contains(item.Url)) return AddResult.Duplicate;
         var next = items.ToList();
-        next.Insert(0, new SavedArticle(item.Title, item.Url, item.Source, DateTimeOffset.Now));
+        next.Insert(0, row);
         if (next.Count > MaxItems) next.RemoveRange(MaxItems, next.Count - MaxItems);
-        return TryCommit(next);
+        return TryCommit(next) ? AddResult.Added : AddResult.WriteFailed;
     }
 
     public void Remove(IEnumerable<string> urls) => TryRemove(urls);

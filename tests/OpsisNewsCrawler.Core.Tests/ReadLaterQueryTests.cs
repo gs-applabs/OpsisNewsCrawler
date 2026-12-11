@@ -38,6 +38,29 @@ public class ReadLaterQueryTests
         } finally {Directory.Delete(dir,true);}
     }
  
+    [Fact] public void SelectedBackupAndDetailedAddResultsPreserveLiveStore()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            var path=Path.Combine(dir,"saved.json");
+            var store=new ReadLaterStore(path);
+            var first=new NewsItem("one","https://example.org/a","source",DateTimeOffset.Now);
+            var second=new NewsItem("two","https://example.org/b","source",DateTimeOffset.Now);
+            Assert.Equal(ReadLaterStore.AddResult.Added,store.AddDetailed(first));
+            Assert.Equal(ReadLaterStore.AddResult.Duplicate,store.AddDetailed(first));
+            Assert.Equal(ReadLaterStore.AddResult.Invalid,store.AddDetailed(first with {Url="file:///C:/test"}));
+            Assert.Equal(ReadLaterStore.AddResult.Added,store.AddDetailed(second));
+            var selected=Path.Combine(dir,"selected.json");
+            store.ExportBackup(selected,store.Items.Where(x=>x.Url==first.Url).ToArray());
+            Assert.Equal(first.Url,Assert.Single(ReadLaterStore.ReadBackup(selected)).Url);
+            Assert.Equal(2,store.Items.Count);
+            File.Delete(path);Directory.CreateDirectory(path);
+            Assert.Equal(ReadLaterStore.AddResult.WriteFailed,store.AddDetailed(first with {Url="https://example.org/c"}));
+            Assert.Equal(2,store.Items.Count);
+        } finally {Directory.Delete(dir,true);}
+    }
+
     [Fact] public void RemovalCommitsBeforeNotificationAndPreservesMemoryOnWriteFailure()
     {
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
