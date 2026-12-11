@@ -84,7 +84,7 @@ public static class WeatherAlerts
                 offset = TimeSpan.FromSeconds(seconds);
             }
 
-            if (!hourly.TryGetProperty("time", out var timeArray) || timeArray.ValueKind != JsonValueKind.Array) return null;
+            if (!hourly.TryGetProperty("time", out var timeArray) || timeArray.ValueKind != JsonValueKind.Array || timeArray.GetArrayLength() is < 1 or > 12) return null;
             var times = new List<DateTimeOffset>();
             foreach (var e in timeArray.EnumerateArray())
             {
@@ -109,6 +109,9 @@ public static class WeatherAlerts
             var gusts = Numbers("wind_gusts_10m");
             var rawCodes = Numbers("weather_code");
             if (temperature is null || precipitation is null || gusts is null || rawCodes is null) return null;
+            // A completely missing observation category is not a valid all-clear forecast.
+            if (!temperature.Any(double.IsFinite) || !precipitation.Any(d => double.IsFinite(d) && d >= 0) ||
+                !gusts.Any(d => double.IsFinite(d) && d >= 0) || !rawCodes.Any(d => d >= 0 && d <= 99 && d == Math.Truncate(d))) return null;
             var codes = rawCodes.Select(d => d >= 0 && d <= 99 && d == Math.Truncate(d) ? (int)d : 0).ToList();
             return Evaluate(times, temperature, precipitation, gusts, codes);
         }

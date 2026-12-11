@@ -63,6 +63,18 @@ public class WeatherAlertsTests
     }
 
     [Fact]
+    public void ForecastMustContainUsableObservationsWithinRequestedHorizon()
+    {
+        string Json(int n, bool missing) => System.Text.Json.JsonSerializer.Serialize(new { hourly = new {
+            time = Hours(n).Select(h => h.ToString("yyyy-MM-ddTHH:mm")).ToArray(),
+            temperature_2m = Enumerable.Repeat<double?>(missing ? null : 20, n),
+            precipitation = Enumerable.Repeat(0, n), wind_gusts_10m = Enumerable.Repeat(20, n), weather_code = Enumerable.Repeat(1, n) } });
+        Assert.Null(WeatherAlerts.ParseAndEvaluate(Json(13, false)));
+        Assert.Null(WeatherAlerts.ParseAndEvaluate(Json(12, true)));
+        Assert.Empty(WeatherAlerts.ParseAndEvaluate(Json(12, false))!);
+    }
+
+    [Fact]
     public void Parse_ReadsOpenMeteoAnswer()
     {
         const string json = "{\"utc_offset_seconds\":10800,\"hourly\":{\"time\":[\"2026-10-19T09:00\",\"2026-10-19T10:00\"],\"temperature_2m\":[20,21],\"precipitation\":[0,15],\"wind_gusts_10m\":[10,20],\"weather_code\":[1,3]}}";
