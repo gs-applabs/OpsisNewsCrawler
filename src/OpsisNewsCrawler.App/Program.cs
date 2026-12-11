@@ -16,6 +16,7 @@ internal static class Program
         if (args.Length > 0 && args[0] == "--installer-intro")
         {
             ApplicationConfiguration.Initialize();
+            using var introRunning = new Mutex(true, @"Local\OpsisNewsCrawler.InstallerIntro");
             Application.Run(new InstallerIntro(args.Length > 1 ? args[1] : "english"));
             return 0;
         }
@@ -205,6 +206,13 @@ internal static class Program
         var mutexName = configArgAt >= 0 && configArgAt + 1 < args.Length
             ? "OpsisNewsCrawler.SingleInstance." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(args[configArgAt + 1]).ToLowerInvariant())))[..16]
             : "OpsisNewsCrawler.SingleInstance";
+        // While the installer intro plays the program does not open (the intro process holds this mutex until it ends).
+        if (Mutex.TryOpenExisting(@"Local\OpsisNewsCrawler.InstallerIntro", out var intro))
+            using (intro)
+            {
+                try { if (intro.WaitOne(TimeSpan.FromSeconds(30))) intro.ReleaseMutex(); }
+                catch (AbandonedMutexException) { intro.ReleaseMutex(); }
+            }
         using var singleInstance = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {
