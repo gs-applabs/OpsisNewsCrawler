@@ -56,7 +56,7 @@ public sealed partial class SettingsPanel
                 host.ReadLater.ExportBackup(dialog.FileName);
                 laterStatus.Text=Loc.Pick("Το αντίγραφο ασφαλείας αποθηκεύτηκε.","Backup saved.");
             }
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
+            catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
                 laterStatus.Text=Loc.Pick("Αποτυχία αποθήκευσης αντιγράφου.","Could not save backup.");
             }
         };
@@ -72,7 +72,7 @@ public sealed partial class SettingsPanel
                 laterStatus.Text=Loc.Pick($"Προστέθηκαν {result.Added}, διπλότυπα {result.Duplicates}, εκτός ορίου {result.CapacitySkipped}.",
                     $"Added {result.Added}, duplicates {result.Duplicates}, over capacity {result.CapacitySkipped}.");
             }
-            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
+            catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
                 laterStatus.Text=Loc.Pick("Το αντίγραφο δεν εισήχθη. Η υπάρχουσα λίστα διατηρήθηκε.","Backup not imported. Existing list preserved.");
             }
         };
