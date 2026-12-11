@@ -233,7 +233,8 @@ internal static class Program
             });
 
         var configAt = Array.IndexOf(args, "--config");
-        using var host = new TickerHost(configAt >= 0 && configAt + 1 < args.Length ? args[configAt + 1] : null);
+        using var host = new TickerHost(configAt >= 0 && configAt + 1 < args.Length ? args[configAt + 1] : null,
+            null, false, false, configAt < 0 ? InstallChecks.ApplyStartupHandoff : null);
         var settings = new Lazy<SettingsForm>(() => new SettingsForm(host));
         using var context = new ApplicationContext();
         host.Window.FormClosed += (_, _) => context.ExitThread();

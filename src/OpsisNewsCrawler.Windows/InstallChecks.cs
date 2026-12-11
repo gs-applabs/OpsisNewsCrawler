@@ -14,19 +14,7 @@ public static class InstallChecks
         if (host.HostedByOpsis || (WinRegistry.Current is WinRegistry { IsIsolated: true })) return;
         try
         {
-            // The setup writes the user's wish "Start with Windows" into first-run.json; the per-user Run value is written here, in the user's own context.
-            if (host.Config.StartWithWindowsRequested)
-            {
-                StartupRegistration.Set(true);
-                var actual = WinRegistry.Current.GetString(UserHive.CurrentUser, InstallMigration.RunKey, InstallMigration.RunValue);
-                var expected = Environment.ProcessPath;
-                if (!string.IsNullOrEmpty(expected) && string.Equals(actual, "\"" + expected + "\"", StringComparison.OrdinalIgnoreCase))
-                {
-                    host.AcknowledgeStartupRegistration();
-                    Log.Write("Startup handoff: registered and acknowledged.");
-                }
-                else Log.Write("Startup handoff: registration not confirmed; retained for retry.");
-            }
+            ApplyStartupHandoff(host.Config, host.AcknowledgeStartupRegistration);
             if (UpdateResultLog.TakeUnseenFailure() is { } failed)
                 MessageBox.Show(Loc.T("upd.lastFailed", failed.Version, $"{failed.Message} ({failed.ExitCode})", AboutTexts.Version), Loc.T("upd.confirmTitle"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             else if (UpdateResultLog.Last() is { Failed: false })
@@ -50,6 +38,25 @@ public static class InstallChecks
         {
             Log.Write($"install check failed: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    // Called by the standalone entry point immediately after reading settings,
+    // before constructing the ticker windows. The normal install check retries
+    // if registry writes were not confirmed. No hosted or isolated writes.
+    public static void ApplyStartupHandoff(AppConfig config, Action acknowledge)
+    {
+        if (WinRegistry.Current is WinRegistry { IsIsolated: true } || !config.StartWithWindowsRequested) return;
+        var expected = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(expected) ||
+            !StartupRegistration.ProgramFilesDirectories().Any(d => InstallMigration.IsInside(expected, d))) return;
+        StartupRegistration.Set(true);
+        var actual = WinRegistry.Current.GetString(UserHive.CurrentUser, InstallMigration.RunKey, InstallMigration.RunValue);
+        if (string.Equals(actual, "\"" + expected + "\"", StringComparison.OrdinalIgnoreCase))
+        {
+            acknowledge();
+            Log.Write("Startup handoff: registered and acknowledged.");
+        }
+        else Log.Write("Startup handoff: registration not confirmed; retained for retry.");
     }
 
     private static void TryDelete(string path)

@@ -344,6 +344,10 @@ public sealed partial class TickerHost : IDisposable
     // hotkey or replace the host's language. Preserve the existing constructor.
     public TickerHost(string? configPath, Func<IntPtr, bool>? hostWindowDetector,
         bool hostedByOpsis, bool languageFollowsHost)
+        : this(configPath, hostWindowDetector, hostedByOpsis, languageFollowsHost, null) { }
+
+    public TickerHost(string? configPath, Func<IntPtr, bool>? hostWindowDetector,
+        bool hostedByOpsis, bool languageFollowsHost, Action<AppConfig, Action>? earlyStartupHandoff)
     {
         HostedByOpsis = hostedByOpsis;
         LanguageFollowsHost = languageFollowsHost;
@@ -352,6 +356,7 @@ public sealed partial class TickerHost : IDisposable
         lifetimeToken = cts.Token;
         OpsisNewsCrawler.Plugin.Abstractions.PluginFeeds.Changed += OnPluginFeedsChanged;
         Config = AppConfig.Load(this.configPath);
+        if (!HostedByOpsis) earlyStartupHandoff?.Invoke(Config, AcknowledgeStartupRegistration);
 
         State.SetMode(Config.Mode);
         Theme.SetMode(Config.ThemeMode, Config.OpacityPercent / 100.0, Config.ThemeFollowAccent);
