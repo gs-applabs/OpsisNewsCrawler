@@ -46,6 +46,23 @@ public sealed class P2PriceAlertsTests
         Assert.True(rule.Fired);
     }
 
+    [Fact] public void DelayedOlderRefreshCannotRearmOrFireAndClonePreservesWatermark()
+    {
+        var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);
+        var now=DateTimeOffset.UtcNow;
+        var rule=new PriceAlert {Source=instrument.Source,Code=instrument.Code,Threshold=100};
+        var latest=new MarketQuote("ABC","A",110,null,now);
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,latest)}));
+        var clone=rule.Clone();
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{clone},new[]{(instrument,latest with{Price=80,AsOf=now.AddMinutes(-1)})}));
+        Assert.True(clone.Fired);
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{clone},new[]{(instrument,latest with{Price=80,AsOf=now.AddSeconds(1)})}));
+        Assert.False(clone.Fired);
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{clone},new[]{(instrument,latest)}));
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{clone},new[]{(instrument,latest with{AsOf=now.AddSeconds(2)})}));
+        Assert.DoesNotContain("LastObservationAt",System.Text.Json.JsonSerializer.Serialize(clone));
+    }
+
     [Fact] public void DecimalRearmMarginRemainsExactForLargePrices()
     {
         var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);

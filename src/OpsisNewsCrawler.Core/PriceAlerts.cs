@@ -25,10 +25,14 @@ public sealed class PriceAlert
     [JsonIgnore]
     public bool Fired { get; set; }
 
+    // Session-local high-water mark: a delayed older provider response cannot re-arm or fire a rule.
+    [JsonIgnore]
+    public DateTimeOffset? LastObservationAt { get; set; }
+
     public PriceAlert Clone() => new()
     {
         Source = Source, Code = Code, Market = Market, Label = Label, Above = Above, Threshold = Threshold,
-        Enabled = Enabled, Fired = Fired, Metric = Metric, RearmMargin = RearmMargin, MaxAgeMinutes = MaxAgeMinutes
+        Enabled = Enabled, Fired = Fired, Metric = Metric, RearmMargin = RearmMargin, MaxAgeMinutes = MaxAgeMinutes, LastObservationAt = LastObservationAt
     };
 
     public bool Matches(QuoteInstrument instrument) =>
@@ -73,6 +77,8 @@ public static class PriceAlertCheck
             var observed = alert.Metric == "changePercent" ? quote.ChangePercent : quote.Price;
             if (observed is null) continue; // missing data must not re-arm an already fired rule
             if (alert.Metric != "changePercent" && observed.Value <= 0) continue; // a zero or negative price is bad data: it must neither fire a "below" rule nor re-arm one
+            if (alert.LastObservationAt is DateTimeOffset previous && quote.AsOf < previous) continue;
+            alert.LastObservationAt = quote.AsOf;
             var passed = alert.Above ? observed.Value >= alert.Threshold : observed.Value <= alert.Threshold;
             if (passed && !alert.Fired)
             {
