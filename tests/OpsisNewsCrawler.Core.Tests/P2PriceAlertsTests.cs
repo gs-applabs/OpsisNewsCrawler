@@ -46,6 +46,20 @@ public sealed class P2PriceAlertsTests
         Assert.True(rule.Fired);
     }
 
+    [Fact] public void DecimalRearmMarginRemainsExactForLargePrices()
+    {
+        var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);
+        const decimal threshold=1000000000000000000000000m;
+        var rule=new PriceAlert {Source=instrument.Source,Code=instrument.Code,Threshold=threshold,RearmMargin=1m};
+        var quote=new MarketQuote("ABC","A",threshold,null,DateTimeOffset.UtcNow);
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote)}));
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{Price=threshold-0.1m})}));
+        Assert.True(rule.Fired);
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{Price=threshold-1m})}));
+        Assert.False(rule.Fired);
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote)}));
+    }
+
     [Fact] public void PercentChangeAlertFiresOnlyOnKnownValueAndRearms()
     {
         var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);

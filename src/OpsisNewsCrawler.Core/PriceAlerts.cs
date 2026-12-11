@@ -82,9 +82,12 @@ public static class PriceAlertCheck
             else if (!passed)
             {
                 var margin = Math.Clamp(alert.RearmMargin, 0m, 1_000_000m);
-                // Compare distances without adding a margin to potentially extreme thresholds.
-                if (margin == 0 || (alert.Above ? (double)alert.Threshold - (double)observed.Value :
-                    (double)observed.Value - (double)alert.Threshold) >= (double)margin) alert.Fired = false;
+                // The distance is positive here; preserve decimal precision even
+                // for large quotes. Overflow means it exceeds every allowed margin.
+                bool farEnough;
+                try { farEnough = (alert.Above ? alert.Threshold - observed.Value : observed.Value - alert.Threshold) >= margin; }
+                catch (OverflowException) { farEnough = true; }
+                if (farEnough) alert.Fired = false;
             }
         }
         return hits;
