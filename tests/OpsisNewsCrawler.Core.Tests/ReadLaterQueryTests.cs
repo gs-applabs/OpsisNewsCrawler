@@ -7,8 +7,8 @@ public class ReadLaterQueryTests
         new(title,url,source,new DateTimeOffset(2026,1,day,0,0,0,TimeSpan.Zero));
     [Fact] public void SearchAcrossFieldsAndSortWithoutMutatingSavedList()
     {
-        var rows=new[]{A("Markets","B",2),A("Market update","A",3),A("Weather","C",1)};
-        Assert.Equal("Market update",Assert.Single(ReadLaterStore.Query(rows,"market A",0)).Title);
+        var rows=new[]{A("Markets","BetaWire",2),A("Market update","AlphaWire",3),A("Weather","GammaWire",1)};
+        Assert.Equal("Market update",Assert.Single(ReadLaterStore.Query(rows,"market alphawire",0)).Title);
         Assert.Equal(new[]{"Weather","Markets","Market update"},ReadLaterStore.Query(rows,"",1).Select(a=>a.Title));
         Assert.Equal(new[]{"Market update","Markets","Weather"},ReadLaterStore.Query(rows,"",2).Select(a=>a.Title));
         Assert.Equal("Markets",rows[0].Title);
