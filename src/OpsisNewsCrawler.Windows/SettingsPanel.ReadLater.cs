@@ -46,7 +46,7 @@ public sealed partial class SettingsPanel
         };
         buttons.Controls.Add(none);buttons.Controls.Add(copy);
         inner.Controls.Add(buttons);
-        var backupButtons = new FlowLayoutPanel { AutoSize=true, WrapContents=true };
+        var backupButtons = new FlowLayoutPanel { AutoSize=true, WrapContents=true, MaximumSize=new Size(740,0) };
         var exportBackup = new FlatButton { Text=Loc.Pick("Αντίγραφο ασφαλείας JSON","Backup all (JSON)") };
         var importBackup = new FlatButton { Text=Loc.Pick("Εισαγωγή αντιγράφου","Import backup") };
         exportBackup.Click+=(_,_)=>{
