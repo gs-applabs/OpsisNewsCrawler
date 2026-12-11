@@ -118,19 +118,20 @@ public sealed class ReadLaterStore
     public bool Add(NewsItem item)
     {
         if (string.IsNullOrWhiteSpace(item.Url) || Contains(item.Url)) return false;
-        items.Insert(0, new SavedArticle(item.Title, item.Url, item.Source, DateTimeOffset.Now));
-        if (items.Count > MaxItems) items.RemoveRange(MaxItems, items.Count - MaxItems);
-        Save();
-        Changed?.Invoke();
-        return true;
+        var next = items.ToList();
+        next.Insert(0, new SavedArticle(item.Title, item.Url, item.Source, DateTimeOffset.Now));
+        if (next.Count > MaxItems) next.RemoveRange(MaxItems, next.Count - MaxItems);
+        return TryCommit(next);
     }
 
-    public void Remove(IEnumerable<string> urls)
+    public void Remove(IEnumerable<string> urls) => TryRemove(urls);
+
+    // Keep the existing API; callers that display feedback can inspect persistence.
+    public bool TryRemove(IEnumerable<string> urls)
     {
         var set = new HashSet<string>(urls, StringComparer.OrdinalIgnoreCase);
-        if (items.RemoveAll(i => set.Contains(i.Url)) == 0) return;
-        Save();
-        Changed?.Invoke();
+        var next = items.Where(i => !set.Contains(i.Url)).ToList();
+        return next.Count == items.Count || TryCommit(next);
     }
 
     private void Load()
@@ -151,16 +152,20 @@ public sealed class ReadLaterStore
         }
     }
 
-    private void Save()
+    private bool TryCommit(List<SavedArticle> next)
     {
-        if (saveBlocked) return;
+        if (saveBlocked) return false;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            SafeFile.WriteAllText(path, JsonSerializer.Serialize(items));
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            SafeFile.WriteAllText(path, JsonSerializer.Serialize(next));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            return false;
         }
+        items = next;
+        Changed?.Invoke();
+        return true;
     }
 }

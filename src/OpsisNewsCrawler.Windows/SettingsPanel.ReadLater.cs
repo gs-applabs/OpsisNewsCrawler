@@ -88,7 +88,15 @@ public sealed partial class SettingsPanel
         {
             foreach (var a in CheckedLater().Take(20)) OpenInBrowser(a.Url);
         };
-        remove.Click += (_, _) => host.ReadLater.Remove(CheckedLater().Select(a => a.Url));
+        remove.Click += (_, _) =>
+        {
+            var selected = CheckedLater();
+            if(selected.Count==0)return;
+            if(MessageBox.Show(Loc.Pick($"Διαγραφή {selected.Count} επιλεγμένων άρθρων;", $"Remove {selected.Count} selected articles?"),
+                L("tab.readLater"),MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+            if(!host.ReadLater.TryRemove(selected.Select(a=>a.Url)))
+                laterStatus.Text=Loc.Pick("Η διαγραφή δεν αποθηκεύτηκε. Η λίστα διατηρήθηκε.","Removal could not be saved. Existing list preserved.");
+        };
         all.Click += (_, _) =>
         {
             for (var i = 0; i < laterShown.Count; i++) laterList.SetChecked(i, true);

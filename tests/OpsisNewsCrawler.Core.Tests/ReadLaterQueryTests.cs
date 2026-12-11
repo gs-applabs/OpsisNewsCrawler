@@ -37,6 +37,25 @@ public class ReadLaterQueryTests
             Assert.Equal(2,second.Items.Count);
         } finally {Directory.Delete(dir,true);}
     }
+ 
+    [Fact] public void RemovalCommitsBeforeNotificationAndPreservesMemoryOnWriteFailure()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            var path=Path.Combine(dir,"saved.json");
+            var store=new ReadLaterStore(path);
+            store.MergeBackup(new[]{A("first","source",1,"https://example.org/a"),A("second","source",2,"https://example.org/b")});
+            int events=0; store.Changed+=()=>events++;
+            File.Delete(path);Directory.CreateDirectory(path);
+            Assert.False(store.TryRemove(new[]{"https://example.org/a"}));
+            Assert.Equal(2,store.Items.Count);Assert.Equal(0,events);
+            Directory.Delete(path);
+            Assert.True(store.TryRemove(new[]{"https://example.org/a"}));
+            Assert.Single(store.Items);Assert.Equal(1,events);
+            Assert.Equal("second",Assert.Single(new ReadLaterStore(path).Items).Title);
+        } finally {Directory.Delete(dir,true);}
+    }
 
     [Fact] public void FullStorePreservesEveryExistingArticleAndFailedWritePreservesMemory()
     {
