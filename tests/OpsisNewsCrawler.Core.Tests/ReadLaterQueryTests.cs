@@ -18,4 +18,43 @@ public class ReadLaterQueryTests
         var text=ReadLaterStore.CopyText(new[]{A("good","source",1),A("bad","source",2,"file:///C:/test")});
         Assert.Contains("https://example.org/",text);Assert.DoesNotContain("file:",text);Assert.DoesNotContain("bad",text);
     }
+
+    [Fact] public void BackupRoundTripMergesWithoutOverwritingExistingAndPersists()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            var first=new ReadLaterStore(Path.Combine(dir,"first.json"));
+            first.MergeBackup(new[]{A("original","one",1,"https://example.org/a"),A("new","two",2,"https://example.org/b")});
+            var backup=Path.Combine(dir,"backup.json");first.ExportBackup(backup);
+            var secondPath=Path.Combine(dir,"second.json");
+            var second=new ReadLaterStore(secondPath);
+            second.MergeBackup(new[]{A("keep","existing",3,"https://example.org/a")});
+            var result=second.MergeBackup(ReadLaterStore.ReadBackup(backup));
+            Assert.Equal(new ReadLaterStore.ImportResult(1,1,0),result);
+            Assert.Equal(new[]{"keep","new"},new ReadLaterStore(secondPath).Items.Select(a=>a.Title));
+            Assert.Throws<InvalidDataException>(()=>second.MergeBackup(new[]{A("bad","",1,"file:///C:/test")}));
+            Assert.Equal(2,second.Items.Count);
+        } finally {Directory.Delete(dir,true);}
+    }
+
+    [Fact] public void FullStorePreservesEveryExistingArticleAndFailedWritePreservesMemory()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            var path=Path.Combine(dir,"saved.json");
+            var store=new ReadLaterStore(path);
+            store.MergeBackup(Enumerable.Range(0,299).Select(i=>A("saved","source",1,$"https://example.org/{i}")).ToArray());
+            var result=store.MergeBackup(new[]{A("new","source",2,"https://example.org/new"),A("overflow","source",1,"https://example.org/overflow")});
+            Assert.Equal(new ReadLaterStore.ImportResult(1,0,1),result);
+            Assert.Equal(300,store.Items.Count);
+            Assert.Contains(store.Items,a=>a.Url=="https://example.org/0");
+            var failedPath=Path.Combine(dir,"blocked.json");var failed=new ReadLaterStore(failedPath);
+            Directory.CreateDirectory(failedPath);
+            var error=Record.Exception(()=>failed.MergeBackup(new[]{A("new","source",1)}));
+            Assert.True(error is IOException or UnauthorizedAccessException);
+            Assert.Empty(failed.Items);
+        } finally {Directory.Delete(dir,true);}
+    }
 }

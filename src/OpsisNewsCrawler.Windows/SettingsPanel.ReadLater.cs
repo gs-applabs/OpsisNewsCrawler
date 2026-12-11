@@ -46,6 +46,39 @@ public sealed partial class SettingsPanel
         };
         buttons.Controls.Add(none);buttons.Controls.Add(copy);
         inner.Controls.Add(buttons);
+        var backupButtons = new FlowLayoutPanel { AutoSize=true, WrapContents=true };
+        var exportBackup = new FlatButton { Text=Loc.Pick("Αντίγραφο ασφαλείας JSON","Backup all (JSON)") };
+        var importBackup = new FlatButton { Text=Loc.Pick("Εισαγωγή αντιγράφου","Import backup") };
+        exportBackup.Click+=(_,_)=>{
+            using var dialog = new SaveFileDialog { Filter="JSON (*.json)|*.json", FileName="read-later-backup.json", AddExtension=true, DefaultExt="json", OverwritePrompt=true };
+            if(dialog.ShowDialog()!=DialogResult.OK)return;
+            try {
+                host.ReadLater.ExportBackup(dialog.FileName);
+                laterStatus.Text=Loc.Pick("Το αντίγραφο ασφαλείας αποθηκεύτηκε.","Backup saved.");
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
+                laterStatus.Text=Loc.Pick("Αποτυχία αποθήκευσης αντιγράφου.","Could not save backup.");
+            }
+        };
+        importBackup.Click+=(_,_)=>{
+            using var dialog = new OpenFileDialog { Filter="JSON (*.json)|*.json", CheckFileExists=true, Multiselect=false };
+            if(dialog.ShowDialog()!=DialogResult.OK)return;
+            try {
+                var rows=ReadLaterStore.ReadBackup(dialog.FileName);
+                if(MessageBox.Show(Loc.Pick($"Εισαγωγή {rows.Count} άρθρων χωρίς διαγραφή των υπαρχόντων;",
+                    $"Merge {rows.Count} articles without deleting existing ones?"), L("tab.readLater"),
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question)!=DialogResult.Yes)return;
+                var result=host.ReadLater.MergeBackup(rows);
+                laterStatus.Text=Loc.Pick($"Προστέθηκαν {result.Added}, διπλότυπα {result.Duplicates}, εκτός ορίου {result.CapacitySkipped}.",
+                    $"Added {result.Added}, duplicates {result.Duplicates}, over capacity {result.CapacitySkipped}.");
+            }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
+                laterStatus.Text=Loc.Pick("Το αντίγραφο δεν εισήχθη. Η υπάρχουσα λίστα διατηρήθηκε.","Backup not imported. Existing list preserved.");
+            }
+        };
+        backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(importBackup);
+        inner.Controls.Add(backupButtons);
+
         laterStatus = new Label { AutoSize = true, Tag = "muted", MaximumSize = new Size(780, 0), Margin = new Padding(0, 6, 0, 0) };
         inner.Controls.Add(laterStatus);
         card.Controls.Add(inner);

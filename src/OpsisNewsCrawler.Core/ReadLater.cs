@@ -29,6 +29,71 @@ public sealed class ReadLaterStore
         string.Join(Environment.NewLine+Environment.NewLine,rows
             .Where(a=>Uri.TryCreate(a.Url,UriKind.Absolute,out var uri) && (uri.Scheme=="http"||uri.Scheme=="https"))
             .Select(a=>a.Title+Environment.NewLine+a.Source+Environment.NewLine+a.Url));
+    // Portable backup uses the existing store and atomic writer, never a second history.
+    private const int BackupLimitBytes = 16 * 1024 * 1024;
+    public sealed record Backup(int Version, IReadOnlyList<SavedArticle> Articles);
+    public sealed record ImportResult(int Added, int Duplicates, int CapacitySkipped);
+
+    private static void ValidateBackup(IReadOnlyList<SavedArticle>? rows)
+    {
+        if (rows is null || rows.Count > MaxItems)
+            throw new InvalidDataException("Invalid saved-article backup size.");
+        foreach (var row in rows)
+        {
+            if (row is null || row.Title is null || row.Source is null || row.Url is null ||
+                row.Title.Length > 8192 || row.Source.Length > 2048 || row.Url.Length > 8192 ||
+                !Uri.TryCreate(row.Url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                string.IsNullOrEmpty(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo))
+                throw new InvalidDataException("Invalid saved article in backup.");
+        }
+    }
+
+    public void ExportBackup(string destination)
+    {
+        if (string.Equals(Path.GetFullPath(destination), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Choose a destination outside the live saved-article store.");
+        var rows = items.ToArray();
+        ValidateBackup(rows);
+        var json = JsonSerializer.Serialize(new Backup(1, rows));
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > BackupLimitBytes)
+            throw new InvalidDataException("Saved-article backup exceeds its byte limit.");
+        SafeFile.WriteAllText(destination, json);
+    }
+
+    public static IReadOnlyList<SavedArticle> ReadBackup(string source)
+    {
+        var backup = BoundedLocalFile.ReadJson<Backup>(source, BackupLimitBytes);
+        if (backup is null || backup.Version != 1)
+            throw new InvalidDataException("Unsupported saved-article backup.");
+        ValidateBackup(backup.Articles);
+        return backup.Articles.ToArray();
+    }
+
+    // Merge is non-destructive: existing items always win, no existing article is
+    // evicted at capacity, and memory is updated only after the disk write commits.
+    public ImportResult MergeBackup(IReadOnlyList<SavedArticle> rows)
+    {
+        ValidateBackup(rows);
+        var next = items.ToList();
+        var seen = items.Select(a => a.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int added = 0, duplicates = 0, skipped = 0;
+        foreach (var row in rows.OrderByDescending(a => a.SavedAt))
+        {
+            if (!seen.Add(row.Url)) { duplicates++; continue; }
+            if (next.Count >= MaxItems) { skipped++; continue; }
+            next.Add(row); added++;
+        }
+        if (added == 0) return new(added, duplicates, skipped);
+        if (saveBlocked) throw new IOException("Saved-article persistence is blocked.");
+        next = next.OrderByDescending(a => a.SavedAt).ToList();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        SafeFile.WriteAllText(path, JsonSerializer.Serialize(next));
+        items = next;
+        Changed?.Invoke();
+        return new(added, duplicates, skipped);
+    }
+
     private readonly string path;
     private bool saveBlocked;
     private List<SavedArticle> items = new();
