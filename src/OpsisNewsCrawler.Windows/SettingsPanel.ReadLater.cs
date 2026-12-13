@@ -8,22 +8,39 @@ public sealed partial class SettingsPanel
 {
     private TextBox? laterSearch;
     private ComboBox? laterSort;
+    private ComboBox? laterSource, laterAge;
+    private string[] laterSourceNames = Array.Empty<string>();
+    private bool updatingLaterFilters;
     private Control BuildReadLater()
     {
         var page = NewPage(out var flow);
         flow.Controls.Add(Note(L("note.readLater"), 700));
         var card = new FlatCard(L("tab.readLater"));
         var inner = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        var filters = new FlowLayoutPanel { AutoSize=true, WrapContents=true };
+        var filters = new FlowLayoutPanel { AutoSize=true, WrapContents=true, MaximumSize=new Size(740,0) };
         laterSearch = new TextBox { Width=285, MaxLength=200, PlaceholderText=Loc.Pick("Αναζήτηση τίτλου, πηγής ή URL","Search title, source or URL"),
             AccessibleName=Loc.Pick("Αναζήτηση αποθηκευμένων ειδήσεων","Search saved articles") };
         laterSort = new ComboBox { Width=185, DropDownStyle=ComboBoxStyle.DropDownList,
             AccessibleName=Loc.Pick("Ταξινόμηση","Sort order") };
-        laterSort.Items.AddRange(new object[]{Loc.Pick("Νεότερα πρώτα","Newest first"),Loc.Pick("Παλαιότερα πρώτα","Oldest first"),Loc.Pick("Κατά πηγή","By source")});
+        laterSort.Items.AddRange(new object[]{Loc.Pick("Νεότερα πρώτα","Newest first"),Loc.Pick("Παλαιότερα πρώτα","Oldest first"),Loc.Pick("Κατά πηγή","By source"),Loc.Pick("Κατά τίτλο","By title")});
         laterSort.SelectedIndex=0;
         filters.Controls.Add(laterSearch);filters.Controls.Add(laterSort);
+        laterSource = new ComboBox { Width=230, DropDownStyle=ComboBoxStyle.DropDownList,
+            AccessibleName=Loc.Pick("Φίλτρο πηγής","Source filter") };
+        laterSourceNames=Array.Empty<string>();
+        laterSource.Items.Add(Loc.Pick("Όλες οι πηγές","All sources"));laterSource.SelectedIndex=0;
+        laterAge = new ComboBox { Width=175, DropDownStyle=ComboBoxStyle.DropDownList,
+            AccessibleName=Loc.Pick("Ημερομηνία αποθήκευσης","Saved date filter") };
+        laterAge.Items.AddRange(new object[]{Loc.Pick("Όλες οι ημερομηνίες","All dates"),Loc.Pick("Τελευταίες 7 ημέρες","Last 7 days"),Loc.Pick("Τελευταίες 30 ημέρες","Last 30 days")});
+        laterAge.SelectedIndex=0;
+        filters.Controls.Add(laterSource);filters.Controls.Add(laterAge);
         var clear = new FlatButton { Text=Loc.Pick("Καθαρισμός","Clear") };
-        clear.Click+=(_,_)=>laterSearch.Clear();filters.Controls.Add(clear);
+        clear.Click+=(_,_)=>{
+            updatingLaterFilters=true;
+            try {laterSearch.Clear();laterSort.SelectedIndex=0;laterSource.SelectedIndex=0;laterAge.SelectedIndex=0;}
+            finally {updatingLaterFilters=false;}
+            RefreshReadLater();
+        };filters.Controls.Add(clear);
         inner.Controls.Add(filters);
         laterList = new FlatList { Width = 740, Height = 320 };
         laterList.SetShowChecks(true);
@@ -133,6 +150,8 @@ public sealed partial class SettingsPanel
         laterShown = new();
         laterSearch.TextChanged+=(_,_)=>RefreshReadLater();
         laterSort.SelectedIndexChanged+=(_,_)=>RefreshReadLater();
+        laterSource.SelectedIndexChanged+=(_,_)=>RefreshReadLater();
+        laterAge.SelectedIndexChanged+=(_,_)=>RefreshReadLater();
         return page;
     }
 
@@ -152,8 +171,24 @@ public sealed partial class SettingsPanel
 
     private void RefreshReadLater()
     {
-        if (IsDisposed || Disposing || !PageVisible("readLater") || laterList is null || laterList.IsDisposed) return;
-        var next = ReadLaterStore.Query(host.ReadLater.Items,laterSearch?.Text??"",laterSort?.SelectedIndex??0).ToList();
+        if (updatingLaterFilters || IsDisposed || Disposing || !PageVisible("readLater") || laterList is null || laterList.IsDisposed) return;
+        var items=host.ReadLater.Items;
+        string? selectedSource=laterSource is {SelectedIndex: >0} && laterSource.SelectedIndex<=laterSourceNames.Length
+            ?laterSourceNames[laterSource.SelectedIndex-1]:null;
+        var sources=items.Select(a=>a.Source).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(a=>a,StringComparer.CurrentCultureIgnoreCase).ToArray();
+        if(laterSource is not null && !laterSourceNames.SequenceEqual(sources,StringComparer.OrdinalIgnoreCase)){
+            updatingLaterFilters=true;
+            try {
+                laterSourceNames=sources;laterSource.Items.Clear();laterSource.Items.Add(Loc.Pick("Όλες οι πηγές","All sources"));
+                laterSource.Items.AddRange(sources.Select(s=>(object)(string.IsNullOrEmpty(s)?Loc.Pick("Χωρίς πηγή","No source"):s)).ToArray());
+                int match=Array.FindIndex(sources,s=>string.Equals(s,selectedSource,StringComparison.OrdinalIgnoreCase));
+                laterSource.SelectedIndex=match+1;
+                if(match<0)selectedSource=null;
+            } finally {updatingLaterFilters=false;}
+        }
+        var now=DateTimeOffset.UtcNow;
+        DateTimeOffset? since=laterAge?.SelectedIndex switch {1=>now.AddDays(-7),2=>now.AddDays(-30),_=>null};
+        var next = ReadLaterStore.Query(items,laterSearch?.Text??"",laterSort?.SelectedIndex??0,selectedSource,since).ToList();
         if (laterShown.SequenceEqual(next) && !string.IsNullOrEmpty(laterStatus.Text)) return;
         var checkedUrls = CheckedLater().Select(a => a.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
         laterShown = next;

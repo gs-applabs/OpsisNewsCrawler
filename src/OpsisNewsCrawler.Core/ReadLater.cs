@@ -11,15 +11,19 @@ public sealed class ReadLaterStore
     private const int MaxItems = 300;
 
     /// <summary>Read-only projection of saved articles; no network or disk work.</summary>
-    public static IReadOnlyList<SavedArticle> Query(IEnumerable<SavedArticle> source, string search, int sort)
+    public static IReadOnlyList<SavedArticle> Query(IEnumerable<SavedArticle> source, string search, int sort,
+        string? sourceFilter = null, DateTimeOffset? savedSince = null)
     {
         var words=(search??"").Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
         var compare=System.Globalization.CultureInfo.CurrentCulture.CompareInfo;
         bool Match(string value,string word)=>compare.IndexOf(value??"",word,System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace)>=0;
-        var rows=source.Where(a=>words.All(w=>Match(a.Title,w)||Match(a.Source,w)||Match(a.Url,w)));
+        var rows=source.Where(a=>(sourceFilter is null || string.Equals(a.Source,sourceFilter,StringComparison.OrdinalIgnoreCase)) &&
+            (!savedSince.HasValue || a.SavedAt>=savedSince.Value) &&
+            words.All(w=>Match(a.Title,w)||Match(a.Source,w)||Match(a.Url,w)));
         return (sort switch {
             1=>rows.OrderBy(a=>a.SavedAt),
             2=>rows.OrderBy(a=>a.Source,StringComparer.CurrentCultureIgnoreCase).ThenByDescending(a=>a.SavedAt),
+            3=>rows.OrderBy(a=>a.Title,StringComparer.CurrentCultureIgnoreCase).ThenByDescending(a=>a.SavedAt),
             _=>rows.OrderByDescending(a=>a.SavedAt)
         }).ToArray();
     }

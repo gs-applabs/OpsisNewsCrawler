@@ -13,6 +13,15 @@ public class ReadLaterQueryTests
         Assert.Equal(new[]{"Market update","Markets","Weather"},ReadLaterStore.Query(rows,"",2).Select(a=>a.Title));
         Assert.Equal("Markets",rows[0].Title);
     }
+    [Fact] public void SourceAndSavedDateFiltersComposeWithSearchAndTitleSort()
+    {
+        var rows=new[]{A("Zeta","Wire",1),A("Beta","Wire",2),A("Alpha","wire",3),A("Other","Other Wire",3)};
+        var since=new DateTimeOffset(2026,1,2,0,0,0,TimeSpan.Zero);
+        Assert.Equal(new[]{"Alpha","Beta"},ReadLaterStore.Query(rows,"",3,"WIRE",since).Select(a=>a.Title));
+        Assert.Equal("Alpha",Assert.Single(ReadLaterStore.Query(rows,"alpha",0,"Wire",since)).Title);
+        Assert.Empty(ReadLaterStore.Query(rows,"",0,"Missing",since));
+        Assert.Equal(4,rows.Length);
+    }
     [Fact] public void ClipboardTextExcludesNonWebLinks()
     {
         var text=ReadLaterStore.CopyText(new[]{A("good","source",1),A("bad","source",2,"file:///C:/test")});
