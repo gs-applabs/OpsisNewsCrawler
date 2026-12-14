@@ -53,7 +53,7 @@ public sealed class ReadLaterStore
         }
     }
 
-    public void ExportBackup(string destination) => ExportBackup(destination, items.ToArray());
+    public void ExportBackup(string destination) => ExportBackup(destination, Items);
 
     public void ExportBackup(string destination, IReadOnlyList<SavedArticle> rows)
     {
@@ -99,6 +99,11 @@ public sealed class ReadLaterStore
     // evicted at capacity, and memory is updated only after the disk write commits.
     public ImportResult MergeBackup(IReadOnlyList<SavedArticle> rows)
     {
+        lock (mutationGate) return MergeBackupCore(rows);
+    }
+
+    private ImportResult MergeBackupCore(IReadOnlyList<SavedArticle> rows)
+    {
         ValidateBackup(rows);
         var next = items.ToList();
         var seen = items.Select(a => a.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -110,17 +115,15 @@ public sealed class ReadLaterStore
             next.Add(row); added++;
         }
         if (added == 0) return new(added, duplicates, skipped);
-        if (saveBlocked) throw new IOException("Saved-article persistence is blocked.");
         next = next.OrderByDescending(a => a.SavedAt).ToList();
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        SafeFile.WriteAllText(path, JsonSerializer.Serialize(next));
-        items = next;
-        Changed?.Invoke();
+        if (!TryCommit(next)) throw new IOException("Saved articles could not be merged; the existing disk list was preserved.");
         return new(added, duplicates, skipped);
     }
 
     private readonly string path;
     private bool saveBlocked;
+    private readonly object mutationGate = new();
+    private string? loadedHash;
     private List<SavedArticle> items = new();
 
     public static string DefaultPath => Path.Combine(
@@ -135,9 +138,9 @@ public sealed class ReadLaterStore
     /// <summary>Raised after the list changed (also when another part of the program changed it).</summary>
     public event Action? Changed;
 
-    public IReadOnlyList<SavedArticle> Items => items;
+    public IReadOnlyList<SavedArticle> Items { get { lock (mutationGate) return items.ToArray(); } }
 
-    public bool Contains(string? url) => !string.IsNullOrEmpty(url) && items.Any(i => string.Equals(i.Url, url, StringComparison.OrdinalIgnoreCase));
+    public bool Contains(string? url) { lock (mutationGate) return !string.IsNullOrEmpty(url) && items.Any(i => string.Equals(i.Url, url, StringComparison.OrdinalIgnoreCase)); }
 
     /// <summary>False when the article (same address) is already in the list.</summary>
     public enum AddResult { Added, Duplicate, Invalid, WriteFailed }
@@ -145,6 +148,11 @@ public sealed class ReadLaterStore
     public bool Add(NewsItem item) => AddDetailed(item) == AddResult.Added;
 
     public AddResult AddDetailed(NewsItem item)
+    {
+        lock (mutationGate) return AddDetailedCore(item);
+    }
+
+    private AddResult AddDetailedCore(NewsItem item)
     {
         var row = new SavedArticle(item.Title, item.Url, item.Source, DateTimeOffset.Now);
         try { ValidateBackup(new[] { row }); }
@@ -161,6 +169,11 @@ public sealed class ReadLaterStore
     // Keep the existing API; callers that display feedback can inspect persistence.
     public bool TryRemove(IEnumerable<string> urls)
     {
+        lock (mutationGate) return TryRemoveCore(urls);
+    }
+
+    private bool TryRemoveCore(IEnumerable<string> urls)
+    {
         var set = new HashSet<string>(urls, StringComparer.OrdinalIgnoreCase);
         var next = items.Where(i => !set.Contains(i.Url)).ToList();
         return next.Count == items.Count || TryCommit(next);
@@ -171,7 +184,23 @@ public sealed class ReadLaterStore
         try
         {
             if (!File.Exists(path)) return;
-            items = BoundedLocalFile.ReadJson<List<SavedArticle>>(path, 16 * 1024 * 1024) ?? new();
+            using var lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            try
+            {
+                var bytes = BoundedLocalFile.Read(path, BackupLimitBytes)
+                    ?? throw new IOException("Saved-article file exceeds its byte limit.");
+                loadedHash = Digest(bytes);
+                using var reader = new StreamReader(new MemoryStream(bytes, writable: false),
+                    System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                items = JsonSerializer.Deserialize<List<SavedArticle>>(reader.ReadToEnd()) ?? new();
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException)
+            {
+                saveBlocked = !SafeFile.TryKeepAsBad(path);
+                if (!saveBlocked) loadedHash = null;
+                items = new();
+                return;
+            }
             items = items.Where(i => i is not null && !string.IsNullOrWhiteSpace(i.Url))
                 .Select(i => i with { Title = i.Title ?? "", Source = i.Source ?? "" })
                 .GroupBy(i => i.Url, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(i => i.SavedAt).First())
@@ -179,10 +208,13 @@ public sealed class ReadLaterStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
-            saveBlocked = ex is not (JsonException or NotSupportedException) || !SafeFile.TryKeepAsBad(path);
+            // No recovery rename outside the cross-process lease.
+            saveBlocked = true;
             items = new();
         }
     }
+
+    private static string Digest(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
 
     private bool TryCommit(List<SavedArticle> next)
     {
@@ -190,7 +222,21 @@ public sealed class ReadLaterStore
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            SafeFile.WriteAllText(path, JsonSerializer.Serialize(next));
+            using var lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            string? actual = null;
+            try
+            {
+                var bytes = BoundedLocalFile.Read(path, BackupLimitBytes);
+                if (bytes is null) return false;
+                actual = Digest(bytes);
+            }
+            catch (FileNotFoundException) { }
+            if (!string.Equals(actual, loadedHash, StringComparison.Ordinal)) return false;
+            var json = JsonSerializer.Serialize(next);
+            var payload = System.Text.Encoding.UTF8.GetBytes(json);
+            if (payload.Length > BackupLimitBytes) return false;
+            SafeFile.WriteAllText(path, json);
+            loadedHash = Digest(payload);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

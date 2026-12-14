@@ -12,10 +12,15 @@ public static class SafeFile
     {
         lock (WriteGate)
         {
-            var temp = path + ".tmp";
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(temp, text);
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    using (var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), 4096, leaveOpen: true))
+                        writer.Write(text);
+                    stream.Flush(flushToDisk: true);
+                }
                 var bytes = new FileInfo(temp).Length;
                 File.Move(temp, path, overwrite: true);
                 Interlocked.Increment(ref writeCount);
