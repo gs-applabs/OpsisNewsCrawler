@@ -1,0 +1,12 @@
+{
+  "provider": "gs-applabs/Opsis.UI-public",
+  "source": "86e34e326175d818b8e9de756c2bc2a84fe741b6",
+  "deliveryCommit": "55271412f29883642949f5391263da029aaf33c5",
+  "run": 49213215998,
+  "dllSha256": "84fa9cb89627af87c28f467403c48f24ec43db8c8d0aca319652470b4f914737",
+  "previousSource": "8e9d92f3ab162d2c4f98ee8518ac5b2a1f521b88",
+  "previousDllSha256": "73348d684f16f508402cd488f56e71f5779a9e33e325a2518b7924d647231095",
+  "status": "development-integration-awaiting-exact-consumer-CI",
+  "release": "NOT_APPROVED",
+  "physicalAcceptance": "NOT_TESTED"
+}

@@ -1,5 +1,5 @@
-Opsis.UI 0.6.1 net11.0-windows; AssemblyVersion 0.1.0.0; FileVersion 0.6.1.0
-Minimum supported for this development line: 0.6.1; upgrades require individual compatibility certification.
-Source 841bd9ac6ba26fd40cd3568a45066c66815f6a91; library CI 47510974721; U147 compatibility CI 47540057480
-Git blob f29fad8de13bcf795c19b5bd747e6d68837e115e
-SHA256 73348d684f16f508402cd488f56e71f5779a9e33e325a2518b7924d647231095
+Opsis.UI 0.7.0 net11.0-windows; AssemblyVersion 0.1.0.0; FileVersion 0.7.0.0
+Development candidate only; minimum compatible 0.6.1 unchanged. Do not publish without exact current host and installer acceptance.
+Source 86e34e326175d818b8e9de756c2bc2a84fe741b6; library CI 49213215998; exact public delivery 55271412f29883642949f5391263da029aaf33c5
+Git blob 0a6bd61c1fa6e2de861643114b25643219552b00
+SHA256 84fa9cb89627af87c28f467403c48f24ec43db8c8d0aca319652470b4f914737

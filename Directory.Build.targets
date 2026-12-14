@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <OpsisMinimumUiFileVersion>0.6.1.0</OpsisMinimumUiFileVersion>
-    <OpsisCertifiedUiSha256>73348D684F16F508402CD488F56E71F5779A9E33E325A2518B7924D647231095</OpsisCertifiedUiSha256>
+    <OpsisCertifiedUiSha256>84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737</OpsisCertifiedUiSha256>
     <OpsisSharedUiPath>$(MSBuildThisFileDirectory)libs/Opsis.UI.dll</OpsisSharedUiPath>
   </PropertyGroup>
   <!-- Only projects that directly reference the shared library are subject to this gate. -->

@@ -102,13 +102,13 @@ $ui = "$pluginDst\Opsis.UI.dll"
 if (-not (Test-Path $ui)) { throw "Missing Opsis.UI.dll in plugin payload" }
 $uiAssembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
 $uiVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
-if ($uiAssembly -ne '0.1.0.0' -or $uiVersion -ne '0.6.1.0') {
-  throw "Opsis.UI mismatch: AssemblyVersion=$uiAssembly, FileVersion=$uiVersion (expected 0.1.0.0 / 0.6.1.0)"
+if ($uiAssembly -ne '0.1.0.0' -or $uiVersion -ne '0.7.0.0') {
+  throw "Opsis.UI mismatch: AssemblyVersion=$uiAssembly, FileVersion=$uiVersion (expected 0.1.0.0 / 0.7.0.0)"
 }
 $canonicalUi = "$r\libs\Opsis.UI.dll"
-$certifiedUiHash = '73348D684F16F508402CD488F56E71F5779A9E33E325A2518B7924D647231095'
+$certifiedUiHash = '84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737'
 if (!(Test-Path $canonicalUi) -or (Get-FileHash $canonicalUi -Algorithm SHA256).Hash -ne $certifiedUiHash -or (Get-FileHash $ui -Algorithm SHA256).Hash -ne $certifiedUiHash) {
-  throw 'Packaged Opsis.UI is not the certified 0.6.1 binary.'
+  throw 'Packaged Opsis.UI is not the pinned unified public development 0.7.0 binary.'
 }
 $opsisUi = @("$r\..\Opsis\lib\Opsis.UI.dll", "$r\..\Opsis\libs\Opsis.UI.dll") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($opsisUi) {
