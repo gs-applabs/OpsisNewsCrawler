@@ -43,6 +43,11 @@ internal sealed class AnalysisForm : Form
     // assistant page
     private TextBox transcript = null!;
     private FlatText question = null!, keyBox = null!;
+    private FlatCheckBox gatewayToggle = null!;
+    private FlatText gatewayPort = null!, gatewayToken = null!;
+    private FlatButton saveGateway = null!;
+    private Control keyRow = null!, modelRow = null!, gatewayPortRow = null!, gatewayTokenRow = null!;
+    private Label aiIntro = null!, aiPrivacy = null!;
     private FlatButton sendButton = null!, saveKey = null!, removeKey = null!;
     private FlatCheckBox shareData = null!;
     private FlatComboBox modelBox = null!;
@@ -371,7 +376,7 @@ internal sealed class AnalysisForm : Form
     private Control BuildAiPage()
     {
         var page = NewPage();
-        var intro = Muted(Loc.T("ai.intro"));
+        var intro = aiIntro = Muted(Loc.T("ai.intro"));
         intro.Dock = DockStyle.Top;
 
         keyBox = new FlatText { Width = 520, Password = true };
@@ -382,8 +387,20 @@ internal sealed class AnalysisForm : Form
         modelBox.SetItems(AiAssistant.Models, Math.Max(0, Array.IndexOf(AiAssistant.Models, host.Config.AiModel)));
         shareData = new FlatCheckBox { Text = Loc.T("ai.share"), Checked = host.Config.AiShareData };
         keyPanel = new Panel { Dock = DockStyle.Top, AutoSize = true };
-        keyPanel.Controls.Add(Bar(Labelled(Loc.T("ai.keyLabel"), keyBox), saveKey, removeKey, Labelled(Loc.T("ai.model"), modelBox)));
-        var privacy = Muted(Loc.T("ai.privacy"));
+        gatewayToggle = new FlatCheckBox { Text = Loc.T("ai.gateway"), Checked = host.Config.AiGatewayEnabled, Margin = new Padding(0, 6, 14, 0) };
+        gatewayPort = new FlatText { Width = 90, Value = host.Config.AiGatewayPort.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        gatewayToken = new FlatText { Width = 420, Password = true };
+        gatewayPortRow = Labelled(Loc.T("ai.gatewayPort"), gatewayPort);
+        gatewayTokenRow = Labelled(Loc.T("ai.gatewayToken"), gatewayToken);
+        saveGateway = new FlatButton { Text = Loc.T("ai.gatewaySave") };
+        saveGateway.SetPrimary(true);
+        keyRow = Labelled(Loc.T("ai.keyLabel"), keyBox);
+        modelRow = Labelled(Loc.T("ai.model"), modelBox);
+        // Top docking: the last control added is the first row.
+        keyPanel.Controls.Add(Bar(gatewayTokenRow, saveGateway));
+        keyPanel.Controls.Add(Bar(gatewayToggle, gatewayPortRow));
+        keyPanel.Controls.Add(Bar(keyRow, saveKey, removeKey, modelRow));
+        var privacy = aiPrivacy = Muted(Loc.T("ai.privacy"));
         privacy.Dock = DockStyle.Top;
 
         transcript = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f), Tag = "surface" };
@@ -391,7 +408,9 @@ internal sealed class AnalysisForm : Form
         sendButton = new FlatButton { Text = Loc.T("ai.send") };
         sendButton.SetPrimary(true);
         askPanel = new Panel { Dock = DockStyle.Bottom, AutoSize = true };
-        askPanel.Controls.Add(Bar(question, sendButton, shareData));
+        // Separate rows: a wrapped flow row is cut off, and the sharing permission must stay visible. Last added is first.
+        askPanel.Controls.Add(Bar(shareData));
+        askPanel.Controls.Add(Bar(question, sendButton));
 
         saveKey.Click += (_, _) =>
         {
@@ -419,6 +438,28 @@ internal sealed class AnalysisForm : Form
             if (!shareData.Checked) ResetConversation();
             host.SaveConfig();
         };
+        gatewayToggle.CheckedChanged += (_, _) =>
+        {
+            // Ticking only shows the fields; the permission is given by "connect". Unticking withdraws it at once.
+            if (!gatewayToggle.Checked && host.Config.AiGatewayEnabled)
+            {
+                host.DisableAiGateway();
+                ForgetShareConsent();
+            }
+            UpdateAiState();
+        };
+        saveGateway.Click += (_, _) =>
+        {
+            if (!int.TryParse(gatewayPort.Value.Trim(), out var port) || !host.ConfigureAiGateway(port, gatewayToken.Value))
+            {
+                transcript.Text = Loc.T("ai.gatewayInvalid");
+                return;
+            }
+            gatewayToken.Value = "";
+            transcript.Clear();
+            ForgetShareConsent();
+            UpdateAiState();
+        };
         sendButton.Click += async (_, _) => await SendAsync();
         page.Controls.Add(transcript);
         page.Controls.Add(askPanel);
@@ -432,12 +473,30 @@ internal sealed class AnalysisForm : Form
     private void UpdateAiState()
     {
         var hasKey = SecretStore.Unprotect(host.Config.AiKeyProtected).Length > 0;
-        var available = host.AiRoute().Kind != AiRouteKind.None;
+        var gateway = gatewayToggle.Checked;
+        var connected = gateway && host.AiRoute().Kind == AiRouteKind.KombosGateway;
+        var available = gateway ? connected : host.AiRoute().Kind == AiRouteKind.DirectKey;
         askPanel.Visible = available;
-        saveKey.Visible = !hasKey;
-        removeKey.Visible = hasKey;
+        saveKey.Visible = !gateway && !hasKey;
+        removeKey.Visible = !gateway && hasKey;
+        keyRow.Visible = !gateway && !hasKey;
         keyBox.Visible = !hasKey;
-        if (!available && transcript.TextLength == 0) transcript.Text = Loc.T("ai.noKey");
+        modelRow.Visible = !gateway;
+        gatewayPortRow.Visible = gatewayTokenRow.Visible = saveGateway.Visible = gateway && !connected;
+        aiIntro.Text = Loc.T(gateway ? "ai.introGateway" : "ai.intro");
+        aiPrivacy.Text = Loc.T(gateway ? "ai.privacyGateway" : "ai.privacy");
+        var hint = Loc.T(gateway ? "ai.noGateway" : "ai.noKey");
+        var showsHint = transcript.TextLength == 0 || transcript.Text == Loc.T("ai.noKey") || transcript.Text == Loc.T("ai.noGateway");
+        if (showsHint) transcript.Text = available ? "" : hint;
+    }
+
+    /// <summary>Another destination for the questions: sharing prices and portfolio must be allowed again.</summary>
+    private void ForgetShareConsent()
+    {
+        shareData.Checked = false;
+        host.Config.AiShareData = false;
+        host.SaveConfig();
+        ResetConversation();
     }
 
     // ---- news mood -------------------------------------------------------------------------------------------
