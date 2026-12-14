@@ -112,7 +112,7 @@ public sealed partial class TickerHost
                 tip.Add(HazardText.Tip(worst));
             }
         }
-        if (weatherAlertKeys.Count > 0) { level = Math.Max(level, 2); tip.Add(Loc.T("pk.severe.weather")); }
+        if (weatherAlertActive) { level = Math.Max(level, 2); tip.Add(Loc.T("pk.severe.weather")); }
         LiveIconState.Set(icon, level, string.Join(" · ", tip));
     }
 

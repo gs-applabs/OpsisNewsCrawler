@@ -27,6 +27,10 @@ public sealed partial class TickerHost : IDisposable
     private readonly CancellationToken lifetimeToken;
     private readonly RefreshScheduler refreshScheduler = new();
     private readonly ReadStore readStore = new();
+    private AlertStateStore? alertState;
+    // Next to the settings file, so a test or a second profile has its own state.
+    private AlertStateStore AlertState => alertState ??=
+        new AlertStateStore(Path.Combine(Path.GetDirectoryName(configPath) ?? CrawlerDataPaths.Root, AlertStateStore.FileName));
 
     /// <summary>What the user taught the program about urgent news ("not breaking", muted source / topic); local only.</summary>
     private readonly BreakingFeedback breakingFeedback = BreakingFeedback.Load();
@@ -1042,7 +1046,45 @@ public sealed partial class TickerHost : IDisposable
     {
         if (disposed || !started) return;
         RequestRefresh("news", () => RefreshAsync(force: true), latest: true);
+        quoteService?.ResetBackoff();
         RequestRefresh("quotes", () => RefreshQuotesAsync(force: true), latest: true);
+    }
+
+    // ---- optional Kombos AI gateway -----------------------------------------------------------------
+
+    /// <summary>
+    /// The user's explicit permission to ask through the local Kombos gateway, with the token generated there.
+    /// Returns false (and changes nothing) for an unusable port or token, or when the settings cannot be saved.
+    /// </summary>
+    public bool ConfigureAiGateway(int port, string token)
+    {
+        token = (token ?? "").Trim();
+        if (!KombosGateway.IsValidPort(port) || !KombosGateway.IsValidToken(token)) return false;
+        var previous = (Config.AiGatewayEnabled, Config.AiGatewayPort, Config.AiGatewayTokenProtected);
+        Config.AiGatewayEnabled = true;
+        Config.AiGatewayPort = port;
+        Config.AiGatewayTokenProtected = SecretStore.Protect(token);
+        if (TrySaveConfig()) return true;
+        (Config.AiGatewayEnabled, Config.AiGatewayPort, Config.AiGatewayTokenProtected) = previous;
+        return false;
+    }
+
+    /// <summary>Withdraws the permission and forgets the local token.</summary>
+    public void DisableAiGateway()
+    {
+        Config.AiGatewayEnabled = false;
+        Config.AiGatewayTokenProtected = "";
+        SaveConfig();
+    }
+
+    /// <summary>Where a question of the assistant goes now, with the secret that route needs.</summary>
+    internal (AiRouteKind Kind, string Secret, string Fingerprint) AiRoute()
+    {
+        var ownKey = SecretStore.Unprotect(Config.AiKeyProtected);
+        var token = Config.AiGatewayEnabled ? SecretStore.Unprotect(Config.AiGatewayTokenProtected) : "";
+        var kind = KombosGateway.Route(Config.AiGatewayEnabled, Config.AiGatewayPort, token, ownKey);
+        return (kind, kind == AiRouteKind.KombosGateway ? token : kind == AiRouteKind.DirectKey ? ownKey : "",
+            Config.AiGatewayEnabled + "|" + Config.AiGatewayPort + "|" + Config.AiGatewayTokenProtected + "|" + Config.AiKeyProtected);
     }
 
     public void SetMode(TickerMode mode) => SetCategory(mode.ToString());
@@ -1516,7 +1558,9 @@ public sealed partial class TickerHost : IDisposable
     private void CheckPriceAlerts()
     {
         if (disposed || !BarsOn || Config.PriceAlerts.Count == 0) return;
+        AlertState.Restore(Config.PriceAlerts);
         var hits = PriceAlertCheck.Evaluate(Config.PriceAlerts, quotes.LastQuotes);
+        AlertState.Capture(Config.PriceAlerts);
         if (hits.Count == 0) return;
         var culture = System.Globalization.CultureInfo.CurrentCulture;
         foreach (var (alert, quote) in hits)

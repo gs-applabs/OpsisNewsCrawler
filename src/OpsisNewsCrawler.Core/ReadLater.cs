@@ -263,7 +263,8 @@ public sealed class ReadLaterStore
                 actual = Digest(bytes);
             }
             catch (FileNotFoundException) { }
-            if (!string.Equals(actual, loadedHash, StringComparison.Ordinal)) return false;
+            // Another session's list is never overwritten. A missing file holds nothing to lose, so the list is written again.
+            if (actual is not null && !string.Equals(actual, loadedHash, StringComparison.Ordinal)) return false;
             var json = JsonSerializer.Serialize(next);
             var payload = System.Text.Encoding.UTF8.GetBytes(json);
             if (payload.Length > BackupLimitBytes) return false;

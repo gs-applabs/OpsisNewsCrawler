@@ -432,11 +432,12 @@ internal sealed class AnalysisForm : Form
     private void UpdateAiState()
     {
         var hasKey = SecretStore.Unprotect(host.Config.AiKeyProtected).Length > 0;
-        askPanel.Visible = hasKey;
+        var available = host.AiRoute().Kind != AiRouteKind.None;
+        askPanel.Visible = available;
         saveKey.Visible = !hasKey;
         removeKey.Visible = hasKey;
         keyBox.Visible = !hasKey;
-        if (!hasKey && transcript.TextLength == 0) transcript.Text = Loc.T("ai.noKey");
+        if (!available && transcript.TextLength == 0) transcript.Text = Loc.T("ai.noKey");
     }
 
     // ---- news mood -------------------------------------------------------------------------------------------
@@ -555,9 +556,9 @@ internal sealed class AnalysisForm : Form
         if (analysisReleased || IsDisposed || Disposing || askRequest.Busy) return;
         var text = question.Value.Trim();
         if (!host.Config.AiShareData && conversationContainsSharedData) ResetConversation();
-        var protectedKey = host.Config.AiKeyProtected;
-        var key = SecretStore.Unprotect(protectedKey);
-        if (text.Length == 0 || key.Length == 0 || !sendButton.Enabled) return;
+        var route = host.AiRoute();
+        var key = route.Secret;
+        if (text.Length == 0 || route.Kind == AiRouteKind.None || !sendButton.Enabled) return;
         using var lease = askRequest.Start();
         bool Current() => askRequest.IsCurrent(lease) && !analysisReleased && !IsDisposed && !Disposing;
         sendButton.Enabled = false;
@@ -574,10 +575,13 @@ internal sealed class AnalysisForm : Form
             var system = AiAssistant.SystemPrompt(Loc.IsGreek, share ? DataBlock() : null);
             // Keep complete user/assistant turns; do not start a bounded request with an orphaned assistant reply.
             var history = conversation.TakeLast(19).ToList();
+            var port = host.Config.AiGatewayPort;
+            if (route.Kind == AiRouteKind.KombosGateway)
+                ask ??= (token, _, instructions, turns, ct) => KombosGateway.AskAsync(port, token, instructions, turns, ct);
             var answer = await (ask ?? AiAssistant.AskAsync)(key, host.Config.AiModel, system, history, lease.Token);
             if (!Current()) return;
             if ((!host.Config.AiShareData && conversationContainsSharedData) ||
-                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+                route.Fingerprint != host.AiRoute().Fingerprint)
             { ResetConversation(); return; }
             conversation.Add(new AiMessage("assistant", answer));
             if (conversation.Count > 20) conversation.RemoveRange(0, conversation.Count - 20);
@@ -587,7 +591,7 @@ internal sealed class AnalysisForm : Form
         {
             if (!Current()) return;
             if ((!host.Config.AiShareData && conversationContainsSharedData) ||
-                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+                route.Fingerprint != host.AiRoute().Fingerprint)
             { ResetConversation(); return; }
             if (conversation.Count > 0 && ReferenceEquals(conversation[^1], message)) conversation.RemoveAt(conversation.Count - 1);
             ReplaceLast(Loc.T("ai.error", ex.Message));

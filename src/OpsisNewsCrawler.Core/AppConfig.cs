@@ -110,6 +110,11 @@ public sealed class AppConfig
     public string AiModel { get; set; } = AiAssistant.DefaultModel;
     /// <summary>When true the assistant also gets the delayed prices and the portfolio of the user with every question; when false only the question.</summary>
     public bool AiShareData { get; set; }
+    /// <summary>OFF by default: ask through the local Kombos gateway instead of an own API key.</summary>
+    public bool AiGatewayEnabled { get; set; }
+    public int AiGatewayPort { get; set; } = KombosGateway.DefaultPort;
+    /// <summary>The local bearer token generated in Kombos, encrypted for this Windows account. Never exported.</summary>
+    public string AiGatewayTokenProtected { get; set; } = "";
 
     /// <summary>The holdings shown in the portfolio window (quantity and average price; profit and loss are computed).</summary>
     public List<PortfolioPosition> Portfolio { get; set; } = new();

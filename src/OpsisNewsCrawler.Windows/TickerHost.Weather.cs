@@ -9,8 +9,8 @@ public sealed partial class TickerHost
 {
     private readonly WeatherAlertService alertService = new();
     private readonly System.Windows.Forms.Timer alertTimer = new() { Interval = 30 * 60 * 1000 };
-    private HashSet<string> weatherAlertKeys = new();
     private bool checkingAlerts;
+    private bool weatherAlertActive;
 
     /// <summary>
     /// Every 30 minutes: warnings of severe weather in the next 12 hours for the chosen city. A warning shows once like an urgent headline
@@ -30,9 +30,9 @@ public sealed partial class TickerHost
             void Apply()
             {
                 if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !NeedsWeatherAlerts) return;
-                var keys = found.Select(a => city.Id + ":" + a.Kind).ToHashSet();
-                var fresh = found.Where(a => !weatherAlertKeys.Contains(city.Id + ":" + a.Kind)).ToList();
-                weatherAlertKeys = keys;
+                var newKeys = AlertState.UpdateWeather(found.Select(a => city.Id + ":" + a.Kind), DateTimeOffset.UtcNow);
+                var fresh = found.Where(a => newKeys.Contains(city.Id + ":" + a.Kind)).ToList();
+                weatherAlertActive = found.Count > 0;
                 if (fresh.Count == 0) return;
                 AddWeatherAlertItems(city, fresh);
             }

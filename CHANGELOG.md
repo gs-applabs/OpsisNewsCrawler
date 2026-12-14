@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — R4 SYNC01 nonvisual closure (2026-12-14) — candidate on `feat/r4-sync01-nonvisual`; no release, no version change
+
+- GS2-N03: price and severe-weather alerts were shown again after a restart (their state lived only in memory). New `Core/AlertStateStore.cs` (`alert-state.json` next to the settings file): a fired price rule stays silent until the price goes back, an edited limit is a new rule, a weather warning is repeated only after it has passed or after 12 hours unseen.
+- GS3-N07: a failing price source was asked again every 60 seconds without end. `QuoteService` now waits per source (existing `FeedRetryPolicy`: 30 s doubling to 30 min). The Refresh command, a changed instrument list and a success end the pause; a cancelled run is not a failure.
+- GS2-N04: optional local Kombos gateway for the markets assistant (`Core/KombosGateway.cs`, Kombos `docs/GATEWAY-CLIENT-CONTRACT.md`): loopback only, local bearer token (DPAPI, existing `SecretStore`), no proxy or redirect, off by default, no silent fallback to the paid key. Enabled through `TickerHost.ConfigureAiGateway(port, token)` / `DisableAiGateway()`. **Open (visual owner):** there is no settings control yet, and the privacy text of the assistant page names only Anthropic; it must also name the gateway before a control is offered.
+- Saved articles: since `fe2247f` a removal or addition kept failing after the file had disappeared (existing test `RemovalCommitsBeforeNotificationAndPreservesMemoryOnWriteFailure` failed on `2c4b34f`). A missing file is written again; a file changed by another session is still never overwritten.
+
 ## 0.31.0 — 2026-12-05: release of the post-0.30.1 line (Pass 24-61)
 
 - Owner decisions: release now, with the certified Opsis.UI 0.6.1 (`libs/`, commits `3a621ce` and `c1a8852`). Consequence, accepted: plugin mode needs an OPSIS with the same UI bytes; published OPSIS 2.8.0.2511 ships 0.6.0, so those users stay on 0.30.1.
