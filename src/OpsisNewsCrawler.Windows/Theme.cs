@@ -50,11 +50,11 @@ public static class Theme
     }
 
     public static bool IsDark { get; private set; } = true;
-    public static Color Background { get; private set; } = Color.FromArgb(24, 24, 28);
-    public static Color Surface { get; private set; } = Color.FromArgb(36, 36, 42);
-    public static Color Border { get; private set; } = Color.FromArgb(62, 62, 72);
-    public static Color Text { get; private set; } = Color.FromArgb(235, 235, 240);
-    public static Color TextMuted { get; private set; } = Color.FromArgb(160, 160, 172);
+    public static Color Background { get; private set; } = Color.FromArgb(17, 24, 36);
+    public static Color Surface { get; private set; } = Color.FromArgb(29, 40, 56);
+    public static Color Border { get; private set; } = Color.FromArgb(71, 88, 110);
+    public static Color Text { get; private set; } = Color.FromArgb(241, 245, 251);
+    public static Color TextMuted { get; private set; } = Color.FromArgb(185, 202, 222);
     public static Color Accent { get; private set; } = Color.FromArgb(0, 188, 212);
 
     /// <summary>Window opacity 0.3 - 1.0 for the ticker strip.</summary>
@@ -136,19 +136,19 @@ public static class Theme
         Accent = followAccent ? WindowsAccent() ?? Color.FromArgb(0, 188, 212) : Color.FromArgb(0, 188, 212);
         if (dark)
         {
-            Background = Color.FromArgb(24, 24, 28);
-            Surface = Color.FromArgb(36, 36, 42);
-            Border = Color.FromArgb(62, 62, 72);
-            Text = Color.FromArgb(235, 235, 240);
-            TextMuted = Color.FromArgb(160, 160, 172);
+            Background = Color.FromArgb(17, 24, 36);
+            Surface = Color.FromArgb(29, 40, 56);
+            Border = Color.FromArgb(71, 88, 110);
+            Text = Color.FromArgb(241, 245, 251);
+            TextMuted = Color.FromArgb(185, 202, 222);
         }
         else
         {
-            Background = Color.FromArgb(243, 243, 247);
+            Background = Color.FromArgb(241, 246, 251);
             Surface = Color.FromArgb(255, 255, 255);
-            Border = Color.FromArgb(214, 214, 222);
-            Text = Color.FromArgb(28, 28, 32);
-            TextMuted = Color.FromArgb(96, 96, 108);
+            Border = Color.FromArgb(191, 207, 222);
+            Text = Color.FromArgb(21, 36, 54);
+            TextMuted = Color.FromArgb(70, 90, 112);
         }
         AnnouncePaletteChanged();
     }
