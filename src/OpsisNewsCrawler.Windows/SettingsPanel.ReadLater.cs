@@ -25,14 +25,15 @@ public sealed partial class SettingsPanel
         laterSort.Items.AddRange(new object[]{Loc.Pick("Νεότερα πρώτα","Newest first"),Loc.Pick("Παλαιότερα πρώτα","Oldest first"),Loc.Pick("Κατά πηγή","By source"),Loc.Pick("Κατά τίτλο","By title")});
         laterSort.SelectedIndex=0;
         filters.Controls.Add(laterSearch);filters.Controls.Add(laterSort);
-        laterSource = new ComboBox { Width=230, DropDownStyle=ComboBoxStyle.DropDownList,
+        laterSource = new ComboBox { Width=230, DropDownWidth=360, MaxDropDownItems=12, IntegralHeight=true, DropDownStyle=ComboBoxStyle.DropDownList,
             AccessibleName=Loc.Pick("Φίλτρο πηγής","Source filter") };
         laterSourceNames=Array.Empty<string>();
         laterSource.Items.Add(Loc.Pick("Όλες οι πηγές","All sources"));laterSource.SelectedIndex=0;
-        laterAge = new ComboBox { Width=175, DropDownStyle=ComboBoxStyle.DropDownList,
+        laterAge = new ComboBox { Width=200, DropDownStyle=ComboBoxStyle.DropDownList,
             AccessibleName=Loc.Pick("Ημερομηνία αποθήκευσης","Saved date filter") };
         laterAge.Items.AddRange(new object[]{Loc.Pick("Όλες οι ημερομηνίες","All dates"),Loc.Pick("Τελευταίες 7 ημέρες","Last 7 days"),Loc.Pick("Τελευταίες 30 ημέρες","Last 30 days")});
         laterAge.SelectedIndex=0;
+        filters.SetFlowBreak(laterSort,true);
         filters.Controls.Add(laterSource);filters.Controls.Add(laterAge);
         var clear = new FlatButton { Text=Loc.Pick("Καθαρισμός","Clear") };
         clear.Click+=(_,_)=>{
@@ -42,7 +43,7 @@ public sealed partial class SettingsPanel
             RefreshReadLater();
         };filters.Controls.Add(clear);
         inner.Controls.Add(filters);
-        laterList = new FlatList { Width = 740, Height = 320 };
+        laterList = new FlatList { Width = 740, Height = 320, AccessibleName = L("tab.readLater") };
         laterList.SetShowChecks(true);
         inner.Controls.Add(laterList);
         var open = new FlatButton { Text = L("btn.open") };
