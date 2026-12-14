@@ -156,6 +156,28 @@ public sealed class FamilyFeedBridgeTests : IDisposable
     }
 
     [Fact]
+    public void DuplicateLinesAreRemovedAfterCleaningAndOrderIsPreserved()
+    {
+        Write(Json("2026-11-26", "First", "first", "a\r\nb", "a b", "Last"));
+        Assert.True(FamilyFeedBridge.Sync(Today, dir));
+        Assert.Equal(new[]{"First","a b","Last"}, PluginFeeds.Find("san-simera")!.GetItems().Select(i=>i.Text));
+    }
+
+    [Theory]
+    [InlineData("{\"schema\":1,\"Schema\":1,\"key\":\"san-simera\",\"days\":[{\"date\":\"2026-11-26\",\"lines\":[\"new\"]}]}")]
+    [InlineData("{\"schema\":1,\"key\":\"san-simera\",\"days\":[{\"date\":\"2026-11-26\",\"lines\":[\"new\"]},{\"date\":\"2026-11-26\",\"lines\":[\"other\"]}]}")]
+    [InlineData("{\"schema\":1,\"key\":\"san-simera\",\"days\":[{\"date\":\"2026-11-26\",\"lines\":[\"new\"],\"Lines\":[\"other\"]}]}")]
+    public void AmbiguousSnapshotRemovesOnlyTheBridgeFeed(string bad)
+    {
+        Write(Json("2026-11-26","old"));
+        Assert.True(FamilyFeedBridge.Sync(Today, dir));
+        Write(bad);
+        Assert.True(FamilyFeedBridge.Sync(Today, dir));
+        Assert.Null(PluginFeeds.Find("san-simera"));
+        Assert.False(FamilyFeedBridge.Sync(Today, dir));
+    }
+
+    [Fact]
     public void TextIsBoundedAndControlCharactersRemoved()
     {
         Write(Json("2026-11-26", "a\r\nb\u0007c", new string('x', 1000)));

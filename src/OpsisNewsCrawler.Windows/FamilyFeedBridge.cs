@@ -117,20 +117,29 @@ public static class FamilyFeedBridge
             if (bytes is null) return null;
             using var doc = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 8 });
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var schemaVersion) || schemaVersion != 1) return null;
+            if (!UniqueFields(root) || !root.TryGetProperty("schema", out var schema) || schema.ValueKind != JsonValueKind.Number || !schema.TryGetInt32(out var schemaVersion) || schemaVersion != 1) return null;
             if (!root.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String || key.GetString() != FeedKey) return null;
-            if (!root.TryGetProperty("days", out var days) || days.ValueKind != JsonValueKind.Array) return null;
+            if (!root.TryGetProperty("days", out var days) || days.ValueKind != JsonValueKind.Array || days.GetArrayLength() > 31) return null;
             var wanted = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            foreach (var d in days.EnumerateArray().Take(31))
+            var dates = new HashSet<string>(StringComparer.Ordinal);
+            JsonElement? selected = null;
+            foreach (var d in days.EnumerateArray())
             {
-                if (d.ValueKind != JsonValueKind.Object || !d.TryGetProperty("date", out var date) || date.ValueKind != JsonValueKind.String || date.GetString() != wanted) continue;
-                if (!d.TryGetProperty("lines", out var linesElement) || linesElement.ValueKind != JsonValueKind.Array) return null;
+                if (!UniqueFields(d) || !d.TryGetProperty("date", out var date) || date.ValueKind != JsonValueKind.String ||
+                    !DateOnly.TryParseExact(date.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
+                    !dates.Add(date.GetString()!)) return null;
+                if (date.GetString() == wanted) selected = d;
+            }
+            if (selected is { } today)
+            {
+                if (!today.TryGetProperty("lines", out var linesElement) || linesElement.ValueKind != JsonValueKind.Array) return null;
                 var lines = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var l in linesElement.EnumerateArray().Take(MaxLines))
                 {
                     if (l.ValueKind != JsonValueKind.String) continue;
                     var text = Clean(l.GetString());
-                    if (text.Length > 0) lines.Add(text);
+                    if (text.Length > 0 && seen.Add(text)) lines.Add(text);
                 }
                 if (lines.Count == 0) return null;
                 return new Parsed(Title(root, "titleEl", "Σαν σήμερα"), Title(root, "titleEn", "On this day"), lines);
@@ -143,6 +152,13 @@ public static class FamilyFeedBridge
         {
             return null;
         }
+    }
+
+    private static bool UniqueFields(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return false;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return value.EnumerateObject().All(p => names.Add(p.Name));
     }
 
     private static string Title(JsonElement root, string name, string fallback) =>
