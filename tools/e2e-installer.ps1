@@ -157,6 +157,11 @@ if ($Scenario -eq 'integrated') {
         throw 'Disposable runner should not have an unfinished rollback snapshot'
     }
     $installed = Run-Setup $NewSetup $setupArgs 'integrated-installed.log'
+    if ($installed -ne 0) {
+        $installLog = Join-Path $Out 'integrated-installed.log'
+        if (Test-Path -LiteralPath $installLog) { Get-Content -LiteralPath $installLog -Tail 60 | Write-Host }
+        Stop-OnFailure "Integrated installation rejected the staged host (exit $installed); old fixture is not a newly installed assembly."
+    }
     $previous = Join-Path $rollbackRoot 'previous'
     Check (Test-Path (Join-Path $previous '.backup-complete')) 'integrated upgrade has a completed rollback snapshot'
     Check ((Test-Path (Join-Path $previous 'OpsisNewsCrawler.OpsisPlugin.dll')) -and

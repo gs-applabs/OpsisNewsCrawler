@@ -111,8 +111,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 35
     env:
-      HOST_REF: 197251fb738a8bae0d6a268f658ba950215752ee
-      CHRON_REF: b34296bbf798bec98cddb85540207994719727a3
+      HOST_REF: 8d6bc850d38292efe785aa3480fd5cdad56e6c48
+      CHRON_REF: 0584db85ec8bac5d5269202dcabb6417adc8524e
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,7 +149,7 @@ jobs:
           if (Test-Path -LiteralPath $hostRoot) { throw 'Expected a clean runner, not an installed host' }
           dotnet publish _compat/host/Opsis.csproj -c Release -r win-x64 --self-contained false -o "$hostRoot" -m:1 --nologo
           if ($LASTEXITCODE -ne 0) { throw 'Host publish failed' }
-          if ((Get-Item (Join-Path $hostRoot 'Opsis.exe')).VersionInfo.FileVersion -ne '3.0.0.3600') { throw 'Unexpected host version' }
+          if ((Get-Item (Join-Path $hostRoot 'Opsis.exe')).VersionInfo.FileVersion -ne '3.6.0.3800') { throw 'Unexpected host version' }
           $calendar = Join-Path $hostRoot 'plugins/Chronikologio'
           dotnet publish _compat/chronikologio/src/Chronikologio.OpsisPlugin/Chronikologio.OpsisPlugin.csproj -c Release -o "$calendar" -m:1 --nologo
           if ($LASTEXITCODE -ne 0) { throw 'Calendar publish failed' }
