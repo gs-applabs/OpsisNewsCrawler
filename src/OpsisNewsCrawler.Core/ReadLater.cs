@@ -214,6 +214,38 @@ public sealed class ReadLaterStore
         }
     }
 
+    /// <summary>Explicitly refresh a stale session without rewriting or repairing the live file.</summary>
+    public bool TryReload()
+    {
+        bool changed;
+        lock (mutationGate)
+        {
+            try
+            {
+                if (!File.Exists(path)) return loadedHash is null && !saveBlocked;
+                using var lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                var bytes = BoundedLocalFile.Read(path, BackupLimitBytes);
+                if (bytes is null) return false;
+                using var reader = new StreamReader(new MemoryStream(bytes, writable: false),
+                    System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var rows = JsonSerializer.Deserialize<List<SavedArticle>>(reader.ReadToEnd());
+                if (rows is null) return false;
+                ValidateBackup(rows);
+                var next = rows.GroupBy(a => a.Url, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.OrderByDescending(a => a.SavedAt).First())
+                    .OrderByDescending(a => a.SavedAt).ToList();
+                changed = !items.SequenceEqual(next);
+                items = next;
+                loadedHash = Digest(bytes);
+                saveBlocked = false;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+            { return false; }
+        }
+        if (changed) Changed?.Invoke();
+        return true;
+    }
+
     private static string Digest(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
 
     private bool TryCommit(List<SavedArticle> next)

@@ -48,7 +48,7 @@ public sealed partial class SettingsPanel
         var open = new FlatButton { Text = L("btn.open") };
         var remove = new FlatButton { Text = L("btn.removeFeed") };
         var all = new FlatButton { Text = L("btn.selectAll") };
-        var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = new Padding(0, 6, 0, 0) };
+        var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, MaximumSize = new Size(740, 0), Margin = new Padding(0, 6, 0, 0) };
         buttons.Controls.Add(open);
         buttons.Controls.Add(remove);
         buttons.Controls.Add(all);
@@ -61,7 +61,14 @@ public sealed partial class SettingsPanel
             try{Clipboard.SetText(value);laterStatus.Text=Loc.Pick("Αντιγράφηκαν οι επιλεγμένες ειδήσεις.","Selected articles copied.");}
             catch(System.Runtime.InteropServices.ExternalException){laterStatus.Text=Loc.Pick("Το πρόχειρο δεν είναι διαθέσιμο.","Clipboard unavailable.");}
         };
-        buttons.Controls.Add(none);buttons.Controls.Add(copy);
+        var reload = new FlatButton { Text=Loc.Pick("Ανανέωση από δίσκο","Reload from disk") };
+        reload.Click+=(_,_)=>{
+            if(host.ReadLater.TryReload()){
+                RefreshReadLater();
+                laterStatus.Text=Loc.Pick("Η λίστα συγχρονίστηκε με την αποθηκευμένη έκδοση.","List synchronized with saved version.");
+            } else laterStatus.Text=Loc.Pick("Η ανάγνωση απέτυχε. Η υπάρχουσα λίστα διατηρήθηκε.","Reload failed. Existing list preserved.");
+        };
+        buttons.Controls.Add(none);buttons.Controls.Add(copy);buttons.Controls.Add(reload);
         inner.Controls.Add(buttons);
         var backupButtons = new FlowLayoutPanel { AutoSize=true, WrapContents=true, MaximumSize=new Size(740,0) };
         var exportBackup = new FlatButton { Text=Loc.Pick("Αντίγραφο ασφαλείας JSON","Backup all (JSON)") };
