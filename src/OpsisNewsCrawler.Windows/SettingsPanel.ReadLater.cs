@@ -42,8 +42,11 @@ public sealed partial class SettingsPanel
             finally {updatingLaterFilters=false;}
             RefreshReadLater();
         };filters.Controls.Add(clear);
+        filters.Margin = new Padding(3, 6, 3, 10);
         inner.Controls.Add(filters);
-        laterList = new FlatList { Width = 740, Height = 320, AccessibleName = L("tab.readLater") };
+        laterStatus = new Label { AutoSize = true, AccessibleRole = AccessibleRole.StatusBar, MaximumSize = new Size(740, 0), Margin = new Padding(3, 0, 3, 8) };
+        inner.Controls.Add(laterStatus);
+        laterList = new FlatList { Width = 740, Height = 320, Margin = new Padding(3, 0, 3, 8), AccessibleName = L("tab.readLater") };
         laterList.SetShowChecks(true);
         inner.Controls.Add(laterList);
         var open = new FlatButton { Text = L("btn.open") };
@@ -132,8 +135,8 @@ public sealed partial class SettingsPanel
         backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(exportSelected);backupButtons.Controls.Add(importBackup);backupButtons.Controls.Add(bookmarks);
         inner.Controls.Add(backupButtons);
 
-        laterStatus = new Label { AutoSize = true, Tag = "muted", MaximumSize = new Size(780, 0), Margin = new Padding(0, 6, 0, 0) };
-        inner.Controls.Add(laterStatus);
+
+
         card.Controls.Add(inner);
         flow.Controls.Add(card);
 
