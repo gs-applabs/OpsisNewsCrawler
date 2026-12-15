@@ -98,7 +98,6 @@ internal sealed class LivePreviewForm : Form
         DpiChanged += (_, _) => FitToolbar();
         title.Padding = new Padding(14, 0, 0, 0);
         toolbar.Controls.Add(title);
-        title.BringToFront();
         FitToolbar();
         toolbar.BackColor = Theme.Surface;
         buttons.BackColor = Theme.Surface;
@@ -108,7 +107,9 @@ internal sealed class LivePreviewForm : Form
         Controls.Add(message);
         Controls.Add(web);
         Controls.Add(toolbar);
-        web.BringToFront();
+        // Keep the bottom toolbar in front of the fill surface in the dock layout.
+        toolbar.BringToFront();
+        web.SendToBack();
 
         Resize += (_, _) => ApplyShape();
         KeyDown += (_, e) =>
@@ -196,6 +197,8 @@ internal sealed class LivePreviewForm : Form
             message.Text = ex is WebView2RuntimeNotFoundException ? Loc.T("live.noRuntime") : Loc.T("live.error", ex.GetType().Name + ": " + ex.Message);
             message.Visible = true;
             message.BringToFront();
+            // Process the bottom dock before the fill error surface.
+            toolbar.SendToBack();
         }
     }
 
