@@ -761,5 +761,10 @@
   "calendar.category.pay": "Dividendo: pago",
   "calendar.import.cancel": "Cancelar",
   "guide.calendar.candidate": "Calendario económico: fechas gratuitas de BLS/Eurostat, dividendos declarados de valores cotizados en EE. UU., importación local JSON/ICS con fuente, país y categoría. Análisis → Indicadores: gráficos mensuales. Sin clave API para estas fuentes. Las fechas de publicación no son fechas futuras de resultados.",
-  "history.candidate": "El modo plugin requiere un OPSIS con Opsis.UI 0.6.1; con Opsis 2.8, siga en 0.30.1."
+  "history.candidate": "El modo plugin requiere un OPSIS con Opsis.UI 0.6.1; con Opsis 2.8, siga en 0.30.1.",
+  "live.play": "Reproducir",
+  "live.pause": "Pausar",
+  "live.maximize": "Maximizar",
+  "live.restore": "Restaurar tamaño",
+  "live.channel": "Canal en directo"
 }

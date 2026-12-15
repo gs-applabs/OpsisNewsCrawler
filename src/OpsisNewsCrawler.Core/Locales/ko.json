@@ -761,5 +761,10 @@
   "calendar.category.pay": "배당: 지급일",
   "calendar.import.cancel": "취소",
   "guide.calendar.candidate": "경제 캘린더: 무료 BLS/Eurostat 일정, 미국 상장 종목의 발표된 배당, 출처·국가·분류를 지정하는 로컬 JSON/ICS 가져오기. 분석 → 지표에서 월별 그래프를 표시합니다. 이 출처에는 API 키가 필요하지 않습니다. 공지 게시일은 미래 실적 발표 예정일이 아닙니다.",
-  "history.candidate": "플러그인 모드는 Opsis.UI 0.6.1이 포함된 OPSIS가 필요합니다. Opsis 2.8에서는 0.30.1을 유지하세요."
+  "history.candidate": "플러그인 모드는 Opsis.UI 0.6.1이 포함된 OPSIS가 필요합니다. Opsis 2.8에서는 0.30.1을 유지하세요.",
+  "live.play": "재생",
+  "live.pause": "일시 정지",
+  "live.maximize": "최대화",
+  "live.restore": "크기 복원",
+  "live.channel": "실시간 방송 채널"
 }

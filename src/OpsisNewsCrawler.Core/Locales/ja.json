@@ -761,5 +761,10 @@
   "calendar.category.pay": "配当：支払日",
   "calendar.import.cancel": "キャンセル",
   "guide.calendar.candidate": "経済カレンダー：無料のBLS/Eurostat日程、米国上場銘柄の発表済み配当、情報源・国・分類を指定したローカルJSON/ICSの読み込み。分析 → 指標で月次グラフを表示。これらの情報源にAPIキーは不要です。公告の公開日は将来の決算発表日ではありません。",
-  "history.candidate": "プラグインには Opsis.UI 0.6.1 を備えた OPSIS が必要です。Opsis 2.8 では 0.30.1 のままにしてください。"
+  "history.candidate": "プラグインには Opsis.UI 0.6.1 を備えた OPSIS が必要です。Opsis 2.8 では 0.30.1 のままにしてください。",
+  "live.play": "再生",
+  "live.pause": "一時停止",
+  "live.maximize": "最大化",
+  "live.restore": "元のサイズに戻す",
+  "live.channel": "ライブ配信チャンネル"
 }

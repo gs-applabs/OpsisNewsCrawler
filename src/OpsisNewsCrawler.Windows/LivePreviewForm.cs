@@ -19,6 +19,7 @@ internal sealed class LivePreviewForm : Form
     private readonly FlatButton playPause = new();
     private readonly FlatButton maximize = new();
     private readonly FlatButton close = new();
+    private readonly ToolTip actionTips = new();
     private readonly Label title = new() { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label message = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
     private string url;
@@ -84,6 +85,10 @@ internal sealed class LivePreviewForm : Form
         title.Height = 28;
         title.AccessibleName = name;
         close.AccessibleName = Loc.T("btn.close");
+        actionTips.SetToolTip(close, close.AccessibleName);
+        channelPicker.AccessibleName = Loc.T("live.channel");
+        actionTips.SetToolTip(channelPicker, channelPicker.AccessibleName);
+        RefreshToolbarLabels();
         channelPicker.BackColor = Theme.Surface;
         channelPicker.ForeColor = Theme.Text;
         void FitToolbar()
@@ -213,6 +218,7 @@ internal sealed class LivePreviewForm : Form
         title.AccessibleName = name;
         playing = true;
         playPause.Text = "⏸";
+        RefreshToolbarLabels();
         if (web.CoreWebView2 is not null) web.CoreWebView2.Navigate(url);
     }
 
@@ -227,6 +233,7 @@ internal sealed class LivePreviewForm : Form
             if (IsDisposed || Disposing) return;
             playing = result.Contains("playing") ? true : result.Contains("paused") ? false : playing;
             playPause.Text = playing ? "⏸" : "▶";
+            RefreshToolbarLabels();
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
@@ -250,8 +257,17 @@ internal sealed class LivePreviewForm : Form
             maximize.Text = "⤢";
             title.Padding = new Padding(14, 0, 0, 0);
         }
+        RefreshToolbarLabels();
         ApplyShape();
         Invalidate();
+    }
+
+    private void RefreshToolbarLabels()
+    {
+        playPause.AccessibleName = Loc.T(playing ? "live.pause" : "live.play");
+        maximize.AccessibleName = Loc.T(maximized ? "live.restore" : "live.maximize");
+        actionTips.SetToolTip(playPause, playPause.AccessibleName);
+        actionTips.SetToolTip(maximize, maximize.AccessibleName);
     }
 
     protected override CreateParams CreateParams
@@ -274,6 +290,7 @@ internal sealed class LivePreviewForm : Form
     {
         if (disposing)
         {
+            actionTips.Dispose();
             web.Dispose();
             foreach (var b in new[] { playPause, maximize, close }) b.Font.Dispose();
             Font.Dispose();
