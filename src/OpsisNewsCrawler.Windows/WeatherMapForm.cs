@@ -45,18 +45,24 @@ internal sealed class WeatherMapForm : MapDetailForm
         var lon = city.Lon.ToString("0.####", CultureInfo.InvariantCulture);
         var dark = Theme.IsDark;
         var offline = Loc.T("pk.the.map.needs.an");
-        return @"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='referrer' content='origin-when-cross-origin'>
+        return @"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><meta name='referrer' content='origin-when-cross-origin'>
 <link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css' integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=' crossorigin=''>
 <script src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js' integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=' crossorigin=''></script>
 <style>
 html,body{margin:0;height:100%;font-family:'Segoe UI',sans-serif;background:#1e1e1e}
-#map{position:absolute;inset:0;color:#ddd;display:flex;align-items:center;justify-content:center}
-.box{position:absolute;top:12px;left:12px;z-index:1000;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.5;max-width:60%;
-background:" + (dark ? "rgba(30,30,34,.92)" : "rgba(255,255,255,.95)") + ";color:" + (dark ? "#eee" : "#222") + @";box-shadow:0 3px 10px rgba(0,0,0,.35)}
-.box h3{margin:0 0 4px 0;font-size:15px}.muted{opacity:.65;font-size:11px}
+body{display:grid;grid-template-columns:minmax(160px,35%) minmax(0,1fr);overflow:hidden}
+#map{position:relative;min-width:0;min-height:0;color:#ddd;display:flex;align-items:center;justify-content:center;text-align:center}
+.box{box-sizing:border-box;min-width:0;min-height:0;padding:14px;overflow:auto;font-size:13px;line-height:1.45;overflow-wrap:anywhere;
+background:" + (dark ? "#202024" : "#ffffff") + ";color:" + (dark ? "#f5f5f5" : "#222222") + @";border-inline-end:1px solid " + (dark ? "#50505b" : "#d6d6de") + @"}
+.box h3{margin:0 0 10px 0;font-size:17px;line-height:1.25}
+.readings{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.readings li{padding:5px 0;border-bottom:1px solid currentColor;border-bottom-color:rgba(127,127,127,.23)}
+.readings li:first-child{font-size:15px}.muted{font-size:11px}
+@media(max-width:440px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(100px,42%) minmax(0,1fr)}.box{border-inline-end:0;border-bottom:1px solid gray}.readings{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}}
+@media(forced-colors:active){.box{background:Canvas;color:CanvasText;border-color:CanvasText}.readings li{border-color:CanvasText}}
 </style></head><body>
+<aside class='box' aria-labelledby='weather-title'><h3 id='weather-title'>" + H(name) + "</h3><ul class='readings'><li>" + string.Join("</li><li>", rows) + @"</li></ul></aside>
 <div id='map'>" + H(offline) + @"</div>
-<div class='box'><h3>" + H(name) + "</h3>" + string.Join("<br>", rows) + @"</div>
 <script>
 if (typeof L !== 'undefined') {
   document.getElementById('map').textContent = '';
