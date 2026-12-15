@@ -37,7 +37,7 @@ internal sealed class PortfolioForm : Form
         var refresh = new FlatButton { Text = Loc.T("tray.refresh") };
         var migrate = new FlatButton { Text = Loc.IsGreek ? "Μεταφορά στο ιστορικό συναλλαγών" : "Move to transaction ledger" };
         add.SetPrimary(true);
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 10, 10, 4), WrapContents = false };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 10, 10, 4), WrapContents = true };
         bar.Controls.AddRange(new Control[] { add, edit, remove, refresh, migrate });
 
         var summaryHost = new Panel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(14, 0, 14, 0) };
@@ -100,7 +100,8 @@ internal sealed class PortfolioForm : Form
         grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
         grid.EnableHeadersVisualStyles = false;
         grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
-        grid.ScrollBars = ScrollBars.Vertical;
+        grid.ScrollBars = ScrollBars.Both;
+        grid.AccessibleName = Loc.T("portfolio.title");
         grid.BackgroundColor = Theme.Background;
         grid.GridColor = Theme.Border;
         grid.ColumnHeadersHeight = 36;
@@ -124,6 +125,7 @@ internal sealed class PortfolioForm : Form
         }
         Col("symbol", Loc.T("col.symbol"), 80, left: true);
         Col("name", Loc.T("col.name"), 150, left: true);
+        grid.Columns["name"]!.MinimumWidth = 120;
         grid.Columns["name"]!.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         Col("qty", Loc.T("col.qty"), 95);
         Col("avg", Loc.T("col.avg"), 135);
@@ -172,8 +174,8 @@ internal sealed class PortfolioForm : Form
                     row.PnlPercent is { } pp ? (pp > 0 ? "+" : "") + pp.ToString("0.00", Gr) + " %" : "",
                     row.Rsi is { } rsi ? rsi.ToString("0", Gr) : "",
                     row.Signal);
-                var up = Color.FromArgb(46, 190, 100);
-                var down = Color.FromArgb(235, 80, 80);
+                var up = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(Color.FromArgb(46, 190, 100), grid.DefaultCellStyle.BackColor);
+                var down = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(Color.FromArgb(235, 80, 80), grid.DefaultCellStyle.BackColor);
                 foreach (var name in new[] { "day", "pnl", "pnlpct" })
                 {
                     var positive = name == "day" ? row.ChangePercent : row.Pnl;
@@ -186,7 +188,9 @@ internal sealed class PortfolioForm : Form
             hint.Visible = positions.Count == 0 || !result.Complete || overlaps > 0;
             hint.Text = overlaps > 0 ? (Loc.IsGreek ? "Υπάρχουν κοινές θέσεις με το ιστορικό συναλλαγών. Μην αθροίζετε τις δύο προβολές." : "Positions overlap the transaction ledger. Do not add the two views together.") : positions.Count == 0 ? Loc.T("portfolio.empty") : Loc.T("portfolio.incomplete");
             summary.Text = positions.Count == 0 ? "" : Loc.T("portfolio.summary", Money(result.Value) + " €", Signed(result.Pnl) + " €", result.PnlPercent.ToString("0.00", Gr), Signed(result.DayChange) + " €");
-            summary.ForeColor = result.Pnl > 0 ? Color.FromArgb(46, 190, 100) : result.Pnl < 0 ? Color.FromArgb(235, 80, 80) : Theme.Text;
+            summary.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(
+                result.Pnl > 0 ? Color.FromArgb(46, 190, 100) : result.Pnl < 0 ? Color.FromArgb(235, 80, 80) : Theme.Text, summary.BackColor);
+            summary.AccessibleName = summary.Text;
         }
         catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
         finally { ratesRequest.Complete(lease); }
