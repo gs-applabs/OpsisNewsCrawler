@@ -107,9 +107,9 @@ internal sealed class LivePreviewForm : Form
         Controls.Add(message);
         Controls.Add(web);
         Controls.Add(toolbar);
-        // Keep the bottom toolbar in front of the fill surface in the dock layout.
-        toolbar.BringToFront();
-        web.SendToBack();
+        // WinForms docks from back to front: reserve the bottom band before either fill surface.
+        toolbar.SendToBack();
+        web.BringToFront();
 
         Resize += (_, _) => ApplyShape();
         KeyDown += (_, e) =>
