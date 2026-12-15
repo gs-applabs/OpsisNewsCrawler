@@ -35,7 +35,7 @@ public sealed partial class SettingsPanel
         laterAge.SelectedIndex=0;
         filters.SetFlowBreak(laterSort,true);
         filters.Controls.Add(laterSource);filters.Controls.Add(laterAge);
-        var clear = new FlatButton { Text=Loc.Pick("Καθαρισμός","Clear") };
+        var clear = new FlatButton { Text=Loc.Pick("Καθαρισμός","Clear"), AccessibleName=Loc.Pick("Επαναφορά όλων των φίλτρων","Reset all filters") };
         clear.Click+=(_,_)=>{
             updatingLaterFilters=true;
             try {laterSearch.Clear();laterSort.SelectedIndex=0;laterSource.SelectedIndex=0;laterAge.SelectedIndex=0;}
@@ -73,6 +73,12 @@ public sealed partial class SettingsPanel
             } else laterStatus.Text=Loc.Pick("Η ανάγνωση απέτυχε. Η υπάρχουσα λίστα διατηρήθηκε.","Reload failed. Existing list preserved.");
         };
         buttons.Controls.Add(none);buttons.Controls.Add(copy);buttons.Controls.Add(reload);
+        var actionHeading = new Label
+        {
+            AutoSize = true, MaximumSize = new Size(740, 0), Margin = new Padding(3, 10, 3, 4),
+            Text = Loc.Pick("Ενέργειες επιλεγμένων άρθρων", "Selected article actions")
+        };
+        inner.Controls.Add(actionHeading);
         inner.Controls.Add(buttons);
         var backupButtons = new FlowLayoutPanel { AutoSize=true, WrapContents=true, MaximumSize=new Size(740,0) };
         var exportBackup = new FlatButton { Text=Loc.Pick("Αντίγραφο ασφαλείας JSON","Backup all (JSON)") };
@@ -139,7 +145,7 @@ public sealed partial class SettingsPanel
             Text = Loc.Pick("Αντίγραφα ασφαλείας και σελιδοδείκτες", "Backups and bookmarks")
         };
         backupButtons.AccessibleName = archiveHeading.Text;
-        buttons.AccessibleName = Loc.Pick("Ενέργειες άρθρων", "Article actions");
+        buttons.AccessibleName = actionHeading.Text;
         filters.AccessibleName = Loc.Pick("Φίλτρα άρθρων", "Article filters");
         inner.Controls.Add(archiveHeading);
         inner.Controls.Add(backupButtons);
