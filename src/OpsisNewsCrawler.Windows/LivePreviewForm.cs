@@ -12,14 +12,14 @@ namespace OpsisNewsCrawler.Windows;
 internal sealed class LivePreviewForm : Form
 {
     private const int Skew = 0; // a plain rectangle
-    private const int ToolbarHeight = 44;
+    private const int ToolbarHeight = 72;
 
     private readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
     private readonly Panel toolbar = new() { Dock = DockStyle.Bottom, Height = ToolbarHeight };
     private readonly FlatButton playPause = new();
     private readonly FlatButton maximize = new();
     private readonly FlatButton close = new();
-    private readonly Label title = new() { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label title = new() { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label message = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
     private string url;
     private string name;
@@ -77,12 +77,29 @@ internal sealed class LivePreviewForm : Form
         channelPicker.SelectedIndex = 0;
         channelPicker.SelectedIndexChanged += (_, _) => SwitchChannel(channelPicker.SelectedIndex);
         channelPicker.Visible = channels.Count > 1;
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0, 0, 8, 0) };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8, 0, 8, 0) };
         buttons.Controls.AddRange(new Control[] { channelPicker, playPause, maximize, close });
         toolbar.Controls.Add(buttons);
-        title.Dock = DockStyle.Fill;
+        title.Dock = DockStyle.Top;
+        title.Height = 28;
+        title.AccessibleName = name;
+        close.AccessibleName = Loc.T("btn.close");
+        channelPicker.BackColor = Theme.Surface;
+        channelPicker.ForeColor = Theme.Text;
+        void FitToolbar()
+        {
+            var scale = DeviceDpi / 96f;
+            title.Height = (int)Math.Round(28 * scale);
+            toolbar.Height = title.Height + (int)Math.Round(44 * scale);
+            var actionWidth = new[] { playPause, maximize, close }.Sum(b => b.GetPreferredSize(Size.Empty).Width + b.Margin.Horizontal);
+            channelPicker.Width = Math.Clamp(buttons.ClientSize.Width - buttons.Padding.Horizontal - actionWidth - channelPicker.Margin.Horizontal, 60, (int)Math.Round(220 * scale));
+        }
+        buttons.SizeChanged += (_, _) => FitToolbar();
+        DpiChanged += (_, _) => FitToolbar();
         title.Padding = new Padding(14, 0, 0, 0);
         toolbar.Controls.Add(title);
+        title.BringToFront();
+        FitToolbar();
         toolbar.BackColor = Theme.Surface;
         buttons.BackColor = Theme.Surface;
         title.BackColor = Theme.Surface;
@@ -190,6 +207,7 @@ internal sealed class LivePreviewForm : Form
         url = chosen.Url;
         Text = Loc.T("app.name") + " — " + name;
         title.Text = name;
+        title.AccessibleName = name;
         playing = true;
         playPause.Text = "⏸";
         if (web.CoreWebView2 is not null) web.CoreWebView2.Navigate(url);
