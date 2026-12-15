@@ -184,6 +184,17 @@ public static class Theme
                 c.BackColor = back; // drawn by themselves; they use the parent's colour for their corners
                 c.ForeColor = Text;
                 return;
+            case ComboBox combo:
+                combo.BackColor = Surface;
+                combo.ForeColor = Text;
+                combo.FlatStyle = FlatStyle.Flat;
+                if (combo.DropDownStyle != ComboBoxStyle.Simple && combo.DrawMode == DrawMode.Normal)
+                {
+                    combo.DrawMode = DrawMode.OwnerDrawFixed;
+                    combo.DrawItem += DrawThemedComboItem;
+                }
+                combo.Invalidate();
+                return;
             case FlatList list:
                 StyleScrollbars(list);
                 list.BackColor = Surface;
@@ -205,6 +216,25 @@ public static class Theme
         foreach (var child in c.Controls.Cast<Control>().ToArray())
             if (child.Parent == c) ApplyCore(child, childBack);
         c.Invalidate();
+    }
+
+    private static void DrawThemedComboItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ComboBox combo) return;
+        bool selected = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+        var back = selected ? SystemColors.Highlight : Surface;
+        var fore = selected ? SystemColors.HighlightText : combo.Enabled ? Text : TextMuted;
+        using var fill = new SolidBrush(back);
+        e.Graphics.FillRectangle(fill, e.Bounds);
+        if (e.Index >= 0 && e.Index < combo.Items.Count)
+        {
+            int pad = Math.Max(2, 8 * combo.DeviceDpi / 96);
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            flags |= combo.RightToLeft == RightToLeft.Yes ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : TextFormatFlags.Left;
+            TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), combo.Font,
+                new Rectangle(e.Bounds.X + pad, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 2 * pad), e.Bounds.Height), fore, flags);
+        }
+        if ((e.State & DrawItemState.Focus) != 0 && (e.State & DrawItemState.NoFocusRect) == 0) e.DrawFocusRectangle();
     }
 
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] private static extern int SetWindowTheme(IntPtr hwnd, string? appName, string? idList);
