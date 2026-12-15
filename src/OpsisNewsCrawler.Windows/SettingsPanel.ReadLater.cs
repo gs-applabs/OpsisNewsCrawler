@@ -133,6 +133,15 @@ public sealed partial class SettingsPanel
             }
         };
         backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(exportSelected);backupButtons.Controls.Add(importBackup);backupButtons.Controls.Add(bookmarks);
+        var archiveHeading = new Label
+        {
+            AutoSize = true, MaximumSize = new Size(740, 0), Margin = new Padding(3, 12, 3, 4),
+            Text = Loc.Pick("Αντίγραφα ασφαλείας και σελιδοδείκτες", "Backups and bookmarks")
+        };
+        backupButtons.AccessibleName = archiveHeading.Text;
+        buttons.AccessibleName = Loc.Pick("Ενέργειες άρθρων", "Article actions");
+        filters.AccessibleName = Loc.Pick("Φίλτρα άρθρων", "Article filters");
+        inner.Controls.Add(archiveHeading);
         inner.Controls.Add(backupButtons);
 
 
