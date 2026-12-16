@@ -108,6 +108,8 @@ public sealed class AppConfig
     /// <summary>OFF by default: fill the price history from Yahoo Finance (unofficial; its terms do not allow automated use - the user's own choice and risk).</summary>
     public bool HistoryFromYahoo { get; set; }
     public string AiModel { get; set; } = AiAssistant.DefaultModel;
+    public string KombosTokenProtected { get; set; } = "";
+    public int KombosGatewayPort { get; set; } = 8420;
     /// <summary>When true the assistant also gets the delayed prices and the portfolio of the user with every question; when false only the question.</summary>
     public bool AiShareData { get; set; }
 

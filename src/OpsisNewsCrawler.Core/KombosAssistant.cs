@@ -1,0 +1,54 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace OpsisNewsCrawler.Core;
+
+/// <summary>Explicit opt-in client of the Kombos loopback gateway, never a cloud fallback.</summary>
+public static class KombosAssistant
+{
+    public const string Auto = "kombos-auto";
+    public const string Local = "kombos-local";
+    public static bool IsRoute(string? model) => model is Auto or Local;
+    public static bool ValidToken(string token) => token.Length == 64 && token.All(char.IsAsciiHexDigit);
+    private static readonly HttpClient Http = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        UseCookies = false
+    }) { Timeout = TimeSpan.FromSeconds(110), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
+
+    public static async Task<string> AskAsync(string token, string model, string system,
+        IReadOnlyList<AiMessage> history, CancellationToken ct, int port = 8420)
+    {
+        if (!IsRoute(model) || !ValidToken(token) || port is < 1024 or > 65535)
+            throw new AiException("Invalid gateway route, token or port.");
+        if (history.Count is < 1 or > 20 || history.Any(m => m.Role is not ("user" or "assistant")))
+            throw new AiException("Invalid conversation.");
+        var messages = new List<object> { new { role = "system", content = system } };
+        messages.AddRange(history.Select(m => (object)new { role = m.Role, content = m.Text }));
+        var body = JsonSerializer.Serialize(new { model, messages, stream = false });
+        if (Encoding.UTF8.GetByteCount(body) > 900000)
+            throw new AiException("Conversation exceeds gateway request budget.");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/v1/chat/completions")
+        { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        try
+        {
+            using var response = await Http.SendAsync(request, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new AiException($"Kombos gateway: HTTP {(int)response.StatusCode}");
+            var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(json);
+            var choices = doc.RootElement.GetProperty("choices");
+            if (choices.GetArrayLength() != 1) throw new AiException("Unexpected gateway response.");
+            var text = choices[0].GetProperty("message").GetProperty("content").GetString();
+            if (string.IsNullOrWhiteSpace(text)) throw new AiException("Empty gateway response.");
+            return text;
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new AiException("Gateway timeout."); }
+        catch (HttpRequestException) { throw new AiException("Gateway unavailable."); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
+        { throw new AiException("Unexpected gateway response."); }
+    }
+}

@@ -46,6 +46,10 @@ internal sealed class AnalysisForm : Form
     private FlatButton sendButton = null!, saveKey = null!, removeKey = null!;
     private FlatCheckBox shareData = null!;
     private FlatComboBox modelBox = null!;
+    private FlatText gatewayPortBox = null!;
+    private Label gatewayNotice = null!;
+    private static readonly string[] AssistantRoutes = AiAssistant.Models.Concat(new[] { KombosAssistant.Auto, KombosAssistant.Local }).ToArray();
+    private string ActiveProtectedKey => KombosAssistant.IsRoute(host.Config.AiModel) ? host.Config.KombosTokenProtected : host.Config.AiKeyProtected;
     private Panel keyPanel = null!, askPanel = null!;
     private readonly List<AiMessage> conversation = new();
     private readonly UiRequestSlot askRequest = new();
@@ -379,10 +383,15 @@ internal sealed class AnalysisForm : Form
         saveKey.SetPrimary(true);
         removeKey = new FlatButton { Text = Loc.T("ai.removeKey") };
         modelBox = new FlatComboBox { Width = 220 };
-        modelBox.SetItems(AiAssistant.Models, Math.Max(0, Array.IndexOf(AiAssistant.Models, host.Config.AiModel)));
+        modelBox.SetItems(AssistantRoutes, Math.Max(0, Array.IndexOf(AssistantRoutes, host.Config.AiModel)));
+        gatewayPortBox = new FlatText { Width = 90, Value = host.Config.KombosGatewayPort.ToString() };
+        gatewayNotice = Muted(Loc.IsGreek ? "Κόμβος: χρησιμοποιήστε το δικό του token. kombos-auto μπορεί να χρεώσει παρόχους· kombos-local απαιτεί τοπικό μοντέλο. Η κοινοποίηση χαρτοφυλακίου παραμένει προαιρετική." : "Kombos: use its gateway token. kombos-auto may charge providers; kombos-local requires a local model. Portfolio sharing remains optional.");
         shareData = new FlatCheckBox { Text = Loc.T("ai.share"), Checked = host.Config.AiShareData };
         keyPanel = new Panel { Dock = DockStyle.Top, AutoSize = true };
         keyPanel.Controls.Add(Bar(Labelled(Loc.T("ai.keyLabel"), keyBox), saveKey, removeKey, Labelled(Loc.T("ai.model"), modelBox)));
+        var gatewayBar = Bar(Labelled(Loc.IsGreek ? "Θύρα Κόμβου" : "Kombos port", gatewayPortBox), gatewayNotice);
+        gatewayBar.Dock = DockStyle.Top;
+        keyPanel.Controls.Add(gatewayBar);
         var privacy = Muted(Loc.T("ai.privacy"));
         privacy.Dock = DockStyle.Top;
 
@@ -396,21 +405,48 @@ internal sealed class AnalysisForm : Form
         saveKey.Click += (_, _) =>
         {
             var key = keyBox.Value.Trim();
-            if (key.Length < 10) return;
-            host.Config.AiKeyProtected = SecretStore.Protect(key);
-            host.Config.AiModel = AiAssistant.Models[Math.Max(0, modelBox.SelectedIndex)];
+            if (KombosAssistant.IsRoute(host.Config.AiModel))
+            {
+                if (!KombosAssistant.ValidToken(key)) return;
+                host.Config.KombosTokenProtected = SecretStore.Protect(key);
+            }
+            else
+            {
+                if (key.Length < 10) return;
+                host.Config.AiKeyProtected = SecretStore.Protect(key);
+            }
+            ResetConversation();
             host.SaveConfig();
             keyBox.Value = "";
             UpdateAiState();
         };
         removeKey.Click += (_, _) =>
         {
-            host.Config.AiKeyProtected = "";
+            if (KombosAssistant.IsRoute(host.Config.AiModel)) host.Config.KombosTokenProtected = "";
+            else host.Config.AiKeyProtected = "";
             host.SaveConfig();
             ResetConversation();
             UpdateAiState();
         };
-        modelBox.SelectedIndexChanged += (_, _) => { host.Config.AiModel = AiAssistant.Models[Math.Max(0, modelBox.SelectedIndex)]; host.SaveConfig(); };
+        modelBox.SelectedIndexChanged += (_, _) =>
+        {
+            host.Config.AiModel = AssistantRoutes[Math.Clamp(modelBox.SelectedIndex, 0, AssistantRoutes.Length - 1)];
+            ResetConversation();
+            keyBox.Value = "";
+            shareData.Checked = false;
+            host.Config.AiShareData = false;
+            host.SaveConfig();
+            UpdateAiState();
+        };
+        gatewayPortBox.LostFocus += (_, _) =>
+        {
+            if (!int.TryParse(gatewayPortBox.Value, out int port) || port is < 1024 or > 65535)
+            { gatewayPortBox.Value = host.Config.KombosGatewayPort.ToString(); return; }
+            if (port == host.Config.KombosGatewayPort) return;
+            ResetConversation();
+            host.Config.KombosGatewayPort = port;
+            host.SaveConfig();
+        };
         shareData.CheckedChanged += (_, _) =>
         {
             host.Config.AiShareData = shareData.Checked;
@@ -431,7 +467,11 @@ internal sealed class AnalysisForm : Form
 
     private void UpdateAiState()
     {
-        var hasKey = SecretStore.Unprotect(host.Config.AiKeyProtected).Length > 0;
+        bool gateway = KombosAssistant.IsRoute(host.Config.AiModel);
+        gatewayPortBox.Visible = gateway;
+        gatewayNotice.Visible = gateway;
+        var secret = SecretStore.Unprotect(ActiveProtectedKey);
+        var hasKey = gateway ? KombosAssistant.ValidToken(secret) : secret.Length > 0;
         askPanel.Visible = hasKey;
         saveKey.Visible = !hasKey;
         removeKey.Visible = hasKey;
@@ -555,7 +595,9 @@ internal sealed class AnalysisForm : Form
         if (analysisReleased || IsDisposed || Disposing || askRequest.Busy) return;
         var text = question.Value.Trim();
         if (!host.Config.AiShareData && conversationContainsSharedData) ResetConversation();
-        var protectedKey = host.Config.AiKeyProtected;
+        var model = host.Config.AiModel;
+        var port = host.Config.KombosGatewayPort;
+        var protectedKey = ActiveProtectedKey;
         var key = SecretStore.Unprotect(protectedKey);
         if (text.Length == 0 || key.Length == 0 || !sendButton.Enabled) return;
         using var lease = askRequest.Start();
@@ -574,10 +616,15 @@ internal sealed class AnalysisForm : Form
             var system = AiAssistant.SystemPrompt(Loc.IsGreek, share ? DataBlock() : null);
             // Keep complete user/assistant turns; do not start a bounded request with an orphaned assistant reply.
             var history = conversation.TakeLast(19).ToList();
-            var answer = await (ask ?? AiAssistant.AskAsync)(key, host.Config.AiModel, system, history, lease.Token);
+            var answer = ask != null
+                ? await ask(key, model, system, history, lease.Token)
+                : KombosAssistant.IsRoute(model)
+                    ? await KombosAssistant.AskAsync(key, model, system, history, lease.Token, port)
+                    : await AiAssistant.AskAsync(key, model, system, history, lease.Token);
             if (!Current()) return;
             if ((!host.Config.AiShareData && conversationContainsSharedData) ||
-                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+                !string.Equals(protectedKey, ActiveProtectedKey, StringComparison.Ordinal) ||
+                !string.Equals(model, host.Config.AiModel, StringComparison.Ordinal) || port != host.Config.KombosGatewayPort)
             { ResetConversation(); return; }
             conversation.Add(new AiMessage("assistant", answer));
             if (conversation.Count > 20) conversation.RemoveRange(0, conversation.Count - 20);
@@ -587,7 +634,8 @@ internal sealed class AnalysisForm : Form
         {
             if (!Current()) return;
             if ((!host.Config.AiShareData && conversationContainsSharedData) ||
-                !string.Equals(protectedKey, host.Config.AiKeyProtected, StringComparison.Ordinal))
+                !string.Equals(protectedKey, ActiveProtectedKey, StringComparison.Ordinal) ||
+                !string.Equals(model, host.Config.AiModel, StringComparison.Ordinal) || port != host.Config.KombosGatewayPort)
             { ResetConversation(); return; }
             if (conversation.Count > 0 && ReferenceEquals(conversation[^1], message)) conversation.RemoveAt(conversation.Count - 1);
             ReplaceLast(Loc.T("ai.error", ex.Message));
