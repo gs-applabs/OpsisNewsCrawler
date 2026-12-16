@@ -29,10 +29,15 @@ public sealed class PriceAlert
     [JsonIgnore]
     public DateTimeOffset? LastObservationAt { get; set; }
 
+    // Remember the accepted value too: a conflicting provider correction at
+    // the same timestamp must not flip the latch on a later refresh.
+    [JsonIgnore]
+    public decimal? LastObservationValue { get; set; }
+
     public PriceAlert Clone() => new()
     {
         Source = Source, Code = Code, Market = Market, Label = Label, Above = Above, Threshold = Threshold,
-        Enabled = Enabled, Fired = Fired, Metric = Metric, RearmMargin = RearmMargin, MaxAgeMinutes = MaxAgeMinutes, LastObservationAt = LastObservationAt
+        Enabled = Enabled, Fired = Fired, Metric = Metric, RearmMargin = RearmMargin, MaxAgeMinutes = MaxAgeMinutes, LastObservationAt = LastObservationAt, LastObservationValue = LastObservationValue
     };
 
     public bool Matches(QuoteInstrument instrument) =>
@@ -54,7 +59,7 @@ public static class PriceAlertCheck
         var now = DateTimeOffset.UtcNow;
         foreach (var alert in alerts)
         {
-            if (!alert.Enabled || (alert.Metric == "changePercent" ? alert.Threshold is < -100 or > 100 : alert.Threshold <= 0)) continue;
+            if (!alert.Enabled || alert.Metric is not ("price" or "changePercent") || (alert.Metric == "changePercent" ? alert.Threshold is < -100 or > 100 : alert.Threshold <= 0)) continue;
             MarketQuote? quote = null;
             bool ambiguous = false;
             foreach (var (instrument, candidate) in prices)
@@ -78,7 +83,10 @@ public static class PriceAlertCheck
             if (observed is null) continue; // missing data must not re-arm an already fired rule
             if (alert.Metric != "changePercent" && observed.Value <= 0) continue; // a zero or negative price is bad data: it must neither fire a "below" rule nor re-arm one
             if (alert.LastObservationAt is DateTimeOffset previous && quote.AsOf < previous) continue;
+            if (alert.LastObservationAt == quote.AsOf &&
+                alert.LastObservationValue is decimal priorValue && priorValue != observed.Value) continue;
             alert.LastObservationAt = quote.AsOf;
+            alert.LastObservationValue = observed.Value;
             var passed = alert.Above ? observed.Value >= alert.Threshold : observed.Value <= alert.Threshold;
             if (passed && !alert.Fired)
             {
