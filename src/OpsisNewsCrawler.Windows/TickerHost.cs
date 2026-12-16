@@ -356,6 +356,7 @@ public sealed partial class TickerHost : IDisposable
         lifetimeToken = cts.Token;
         OpsisNewsCrawler.Plugin.Abstractions.PluginFeeds.Changed += OnPluginFeedsChanged;
         Config = AppConfig.Load(this.configPath);
+        PriceAlertCheckpoint.Restore(this.configPath + ".price-alerts.json", Config.PriceAlerts, DateTimeOffset.UtcNow);
         if (!HostedByOpsis) earlyStartupHandoff?.Invoke(Config, AcknowledgeStartupRegistration);
 
         State.SetMode(Config.Mode);
@@ -1515,9 +1516,13 @@ public sealed partial class TickerHost : IDisposable
     /// <summary>Shows an alert on the bar (like an urgent headline) for every price limit that was just passed.</summary>
     private void CheckPriceAlerts()
     {
-        if (disposed || !BarsOn || Config.PriceAlerts.Count == 0) return;
+        if (disposed || !BarsOn) return;
         var hits = PriceAlertCheck.Evaluate(Config.PriceAlerts, quotes.LastQuotes);
-        if (hits.Count == 0) return;
+        if (hits.Count == 0)
+        {
+            PriceAlertCheckpoint.Save(configPath + ".price-alerts.json", Config.PriceAlerts);
+            return;
+        }
         var culture = System.Globalization.CultureInfo.CurrentCulture;
         foreach (var (alert, quote) in hits)
         {
@@ -1534,6 +1539,7 @@ public sealed partial class TickerHost : IDisposable
         breakingUntil = DateTimeOffset.Now.AddMinutes(Config.BreakingDurationMinutes);
         if (!breakingActive) StartBreaking();
         PushAll();
+        PriceAlertCheckpoint.Save(configPath + ".price-alerts.json", Config.PriceAlerts);
     }
 
     // ---- weather and map of a city (click on the weather line) ---------------------------------
