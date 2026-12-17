@@ -37,8 +37,9 @@ internal static class PluginFeedMapper
         foreach (var i in ordered)
         {
             if (!string.IsNullOrEmpty(i.EntryId) && !seenIds.Add(i.EntryId)) continue;
-            string title=HistoryFeedPresentation.IsHistory(feedKey)?HistoryFeedPresentation.Compact(i.Text,snapshot):i.Text.Trim();
-            if (!seenTexts.Add(title)) continue;
+            bool history=HistoryFeedPresentation.IsHistory(feedKey);
+            string title=history?HistoryFeedPresentation.RichTitle(i.Text,snapshot,i.HistoricalYear,i.LanguageCode??options.Language):i.Text.Trim();
+            if (string.IsNullOrWhiteSpace(title)||!seenTexts.Add(history?(i.HistoricalYear?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"")+"|"+title:title)) continue;
             result.Add(new NewsItem(title, i.Url ?? "", source, snapshot, string.IsNullOrWhiteSpace(i.Summary) ? null : i.Summary, null, NewsItemKind.Calendar, Key: string.IsNullOrEmpty(i.EntryId) ? null : i.EntryId)
             {
                 PresentationFeedKey=HistoryFeedPresentation.IsHistory(feedKey)?HistoryFeedPresentation.Key:null,
@@ -78,11 +79,24 @@ internal static class PluginFeedMapper
         if(!HistoryFeedPresentation.IsHistory(feedKey))
             return items.Where(i=>!string.IsNullOrWhiteSpace(i.Text)).Take(Math.Clamp(options.MaxLines,1,500))
                 .Select(i=>new NewsItem(i.Text,i.Url??"",source,snapshot)).ToList();
-        return items.Where(i=>!string.IsNullOrWhiteSpace(i.Text))
-            .Select(i=>new NewsItem(HistoryFeedPresentation.Compact(i.Text,snapshot),i.Url??"",source,snapshot)
-                {PresentationFeedKey=HistoryFeedPresentation.Key})
-            .Where(i=>!string.IsNullOrWhiteSpace(i.Title)).DistinctBy(i=>i.Title,StringComparer.OrdinalIgnoreCase)
-            .Take(Math.Clamp(options.MaxLines,1,500)).ToList();
+        var lines=items.Where(i=>!string.IsNullOrWhiteSpace(i.Text))
+            .Select(i=>(Item:i,Line:HistoryFeedPresentation.Parse(i.Text,snapshot)))
+            .Where(i=>!string.IsNullOrWhiteSpace(i.Line.Title))
+            .DistinctBy(i=>i.Line.Title,StringComparer.OrdinalIgnoreCase);
+        // Legacy plain feeds still carry the historic year in their known
+        // date prefix. Respect the user's ordering without inventing a year.
+        var ordered=options.Order switch
+        {
+            "yearAsc"=>lines.OrderBy(i=>i.Line.Year is null).ThenBy(i=>i.Line.Year),
+            "yearDesc"=>lines.OrderBy(i=>i.Line.Year is null).ThenByDescending(i=>i.Line.Year),
+            _=>lines
+        };
+        return ordered.Take(Math.Clamp(options.MaxLines,1,500))
+            .Select(i=>new NewsItem(i.Line.Title,i.Item.Url??"",source,snapshot,Kind:NewsItemKind.Calendar)
+            {
+                PresentationFeedKey=HistoryFeedPresentation.Key,
+                PluginMetadata=new PluginFeedMetadata(null,null,null,null,i.Line.Year,null,0)
+            }).ToList();
     }
 
     /// <summary>The same input always gives the same order: importance (higher first), or year (oldest or newest first, lines with no year last); ties by the id, then the text.</summary>
