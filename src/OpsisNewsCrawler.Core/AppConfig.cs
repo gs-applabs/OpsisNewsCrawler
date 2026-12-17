@@ -493,7 +493,10 @@ public sealed class AppConfig
                 return config;
             }
 
-            config = BoundedLocalFile.ReadJson<AppConfig>(path, MaxConfigBytes, JsonOptions) ?? throw new JsonException("settings cannot be null");
+            // Decode once: migration must inspect the same bounded document as the typed settings.
+            var document = BoundedLocalFile.ReadJson<JsonElement>(path, MaxConfigBytes, JsonOptions);
+            config = document.Deserialize<AppConfig>(JsonOptions) ?? throw new JsonException("settings cannot be null");
+            config.AdoptLegacyGateway(document);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
@@ -558,6 +561,27 @@ public sealed class AppConfig
         }
     }
 
+    // Older parallel builds stored an explicit gateway switch and separate encrypted
+    // token. Migrate local settings only, never portable imports. An enabled legacy
+    // gateway must not silently become a direct/paid API route after upgrading.
+    private void AdoptLegacyGateway(JsonElement document)
+    {
+        if (!document.TryGetProperty("AiGatewayEnabled", out var enabled) ||
+            enabled.ValueKind == JsonValueKind.False) return;
+        // A malformed legacy switch also fails closed rather than selecting direct AI.
+        if (!KombosAssistant.IsRoute(AiModel)) AiModel = KombosAssistant.Auto;
+        if (!document.TryGetProperty(nameof(KombosTokenProtected), out _) &&
+            document.TryGetProperty("AiGatewayTokenProtected", out var token) &&
+            token.ValueKind == JsonValueKind.String)
+            KombosTokenProtected = token.GetString() ?? "";
+        if (!document.TryGetProperty(nameof(KombosGatewayPort), out _) &&
+            document.TryGetProperty("AiGatewayPort", out var port))
+            KombosGatewayPort = port.ValueKind == JsonValueKind.Number &&
+                port.TryGetInt32(out int value) ? value : 0;
+        // Consent is route-specific: ask again before sharing financial data.
+        AiShareData = false;
+    }
+
     /// <summary>Strict import: invalid typed JSON is never converted into default settings.
     /// The chosen source is not modified and the installer handoff is not consumed.</summary>
     public static AppConfig ReadForImport(string path)
@@ -583,7 +607,8 @@ public sealed class AppConfig
 
     /// <summary>Do not allow a portable import to replace locally authorized AI destinations or credentials.</summary>
     public static bool IsLocalAiSetting(string name) => name is
-        nameof(AiKeyProtected) or nameof(KombosTokenProtected) or nameof(AiModel) or nameof(KombosGatewayPort);
+        nameof(AiKeyProtected) or nameof(KombosTokenProtected) or nameof(AiModel) or nameof(KombosGatewayPort)
+        or "AiGatewayEnabled" or "AiGatewayPort" or "AiGatewayTokenProtected";
 
     public void Save(string? path = null) => TrySave(path);
 

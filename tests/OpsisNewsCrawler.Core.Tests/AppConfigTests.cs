@@ -38,6 +38,45 @@ public sealed class AppConfigTests
 
 
     [Fact]
+    public void LegacyEnabledGatewayMigratesWithoutDirectFallbackOrFinancialConsent()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"opsis-gateway-{Guid.NewGuid():N}.json");
+        try
+        {
+            const string legacy = """{"AiGatewayEnabled":true,"AiGatewayTokenProtected":"fixture-encrypted","AiGatewayPort":8421,"AiKeyProtected":"fixture-direct","AiShareData":true}""";
+            File.WriteAllText(path, legacy);
+            var config = AppConfig.Load(path);
+            Assert.Equal(KombosAssistant.Auto, config.AiModel);
+            Assert.Equal("fixture-encrypted", config.KombosTokenProtected);
+            Assert.Equal(8421, config.KombosGatewayPort);
+            Assert.Equal("fixture-direct", config.AiKeyProtected);
+            Assert.False(config.AiShareData);
+            Assert.Equal(legacy, File.ReadAllText(path));
+            Assert.False(KombosAssistant.IsRoute(AppConfig.ReadForImport(path).AiModel));
+            Assert.True(config.TrySave(path));
+            Assert.Equal(KombosAssistant.Auto, AppConfig.Load(path).AiModel);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void LegacyGatewayNeverOverridesExplicitCanonicalCredentialsOrLocalRoute()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"opsis-gateway-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """{"AiGatewayEnabled":true,"AiGatewayTokenProtected":"legacy","AiGatewayPort":8421,"AiModel":"kombos-local","KombosTokenProtected":"","KombosGatewayPort":0,"AiShareData":true}""");
+            var config = AppConfig.Load(path);
+            Assert.Equal(KombosAssistant.Local, config.AiModel);
+            Assert.Empty(config.KombosTokenProtected);
+            Assert.Equal(0, config.KombosGatewayPort);
+            Assert.False(config.AiShareData);
+            Assert.True(AppConfig.IsLocalAiSetting("AiGatewayTokenProtected"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Load_ClampsNewsAgeAndKeepsNewestFirstPreference()
     {
         var path = Path.Combine(Path.GetTempPath(), $"opsis-config-{Guid.NewGuid():N}.json");
