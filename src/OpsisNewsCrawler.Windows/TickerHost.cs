@@ -1184,6 +1184,7 @@ public sealed partial class TickerHost : IDisposable
         Sync("quotes", quoteTimer, NeedsStocks, () => RefreshQuotesAsync());
         Sync("weather", weatherTimer, NeedsWeather, RefreshWeatherAsync);
         Sync("hazards", hazardTimer, NeedsHazards, RefreshHazardsAsync);
+        ClearObsoleteWeatherWarning();
         Sync("weather-alerts", alertTimer, NeedsWeatherAlerts, CheckWeatherAlertsAsync);
         if (activeServices.Count == 0) CancelResumeRefresh();
         if (!started || !NeedsStocks || !Config.HistoryFromYahoo) CancelHistoryBackfill();

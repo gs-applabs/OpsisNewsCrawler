@@ -766,5 +766,11 @@
   "live.pause": "暂停",
   "live.maximize": "最大化",
   "live.restore": "还原大小",
-  "live.channel": "直播频道"
+  "live.channel": "直播频道",
+  "ai.introGateway": "一个可选的市场问题助手。它通过本机上的 Kombos，使用你在其中设置的 AI 提供商来提问；连接之前不会发送任何内容。",
+  "ai.gatewayPort": "端口",
+  "ai.gatewayToken": "本地令牌",
+  "ai.gatewayInvalid": "请输入端口和 Kombos 中显示的 64 个字符的本地令牌。",
+  "ai.noGateway": "在 Kombos 设置中开启本地网关，生成令牌，粘贴到上方并点击“连接”。",
+  "ai.gatewayRouteNotice": "kombos-auto 可能使用付费服务商。kombos-local 要求使用本地模型，不得回退到外部服务商。"
 }

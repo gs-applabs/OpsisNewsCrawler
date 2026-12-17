@@ -766,5 +766,11 @@
   "live.pause": "一時停止",
   "live.maximize": "最大化",
   "live.restore": "元のサイズに戻す",
-  "live.channel": "ライブ配信チャンネル"
+  "live.channel": "ライブ配信チャンネル",
+  "ai.introGateway": "市場に関する質問のための任意のヘルパーです。このパソコンの Kombos を通じて、そこで設定した AI プロバイダーに問い合わせます。接続するまで何も送信されません。",
+  "ai.gatewayPort": "ポート",
+  "ai.gatewayToken": "ローカルトークン",
+  "ai.gatewayInvalid": "ポートと、Kombos に表示される 64 文字のローカルトークンを入力してください。",
+  "ai.noGateway": "Kombos の設定でローカルゲートウェイを有効にし、トークンを作成して上に貼り付け、「接続」を押してください。",
+  "ai.gatewayRouteNotice": "kombos-auto は有料プロバイダーを利用する場合があります。kombos-local はローカルモデルが必要で、外部プロバイダーへ切り替えてはいけません。"
 }

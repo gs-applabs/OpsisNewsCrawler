@@ -766,5 +766,11 @@
   "live.pause": "Pause",
   "live.maximize": "Maximize",
   "live.restore": "Restore size",
-  "live.channel": "Live stream channel"
+  "live.channel": "Live stream channel",
+  "ai.introGateway": "An optional helper for questions about the markets. It asks through Kombos on this computer, with the AI providers you set up there; until you connect it nothing is sent anywhere.",
+  "ai.gatewayPort": "Port",
+  "ai.gatewayToken": "Local token",
+  "ai.gatewayInvalid": "Enter the port and the 64-character local token shown in Kombos.",
+  "ai.noGateway": "Turn on the local gateway in Kombos settings, generate a token, paste it above and press \"Connect\".",
+  "ai.gatewayRouteNotice": "kombos-auto may use paid providers. kombos-local requires a local model and must not fall back to a provider."
 }

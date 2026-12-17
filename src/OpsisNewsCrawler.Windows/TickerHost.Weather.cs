@@ -10,6 +10,18 @@ public sealed partial class TickerHost
     private readonly WeatherAlertService alertService = new();
     private readonly System.Windows.Forms.Timer alertTimer = new() { Interval = 30 * 60 * 1000 };
     private HashSet<string> weatherAlertKeys = new();
+    private string? weatherAlertCityId;
+    private bool HasCurrentWeatherWarning => started && NeedsWeatherAlerts &&
+        string.Equals(weatherAlertCityId, Config.ResolveAlertCity().Id, StringComparison.Ordinal) && weatherAlertKeys.Count > 0;
+
+    private void ClearObsoleteWeatherWarning()
+    {
+        if (started && NeedsWeatherAlerts && string.Equals(weatherAlertCityId, Config.ResolveAlertCity().Id, StringComparison.Ordinal)) return;
+        if (weatherAlertCityId is null && weatherAlertKeys.Count == 0) return;
+        weatherAlertCityId = null;
+        weatherAlertKeys.Clear();
+        UpdateLiveIcon();
+    }
     private WeatherAlertCheckpoint? weatherAlertCheckpoint;
     private WeatherAlertCheckpoint WeatherAlertHistory => weatherAlertCheckpoint ??=
         new WeatherAlertCheckpoint(configPath + ".weather-alerts.json");
@@ -39,6 +51,7 @@ public sealed partial class TickerHost
                 var freshKeys = WeatherAlertHistory.Update(keys, DateTimeOffset.UtcNow).ToHashSet(StringComparer.Ordinal);
                 var fresh = found.Where(a => freshKeys.Contains(city.Id + ":" + a.Kind))
                     .DistinctBy(a => a.Kind).ToList();
+                weatherAlertCityId = city.Id;
                 weatherAlertKeys = keys;
                 UpdateLiveIcon();
                 if (fresh.Count == 0) return;

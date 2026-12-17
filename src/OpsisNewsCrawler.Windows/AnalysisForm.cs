@@ -47,7 +47,8 @@ internal sealed class AnalysisForm : Form
     private FlatCheckBox shareData = null!;
     private FlatComboBox modelBox = null!;
     private FlatText gatewayPortBox = null!;
-    private Label gatewayNotice = null!, aiPrivacy = null!;
+    private Label gatewayNotice = null!, aiPrivacy = null!, aiIntro = null!;
+    private Control gatewayBar = null!, credentialRow = null!;
     private static readonly string[] AssistantRoutes = AiAssistant.Models.Concat(new[] { KombosAssistant.Auto, KombosAssistant.Local }).ToArray();
     private string ActiveProtectedKey => KombosAssistant.IsRoute(host.Config.AiModel) ? host.Config.KombosTokenProtected : host.Config.AiKeyProtected;
     private Panel keyPanel = null!, askPanel = null!;
@@ -375,7 +376,7 @@ internal sealed class AnalysisForm : Form
     private Control BuildAiPage()
     {
         var page = NewPage();
-        var intro = Muted(Loc.T("ai.intro"));
+        var intro = aiIntro = Muted(Loc.T("ai.intro"));
         intro.Dock = DockStyle.Top;
 
         keyBox = new FlatText { Width = 520, Password = true };
@@ -385,11 +386,12 @@ internal sealed class AnalysisForm : Form
         modelBox = new FlatComboBox { Width = 220 };
         modelBox.SetItems(AssistantRoutes, Math.Max(0, Array.IndexOf(AssistantRoutes, host.Config.AiModel)));
         gatewayPortBox = new FlatText { Width = 90, Value = host.Config.KombosGatewayPort.ToString() };
-        gatewayNotice = Muted(Loc.IsGreek ? "Κόμβος: χρησιμοποιήστε το δικό του token. kombos-auto μπορεί να χρεώσει παρόχους· kombos-local απαιτεί τοπικό μοντέλο. Η κοινοποίηση χαρτοφυλακίου παραμένει προαιρετική." : "Kombos: use its gateway token. kombos-auto may charge providers; kombos-local requires a local model. Portfolio sharing remains optional.");
+        gatewayNotice = Muted(Loc.T("ai.gatewayRouteNotice"));
         shareData = new FlatCheckBox { Text = Loc.T("ai.share"), Checked = host.Config.AiShareData };
         keyPanel = new Panel { Dock = DockStyle.Top, AutoSize = true };
-        keyPanel.Controls.Add(Bar(Labelled(Loc.T("ai.keyLabel"), keyBox), saveKey, removeKey, Labelled(Loc.T("ai.model"), modelBox)));
-        var gatewayBar = Bar(Labelled(Loc.IsGreek ? "Θύρα Κόμβου" : "Kombos port", gatewayPortBox), gatewayNotice);
+        credentialRow = Labelled(Loc.T("ai.keyLabel"), keyBox);
+        keyPanel.Controls.Add(Bar(credentialRow, saveKey, removeKey, Labelled(Loc.T("ai.model"), modelBox)));
+        gatewayBar = Bar(Labelled(Loc.T("ai.gatewayPort"), gatewayPortBox), gatewayNotice);
         gatewayBar.Dock = DockStyle.Top;
         keyPanel.Controls.Add(gatewayBar);
         var privacy = aiPrivacy = Muted(Loc.T("ai.privacy"));
@@ -408,7 +410,7 @@ internal sealed class AnalysisForm : Form
             var key = keyBox.Value.Trim();
             if (KombosAssistant.IsRoute(host.Config.AiModel))
             {
-                if (!KombosAssistant.ValidToken(key)) return;
+                if (!KombosAssistant.ValidToken(key)) { transcript.Text = Loc.T("ai.gatewayInvalid"); return; }
                 host.Config.KombosTokenProtected = SecretStore.Protect(key);
             }
             else
@@ -468,8 +470,11 @@ internal sealed class AnalysisForm : Form
     private void UpdateAiState()
     {
         bool gateway = KombosAssistant.IsRoute(host.Config.AiModel);
-        gatewayPortBox.Visible = gateway;
-        gatewayNotice.Visible = gateway;
+        gatewayBar.Visible = gateway;
+        aiIntro.Text = Loc.T(gateway ? "ai.introGateway" : "ai.intro");
+        var credentialLabel = (Label)credentialRow.Controls[0];
+        credentialLabel.Text = Loc.T(gateway ? "ai.gatewayToken" : "ai.keyLabel");
+        credentialLabel.Width = TextRenderer.MeasureText(credentialLabel.Text, credentialLabel.Font).Width + 12;
         var secret = SecretStore.Unprotect(ActiveProtectedKey);
         var hasKey = gateway ? KombosAssistant.ValidToken(secret) && host.Config.KombosGatewayPort is >= 1024 and <= 65535 : secret.Length > 0;
         aiPrivacy.Text = !gateway ? Loc.T("ai.privacy") : Loc.Pick(
@@ -479,7 +484,9 @@ internal sealed class AnalysisForm : Form
         saveKey.Visible = !hasKey;
         removeKey.Visible = hasKey;
         keyBox.Visible = !hasKey;
-        if (!hasKey && transcript.TextLength == 0) transcript.Text = Loc.T("ai.noKey");
+        credentialRow.Visible = !hasKey;
+        if (!hasKey && transcript.TextLength == 0) transcript.Text = Loc.T(gateway ? "ai.noGateway" : "ai.noKey");
+        else if (hasKey && IsCredentialHint(transcript.Text)) transcript.Clear();
     }
 
     // ---- news mood -------------------------------------------------------------------------------------------
@@ -659,9 +666,12 @@ internal sealed class AnalysisForm : Form
         }
     }
 
+    private static bool IsCredentialHint(string text) =>
+        text == Loc.T("ai.noKey") || text == Loc.T("ai.noGateway") || text == Loc.T("ai.gatewayInvalid");
+
     private void Append(string who, string text)
     {
-        if (transcript.Text == Loc.T("ai.noKey")) transcript.Clear();
+        if (IsCredentialHint(transcript.Text)) transcript.Clear();
         transcript.AppendText((transcript.TextLength > 0 ? "\r\n\r\n" : "") + who + ":\r\n" + text);
     }
 

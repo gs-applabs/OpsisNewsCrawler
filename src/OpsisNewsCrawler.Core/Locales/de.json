@@ -766,5 +766,11 @@
   "live.pause": "Pause",
   "live.maximize": "Maximieren",
   "live.restore": "Größe wiederherstellen",
-  "live.channel": "Livestream-Kanal"
+  "live.channel": "Livestream-Kanal",
+  "ai.introGateway": "Ein optionaler Helfer für Fragen zu den Märkten. Er fragt über Kombos auf diesem Computer, mit den dort eingerichteten KI-Anbietern; bis zur Verbindung wird nichts gesendet.",
+  "ai.gatewayPort": "Port",
+  "ai.gatewayToken": "Lokales Token",
+  "ai.gatewayInvalid": "Geben Sie den Port und das in Kombos angezeigte lokale Token mit 64 Zeichen ein.",
+  "ai.noGateway": "Aktivieren Sie das lokale Gateway in den Kombos-Einstellungen, erzeugen Sie ein Token, fügen Sie es oben ein und klicken Sie auf „Verbinden“.",
+  "ai.gatewayRouteNotice": "kombos-auto kann kostenpflichtige Anbieter verwenden. kombos-local erfordert ein lokales Modell und darf nicht auf einen Anbieter ausweichen."
 }

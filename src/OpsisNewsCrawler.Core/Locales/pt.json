@@ -766,5 +766,11 @@
   "live.pause": "Pausar",
   "live.maximize": "Maximizar",
   "live.restore": "Restaurar tamanho",
-  "live.channel": "Canal ao vivo"
+  "live.channel": "Canal ao vivo",
+  "ai.introGateway": "Um assistente opcional para perguntas sobre os mercados. Pergunta através do Kombos neste computador, com os fornecedores de IA lá configurados; até o ligar não é enviado nada.",
+  "ai.gatewayPort": "Porta",
+  "ai.gatewayToken": "Token local",
+  "ai.gatewayInvalid": "Introduza a porta e o token local de 64 caracteres mostrado no Kombos.",
+  "ai.noGateway": "Ative o gateway local nas definições do Kombos, gere um token, cole-o acima e prima «Ligar».",
+  "ai.gatewayRouteNotice": "kombos-auto pode usar fornecedores pagos. kombos-local exige um modelo local, sem recorrer a um fornecedor externo."
 }

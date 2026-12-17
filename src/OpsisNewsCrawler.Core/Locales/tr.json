@@ -766,5 +766,11 @@
   "live.pause": "Duraklat",
   "live.maximize": "Büyüt",
   "live.restore": "Boyutu geri yükle",
-  "live.channel": "Canlı yayın kanalı"
+  "live.channel": "Canlı yayın kanalı",
+  "ai.introGateway": "Piyasalarla ilgili sorular için isteğe bağlı bir yardımcı. Bu bilgisayardaki Kombos üzerinden, orada ayarladığınız yapay zekâ sağlayıcılarıyla sorar; bağlayana kadar hiçbir şey gönderilmez.",
+  "ai.gatewayPort": "Bağlantı noktası",
+  "ai.gatewayToken": "Yerel belirteç",
+  "ai.gatewayInvalid": "Bağlantı noktasını ve Kombos'ta gösterilen 64 karakterlik yerel belirteci girin.",
+  "ai.noGateway": "Kombos ayarlarında yerel ağ geçidini açın, bir belirteç oluşturun, yukarıya yapıştırın ve \"Bağlan\"a basın.",
+  "ai.gatewayRouteNotice": "kombos-auto ücretli sağlayıcıları kullanabilir. kombos-local yerel bir model gerektirir ve harici sağlayıcıya geçmemelidir."
 }
