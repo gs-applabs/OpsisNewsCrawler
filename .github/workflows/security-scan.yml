@@ -51,7 +51,38 @@ jobs:
           if (!$files.Count) { throw 'No binaries to scan' }
           foreach ($file in $files) { if (!(Test-Path ($file.FullName + '.sha256'))) { throw "Missing checksum: $($file.Name)" } }
           Get-ChildItem assets -Filter *.sha256 | ForEach-Object {
-            $target = Join-Path assets ($_.Name -replace '\.sha256      - name: Trace scan inside the portable zips (personal data and build paths)
+            $target = Join-Path assets ($_.Name -replace '\.sha256$','')
+            if (!(Test-Path $target -PathType Leaf)) { throw "Orphan checksum: $($_.Name)" }
+            $want = ((Get-Content $_.FullName -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+            if ($want -notmatch '^[a-f0-9]{64}$') { throw "Invalid checksum: $($_.Name)" }
+            $got = (Get-FileHash $target -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($want -ne $got) { "MISMATCH $($_.Name)"; $bad++ } else { "ok $($_.Name)" }
+          }
+          if ($bad) { throw "$bad checksum file(s) do not match" }
+
+      - name: Microsoft Defender scan (fresh signatures)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $svc = Get-Service WinDefend
+          if ($svc.Status -ne 'Running') { Start-Service WinDefend }
+          Update-MpSignature -ErrorAction Stop
+          $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+          if (-not (Test-Path $mp)) {
+            $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Recurse -Filter MpCmdRun.exe -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          }
+          if (-not $mp -or -not (Test-Path $mp)) { throw 'Defender unavailable: NOT VERIFIED' }
+          $files = @(Get-ChildItem assets -File | Where-Object { $_.Extension -in '.exe','.zip' })
+          if (!$files.Count) { throw 'No binaries to scan' }
+          foreach ($file in $files) {
+            $output = & $mp -Scan -ScanType 3 -File $file.FullName -DisableRemediation 2>&1
+            $code = $LASTEXITCODE
+            $output | Write-Host
+            if ($code -ne 0) { throw "Defender detection or scan failure ($code): $($file.Name)" }
+          }
+          'Defender scans completed successfully'
+
+      - name: Trace scan inside the portable zips (personal data and build paths)
         shell: pwsh
         run: |
           $patterns = @('C:\Users\','C:\w\','gstrj','LOGISTIRIO','giorstergiopoulos@gmail','/Users/','D:\a\')
