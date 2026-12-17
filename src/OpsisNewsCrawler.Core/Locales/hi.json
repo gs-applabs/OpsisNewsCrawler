@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "स्थानीय गतिविधि इतिहास रखें",
   "p2.activity.archive.note": "डिफ़ॉल्ट रूप से बंद। बिना सारांश या टेलीमेट्री के 500 तक ईवेंट स्थानीय रूप से रखता है। बंद करने पर यह इतिहास हट जाता है।"
+,
+  "p2.activity.all": "सभी प्रकार",
+  "p2.activity.news": "समाचार",
+  "p2.activity.breaking": "ताज़ा खबर",
+  "p2.activity.market": "बाज़ार",
+  "p2.activity.weather": "मौसम",
+  "p2.activity.hazard": "खतरे",
+  "p2.activity.calendar": "कैलेंडर",
+  "p2.activity.any": "सभी तारीखें",
+  "p2.activity.today": "आज",
+  "p2.activity.week": "7 दिन",
+  "p2.activity.month": "30 दिन",
+  "p2.activity.export": "JSON निर्यात"
 }

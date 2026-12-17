@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "로컬 활동 기록 저장",
   "p2.activity.archive.note": "기본적으로 꺼져 있습니다. 요약이나 원격 측정 없이 최대 500개의 이벤트를 로컬에 저장합니다. 끄면 이 기록이 삭제됩니다."
+,
+  "p2.activity.all": "모든 유형",
+  "p2.activity.news": "뉴스",
+  "p2.activity.breaking": "속보",
+  "p2.activity.market": "시장",
+  "p2.activity.weather": "날씨",
+  "p2.activity.hazard": "위험",
+  "p2.activity.calendar": "달력",
+  "p2.activity.any": "모든 날짜",
+  "p2.activity.today": "오늘",
+  "p2.activity.week": "7일",
+  "p2.activity.month": "30일",
+  "p2.activity.export": "JSON 내보내기"
 }

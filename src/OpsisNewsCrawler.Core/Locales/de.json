@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "Lokalen Aktivitätsverlauf speichern",
   "p2.activity.archive.note": "Standardmäßig aus. Speichert lokal bis zu 500 Suite-Ereignisse ohne Zusammenfassungen oder Telemetrie. Beim Ausschalten wird dieser Verlauf entfernt."
+,
+  "p2.activity.all": "Alle Typen",
+  "p2.activity.news": "Nachrichten",
+  "p2.activity.breaking": "Eilmeldungen",
+  "p2.activity.market": "Märkte",
+  "p2.activity.weather": "Wetter",
+  "p2.activity.hazard": "Gefahren",
+  "p2.activity.calendar": "Kalender",
+  "p2.activity.any": "Alle Daten",
+  "p2.activity.today": "Heute",
+  "p2.activity.week": "7 Tage",
+  "p2.activity.month": "30 Tage",
+  "p2.activity.export": "JSON exportieren"
 }

@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "Διατήρηση τοπικού ιστορικού δραστηριότητας",
   "p2.activity.archive.note": "Ανενεργό αρχικά. Αποθηκεύει τοπικά έως 500 συμβάντα της οικογένειας, χωρίς περιλήψεις ή τηλεμετρία. Η απενεργοποίηση αφαιρεί αυτό το ιστορικό."
+,
+  "p2.activity.all": "Όλοι οι τύποι",
+  "p2.activity.news": "Ειδήσεις",
+  "p2.activity.breaking": "Έκτακτες",
+  "p2.activity.market": "Αγορές",
+  "p2.activity.weather": "Καιρός",
+  "p2.activity.hazard": "Κίνδυνοι",
+  "p2.activity.calendar": "Ημερολόγιο",
+  "p2.activity.any": "Όλες οι ημερομηνίες",
+  "p2.activity.today": "Σήμερα",
+  "p2.activity.week": "7 ημέρες",
+  "p2.activity.month": "30 ημέρες",
+  "p2.activity.export": "Εξαγωγή JSON"
 }

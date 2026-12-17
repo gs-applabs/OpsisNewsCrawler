@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "Keep local activity history",
   "p2.activity.archive.note": "Off by default. Stores up to 500 suite events locally, without summaries or telemetry. Turning it off removes this generated history."
+,
+  "p2.activity.all": "All types",
+  "p2.activity.news": "News",
+  "p2.activity.breaking": "Breaking",
+  "p2.activity.market": "Markets",
+  "p2.activity.weather": "Weather",
+  "p2.activity.hazard": "Hazards",
+  "p2.activity.calendar": "Calendar",
+  "p2.activity.any": "All dates",
+  "p2.activity.today": "Today",
+  "p2.activity.week": "7 days",
+  "p2.activity.month": "30 days",
+  "p2.activity.export": "Export JSON"
 }

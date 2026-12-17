@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "Conserva la cronologia locale delle attività",
   "p2.activity.archive.note": "Disattivato per impostazione predefinita. Conserva localmente fino a 500 eventi, senza riepiloghi o telemetria. Disattivandolo si elimina questa cronologia."
+,
+  "p2.activity.all": "Tutti i tipi",
+  "p2.activity.news": "Notizie",
+  "p2.activity.breaking": "Ultim’ora",
+  "p2.activity.market": "Mercati",
+  "p2.activity.weather": "Meteo",
+  "p2.activity.hazard": "Rischi",
+  "p2.activity.calendar": "Calendario",
+  "p2.activity.any": "Tutte le date",
+  "p2.activity.today": "Oggi",
+  "p2.activity.week": "7 giorni",
+  "p2.activity.month": "30 giorni",
+  "p2.activity.export": "Esporta JSON"
 }

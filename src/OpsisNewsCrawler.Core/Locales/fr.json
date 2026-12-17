@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "Conserver l’historique local des activités",
   "p2.activity.archive.note": "Désactivé par défaut. Conserve localement jusqu’à 500 événements, sans résumés ni télémétrie. La désactivation supprime cet historique."
+,
+  "p2.activity.all": "Tous les types",
+  "p2.activity.news": "Actualités",
+  "p2.activity.breaking": "Alertes info",
+  "p2.activity.market": "Marchés",
+  "p2.activity.weather": "Météo",
+  "p2.activity.hazard": "Risques",
+  "p2.activity.calendar": "Calendrier",
+  "p2.activity.any": "Toutes les dates",
+  "p2.activity.today": "Aujourd’hui",
+  "p2.activity.week": "7 jours",
+  "p2.activity.month": "30 jours",
+  "p2.activity.export": "Exporter JSON"
 }

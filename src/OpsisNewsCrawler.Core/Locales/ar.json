@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "حفظ سجل النشاط المحلي",
   "p2.activity.archive.note": "معطّل افتراضيًا. يحفظ محليًا حتى 500 حدث دون ملخصات أو قياس عن بُعد. يؤدي إيقافه إلى إزالة هذا السجل."
+,
+  "p2.activity.all": "كل الأنواع",
+  "p2.activity.news": "الأخبار",
+  "p2.activity.breaking": "عاجل",
+  "p2.activity.market": "الأسواق",
+  "p2.activity.weather": "الطقس",
+  "p2.activity.hazard": "المخاطر",
+  "p2.activity.calendar": "التقويم",
+  "p2.activity.any": "كل التواريخ",
+  "p2.activity.today": "اليوم",
+  "p2.activity.week": "7 أيام",
+  "p2.activity.month": "30 يومًا",
+  "p2.activity.export": "تصدير JSON"
 }

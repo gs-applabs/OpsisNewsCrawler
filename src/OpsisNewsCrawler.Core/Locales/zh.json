@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "保留本地活动历史记录",
   "p2.activity.archive.note": "默认关闭。在本地保存最多 500 条套件事件，不含摘要或遥测数据。关闭后会删除此历史记录。"
+,
+  "p2.activity.all": "所有类型",
+  "p2.activity.news": "新闻",
+  "p2.activity.breaking": "突发新闻",
+  "p2.activity.market": "市场",
+  "p2.activity.weather": "天气",
+  "p2.activity.hazard": "灾害",
+  "p2.activity.calendar": "日历",
+  "p2.activity.any": "所有日期",
+  "p2.activity.today": "今天",
+  "p2.activity.week": "7 天",
+  "p2.activity.month": "30 天",
+  "p2.activity.export": "导出 JSON"
 }

@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "Сохранять локальную историю активности",
   "p2.activity.archive.note": "По умолчанию выключено. Локально сохраняет до 500 событий без сводок и телеметрии. При отключении эта история удаляется."
+,
+  "p2.activity.all": "Все типы",
+  "p2.activity.news": "Новости",
+  "p2.activity.breaking": "Срочные новости",
+  "p2.activity.market": "Рынки",
+  "p2.activity.weather": "Погода",
+  "p2.activity.hazard": "Опасности",
+  "p2.activity.calendar": "Календарь",
+  "p2.activity.any": "Все даты",
+  "p2.activity.today": "Сегодня",
+  "p2.activity.week": "7 дней",
+  "p2.activity.month": "30 дней",
+  "p2.activity.export": "Экспорт JSON"
 }

@@ -795,4 +795,17 @@
 ,
   "p2.activity.archive": "Guardar histórico local de atividade",
   "p2.activity.archive.note": "Desativado por predefinição. Guarda localmente até 500 eventos, sem resumos ou telemetria. A desativação remove este histórico."
+,
+  "p2.activity.all": "Todos os tipos",
+  "p2.activity.news": "Notícias",
+  "p2.activity.breaking": "Última hora",
+  "p2.activity.market": "Mercados",
+  "p2.activity.weather": "Tempo",
+  "p2.activity.hazard": "Riscos",
+  "p2.activity.calendar": "Calendário",
+  "p2.activity.any": "Todas as datas",
+  "p2.activity.today": "Hoje",
+  "p2.activity.week": "7 dias",
+  "p2.activity.month": "30 dias",
+  "p2.activity.export": "Exportar JSON"
 }
