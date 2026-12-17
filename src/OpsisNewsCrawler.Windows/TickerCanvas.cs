@@ -491,17 +491,21 @@ internal sealed class TickerCanvas : Control
         lock (MeasureGate) textHeight = (int)Math.Ceiling(titleFont.GetHeight(MeasureGraphics));
 
         var x = 0;
+        bool previousHistory=false;
         foreach (var item in items)
         {
             var isQuote = item.Kind == NewsItemKind.Quote;
             var host = !isQuote && Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) ? uri.Host : "";
-            var source = uppercase ? UpperNoAccents(item.Source) : item.Source;
+            bool history=HistoryFeedPresentation.IsHistory(item);
+            string label=history?(previousHistory?"":HistoryFeedPresentation.GroupLabel(item)):item.Source;
+            previousHistory=history;
+            var source = uppercase ? UpperNoAccents(label) : label;
             var title = uppercase ? UpperNoAccents(item.Title) : item.Title;
             var isContinent = item.Kind == NewsItemKind.Continent;
-            var sourceWidth = isContinent ? 0 : Measure(source + ":", sourceFont);
+            var sourceWidth = isContinent||source.Length==0 ? 0 : Measure(source + ":", sourceFont);
             var titleWidth = isContinent ? Measure(title, sourceFont) : Measure(title, titleFont);
-            var iconWidth = isContinent ? ContinentIconSize + IconGap : item.Kind == NewsItemKind.Weather ? WeatherIconSize + IconGap : showIcons && !isQuote ? IconSize + IconGap : 0;
-            var width = iconWidth + sourceWidth + (isContinent ? 0 : SourceTitleGap) + titleWidth + ItemGap;
+            var iconWidth = isContinent ? ContinentIconSize + IconGap : item.Kind == NewsItemKind.Weather ? WeatherIconSize + IconGap : showIcons && !isQuote && (!history||source.Length>0) ? IconSize + IconGap : 0;
+            var width = iconWidth + sourceWidth + (isContinent||source.Length==0 ? 0 : SourceTitleGap) + titleWidth + ItemGap;
             entries.Add(new Entry(item, host, source, title, x, sourceWidth, width));
             x += width;
         }
@@ -904,14 +908,17 @@ internal sealed class TickerCanvas : Control
             WeatherIcons.Draw(g, new Rectangle(left, (Height - WeatherIconSize) / 2, WeatherIconSize, WeatherIconSize), entry.Item.Icon, darkSurface);
             x += WeatherIconSize + IconGap;
         }
-        else if (showIcons && !isQuote)
+        else if (showIcons && !isQuote && (!HistoryFeedPresentation.IsHistory(entry.Item)||entry.Source.Length>0))
         {
             DrawIcon(g, entry, new Rectangle(left, (Height - IconSize) / 2, IconSize, IconSize));
             x += IconSize + IconGap;
         }
 
-        DrawText(g, entry.Source + ":", sourceFont, sourceColor, x, textY);
-        x += entry.SourceWidth + SourceTitleGap;
+        if(entry.Source.Length>0)
+        {
+            DrawText(g, entry.Source + ":", sourceFont, sourceColor, x, textY);
+            x += entry.SourceWidth + SourceTitleGap;
+        }
 
         var color = isQuote ? TrendColor(entry.Item.Trend) : hovered ? hoverTitleColor : titleColor;
         DrawText(g, entry.Title, titleFont, color, x, textY);
@@ -931,7 +938,7 @@ internal sealed class TickerCanvas : Control
         }
         var isWeather = entry.Item.Kind == NewsItemKind.Weather;
         var iconSize = isWeather ? WeatherIconSize : IconSize;
-        var hasIcon = isWeather || showIcons && !isQuote;
+        var hasIcon = isWeather || showIcons && !isQuote && (!HistoryFeedPresentation.IsHistory(entry.Item)||entry.Source.Length>0);
         if (hasIcon)
         {
             var iconRect = new Rectangle((int)x - iconSize, (Height - iconSize) / 2, iconSize, iconSize);
@@ -941,16 +948,33 @@ internal sealed class TickerCanvas : Control
         }
 
         var sourceWidth = entry.SourceWidth;
-        DrawText(g, entry.Source + ":", sourceFont, sourceColor, new RectangleF(x - sourceWidth - 4, textY, sourceWidth + 8, textHeight + 2), TextFormatRtl);
-        x -= sourceWidth + SourceTitleGap;
+        int sourceGap=entry.Source.Length>0?SourceTitleGap:0;
+        if(entry.Source.Length>0)
+            DrawText(g, entry.Source + ":", sourceFont, sourceColor, new RectangleF(x - sourceWidth - 4, textY, sourceWidth + 8, textHeight + 2), TextFormatRtl);
+        x -= sourceWidth + sourceGap;
 
-        var titleWidth = Math.Max(10, contentWidth - (hasIcon ? iconSize + IconGap : 0) - sourceWidth - SourceTitleGap);
+        var titleWidth = Math.Max(10, contentWidth - (hasIcon ? iconSize + IconGap : 0) - sourceWidth - sourceGap);
         var color = isQuote ? TrendColor(entry.Item.Trend) : hovered ? hoverTitleColor : titleColor;
         DrawText(g, entry.Title, titleFont, color, new RectangleF(x - titleWidth - 4, textY, titleWidth + 8, textHeight + 2), TextFormatRtl);
     }
 
     private void DrawIcon(Graphics g, Entry entry, Rectangle rect)
     {
+        if(HistoryFeedPresentation.IsHistory(entry.Item))
+        {
+            int pad=Math.Max(1,rect.Width/8);
+            var body=Rectangle.Inflate(rect,-pad,-pad);
+            if(body.Width>3&&body.Height>3)
+            {
+                using var pen=new Pen(sourceColor,Math.Max(1f,rect.Width/16f));
+                g.DrawRectangle(pen,body.X,body.Y+1,body.Width-1,body.Height-2);
+                int y=body.Top+Math.Max(2,body.Height/3);
+                g.DrawLine(pen,body.Left,y,body.Right-1,y);
+                g.DrawLine(pen,body.Left+body.Width/3,body.Top,body.Left+body.Width/3,body.Top+2);
+                g.DrawLine(pen,body.Left+body.Width*2/3,body.Top,body.Left+body.Width*2/3,body.Top+2);
+            }
+            return;
+        }
         if (entry.Item.Kind == NewsItemKind.Hazard)
         {
             var (kind, level) = HazardText.DecodeIcon(entry.Item.Icon);
