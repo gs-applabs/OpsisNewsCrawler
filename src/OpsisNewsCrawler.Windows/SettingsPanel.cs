@@ -2096,24 +2096,14 @@ public sealed partial class SettingsPanel : UserControl
             OverwritePrompt = true
         };
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
-        var tempDirectory = Path.Combine(Path.GetTempPath(), "OpsisNewsCrawlerExport", Guid.NewGuid().ToString("N"));
         try
         {
-            Directory.CreateDirectory(tempDirectory);
-            var tempFile = Path.Combine(tempDirectory, "settings.json");
-            host.Config.Save(tempFile);
-            if (!File.Exists(tempFile) || new FileInfo(tempFile).Length == 0)
-                throw new IOException("The settings file could not be written.");
-            File.Copy(tempFile, dialog.FileName, overwrite: true);
+            host.Config.WritePortableSettings(dialog.FileName);
             SetStatus(L("settings.exported"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show(FindForm(), ex.Message, L("settings.exportTitle"), MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-        finally
-        {
-            try { Directory.Delete(tempDirectory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -2134,9 +2124,11 @@ public sealed partial class SettingsPanel : UserControl
         {
             // Strict typed validation, without fallback to defaults or modifying the source file.
             var imported = AppConfig.ReadForImport(dialog.FileName);
+            imported.AiShareData = false; // a settings file is not consent to transmit financial data
             foreach (var property in typeof(AppConfig).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
             {
                 if (!property.CanRead || property.SetMethod is null || !property.SetMethod.IsPublic || property.GetIndexParameters().Length != 0) continue;
+                if (AppConfig.IsLocalAiSetting(property.Name)) continue;
                 property.SetValue(host.Config, property.GetValue(imported));
             }
             host.ApplyConfig();

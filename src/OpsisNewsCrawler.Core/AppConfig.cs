@@ -568,6 +568,23 @@ public sealed class AppConfig
         return config;
     }
 
+    /// <summary>Portable settings exclude credentials and any permission to share portfolio data.
+    /// The local configuration is never mutated to produce an export.</summary>
+    public void WritePortableSettings(string path)
+    {
+        var node = JsonSerializer.SerializeToNode(this, JsonOptions)!.AsObject();
+        node.Remove(nameof(AiKeyProtected));
+        node.Remove(nameof(KombosTokenProtected));
+        node.Remove(nameof(AiModel));
+        node.Remove(nameof(KombosGatewayPort));
+        node[nameof(AiShareData)] = false;
+        SafeFile.WriteAllText(path, node.ToJsonString(JsonOptions));
+    }
+
+    /// <summary>Do not allow a portable import to replace locally authorized AI destinations or credentials.</summary>
+    public static bool IsLocalAiSetting(string name) => name is
+        nameof(AiKeyProtected) or nameof(KombosTokenProtected) or nameof(AiModel) or nameof(KombosGatewayPort);
+
     public void Save(string? path = null) => TrySave(path);
 
     /// <summary>Saves like <see cref="Save"/> (a failure never crashes the ticker) but tells the caller whether the file was really written, so a multi-step change can roll back.</summary>

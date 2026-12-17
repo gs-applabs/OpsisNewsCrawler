@@ -47,7 +47,7 @@ internal sealed class AnalysisForm : Form
     private FlatCheckBox shareData = null!;
     private FlatComboBox modelBox = null!;
     private FlatText gatewayPortBox = null!;
-    private Label gatewayNotice = null!;
+    private Label gatewayNotice = null!, aiPrivacy = null!;
     private static readonly string[] AssistantRoutes = AiAssistant.Models.Concat(new[] { KombosAssistant.Auto, KombosAssistant.Local }).ToArray();
     private string ActiveProtectedKey => KombosAssistant.IsRoute(host.Config.AiModel) ? host.Config.KombosTokenProtected : host.Config.AiKeyProtected;
     private Panel keyPanel = null!, askPanel = null!;
@@ -392,7 +392,7 @@ internal sealed class AnalysisForm : Form
         var gatewayBar = Bar(Labelled(Loc.IsGreek ? "Θύρα Κόμβου" : "Kombos port", gatewayPortBox), gatewayNotice);
         gatewayBar.Dock = DockStyle.Top;
         keyPanel.Controls.Add(gatewayBar);
-        var privacy = Muted(Loc.T("ai.privacy"));
+        var privacy = aiPrivacy = Muted(Loc.T("ai.privacy"));
         privacy.Dock = DockStyle.Top;
 
         transcript = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f), Tag = "surface" };
@@ -400,7 +400,8 @@ internal sealed class AnalysisForm : Form
         sendButton = new FlatButton { Text = Loc.T("ai.send") };
         sendButton.SetPrimary(true);
         askPanel = new Panel { Dock = DockStyle.Bottom, AutoSize = true };
-        askPanel.Controls.Add(Bar(question, sendButton, shareData));
+        askPanel.Controls.Add(Bar(shareData));
+        askPanel.Controls.Add(Bar(question, sendButton));
 
         saveKey.Click += (_, _) =>
         {
@@ -415,7 +416,7 @@ internal sealed class AnalysisForm : Form
                 if (key.Length < 10) return;
                 host.Config.AiKeyProtected = SecretStore.Protect(key);
             }
-            ResetConversation();
+            ForgetShareConsent();
             host.SaveConfig();
             keyBox.Value = "";
             UpdateAiState();
@@ -424,17 +425,15 @@ internal sealed class AnalysisForm : Form
         {
             if (KombosAssistant.IsRoute(host.Config.AiModel)) host.Config.KombosTokenProtected = "";
             else host.Config.AiKeyProtected = "";
+            ForgetShareConsent();
             host.SaveConfig();
-            ResetConversation();
             UpdateAiState();
         };
         modelBox.SelectedIndexChanged += (_, _) =>
         {
             host.Config.AiModel = AssistantRoutes[Math.Clamp(modelBox.SelectedIndex, 0, AssistantRoutes.Length - 1)];
-            ResetConversation();
+            ForgetShareConsent();
             keyBox.Value = "";
-            shareData.Checked = false;
-            host.Config.AiShareData = false;
             host.SaveConfig();
             UpdateAiState();
         };
@@ -443,9 +442,10 @@ internal sealed class AnalysisForm : Form
             if (!int.TryParse(gatewayPortBox.Value, out int port) || port is < 1024 or > 65535)
             { gatewayPortBox.Value = host.Config.KombosGatewayPort.ToString(); return; }
             if (port == host.Config.KombosGatewayPort) return;
-            ResetConversation();
+            ForgetShareConsent();
             host.Config.KombosGatewayPort = port;
             host.SaveConfig();
+            UpdateAiState();
         };
         shareData.CheckedChanged += (_, _) =>
         {
@@ -471,7 +471,10 @@ internal sealed class AnalysisForm : Form
         gatewayPortBox.Visible = gateway;
         gatewayNotice.Visible = gateway;
         var secret = SecretStore.Unprotect(ActiveProtectedKey);
-        var hasKey = gateway ? KombosAssistant.ValidToken(secret) : secret.Length > 0;
+        var hasKey = gateway ? KombosAssistant.ValidToken(secret) && host.Config.KombosGatewayPort is >= 1024 and <= 65535 : secret.Length > 0;
+        aiPrivacy.Text = !gateway ? Loc.T("ai.privacy") : Loc.Pick(
+            "Η ερώτηση αποστέλλεται στον Κόμβο μόνο με Αποστολή. Η επιλογή kombos-auto μπορεί να χρησιμοποιήσει χρεώσιμους παρόχους· η kombos-local απαιτεί τοπικό μοντέλο χωρίς εναλλακτική αποστολή σε πάροχο. Οι τιμές και το χαρτοφυλάκιο κοινοποιούνται μόνο με άδεια.",
+            "Questions go to Kombos only when you press Send. kombos-auto may use paid providers; kombos-local requires a local model with no provider fallback. Prices and portfolio are shared only with permission.");
         askPanel.Visible = hasKey;
         saveKey.Visible = !hasKey;
         removeKey.Visible = hasKey;
@@ -581,6 +584,13 @@ internal sealed class AnalysisForm : Form
         return sb.ToString();
     }
 
+    private void ForgetShareConsent()
+    {
+        shareData.Checked = false;
+        host.Config.AiShareData = false;
+        ResetConversation();
+    }
+
     private void ResetConversation()
     {
         askRequest.Cancel();
@@ -600,6 +610,8 @@ internal sealed class AnalysisForm : Form
         var protectedKey = ActiveProtectedKey;
         var key = SecretStore.Unprotect(protectedKey);
         if (text.Length == 0 || key.Length == 0 || !sendButton.Enabled) return;
+        // An imported configuration must not silently enable sharing or send to an invalid gateway.
+        if (KombosAssistant.IsRoute(model) && (!KombosAssistant.ValidToken(key) || port is < 1024 or > 65535)) return;
         using var lease = askRequest.Start();
         bool Current() => askRequest.IsCurrent(lease) && !analysisReleased && !IsDisposed && !Disposing;
         sendButton.Enabled = false;

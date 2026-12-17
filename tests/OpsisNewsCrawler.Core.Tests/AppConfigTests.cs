@@ -6,6 +6,36 @@ namespace OpsisNewsCrawler.Core.Tests;
 
 public sealed class AppConfigTests
 {
+    [Fact]
+    public void PortableSettingsExcludeCredentialsAndConsentWithoutMutatingLocalConfig()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "portable.json");
+            var config = new AppConfig
+            {
+                AiKeyProtected = "fixture-direct", KombosTokenProtected = "fixture-kombos",
+                AiModel = KombosAssistant.Local, KombosGatewayPort = 8421, AiShareData = true
+            };
+            config.WritePortableSettings(path);
+            using var json = JsonDocument.Parse(File.ReadAllText(path));
+            foreach (var name in new[] { nameof(AppConfig.AiKeyProtected), nameof(AppConfig.KombosTokenProtected),
+                nameof(AppConfig.AiModel), nameof(AppConfig.KombosGatewayPort) })
+            {
+                Assert.False(json.RootElement.TryGetProperty(name, out _));
+                Assert.True(AppConfig.IsLocalAiSetting(name));
+            }
+            Assert.False(json.RootElement.GetProperty(nameof(AppConfig.AiShareData)).GetBoolean());
+            Assert.Equal("fixture-direct", config.AiKeyProtected);
+            Assert.Equal("fixture-kombos", config.KombosTokenProtected);
+            Assert.Equal(KombosAssistant.Local, config.AiModel);
+            Assert.True(config.AiShareData);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
 
     [Fact]
     public void Load_ClampsNewsAgeAndKeepsNewestFirstPreference()
