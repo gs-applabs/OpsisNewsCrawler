@@ -16,7 +16,7 @@ internal sealed record PluginFeedOptions(int MaxLines, string Order, string Coun
 /// </summary>
 internal static class PluginFeedMapper
 {
-    public static IReadOnlyList<NewsItem> FromRich(IReadOnlyList<PluginRichFeedItem> items, string source, DateTimeOffset snapshot, PluginFeedOptions options)
+    public static IReadOnlyList<NewsItem> FromRich(IReadOnlyList<PluginRichFeedItem> items, string source, DateTimeOffset snapshot, PluginFeedOptions options, string? feedKey=null)
     {
         var language = (options.Language ?? "").Split('-', '_')[0];
         var chosen = items.Where(i => !string.IsNullOrWhiteSpace(i.Text)).ToList();
@@ -37,9 +37,11 @@ internal static class PluginFeedMapper
         foreach (var i in ordered)
         {
             if (!string.IsNullOrEmpty(i.EntryId) && !seenIds.Add(i.EntryId)) continue;
-            if (!seenTexts.Add(i.Text.Trim())) continue;
-            result.Add(new NewsItem(i.Text.Trim(), i.Url ?? "", source, snapshot, string.IsNullOrWhiteSpace(i.Summary) ? null : i.Summary, null, NewsItemKind.Calendar, Key: string.IsNullOrEmpty(i.EntryId) ? null : i.EntryId)
+            string title=HistoryFeedPresentation.IsHistory(feedKey)?HistoryFeedPresentation.Compact(i.Text,snapshot):i.Text.Trim();
+            if (!seenTexts.Add(title)) continue;
+            result.Add(new NewsItem(title, i.Url ?? "", source, snapshot, string.IsNullOrWhiteSpace(i.Summary) ? null : i.Summary, null, NewsItemKind.Calendar, Key: string.IsNullOrEmpty(i.EntryId) ? null : i.EntryId)
             {
+                PresentationFeedKey=HistoryFeedPresentation.IsHistory(feedKey)?HistoryFeedPresentation.Key:null,
                 PluginMetadata = new PluginFeedMetadata(i.Kind, i.ImageId, i.CountryCode, i.LanguageCode,
                     i.HistoricalYear, i.DetailId, i.Priority)
             });
@@ -57,15 +59,31 @@ internal static class PluginFeedMapper
         {
             var feed = r;
             list.Add(new PluginFeed(feed.Key, feed.TitleEl, feed.TitleEn, () =>
-                FromRich(feed.GetItems(), Loc.Pick(feed.TitleEl, feed.TitleEn), DateTimeOffset.Now, options?.Invoke() ?? new PluginFeedOptions(200, "priority", "", Loc.Language))
+                FromRich(feed.GetItems(), Loc.Pick(feed.TitleEl, feed.TitleEn), DateTimeOffset.Now, options?.Invoke() ?? new PluginFeedOptions(200, "priority", "", Loc.Language),feed.Key)
                     .Select(i => new PluginFeedItem(i.Title, string.IsNullOrEmpty(i.Url) ? null : i.Url)).ToList()));
         }
-        list.AddRange(PluginFeeds.All().Where(t => !rich.Any(r => string.Equals(r.Key, t.Key, StringComparison.OrdinalIgnoreCase))));
+        foreach(var feed in PluginFeeds.All().Where(t=>!rich.Any(r=>string.Equals(r.Key,t.Key,StringComparison.OrdinalIgnoreCase))))
+        {
+            if(!HistoryFeedPresentation.IsHistory(feed.Key)){list.Add(feed);continue;}
+            list.Add(new PluginFeed(feed.Key,feed.TitleEl,feed.TitleEn,()=>FromText(feed.GetItems(),
+                Loc.Pick(feed.TitleEl,feed.TitleEn),DateTimeOffset.Now,
+                options?.Invoke()??new PluginFeedOptions(200,"priority","",Loc.Language),feed.Key)
+                .Select(i=>new PluginFeedItem(i.Title,string.IsNullOrEmpty(i.Url)?null:i.Url)).ToList()));
+        }
         return list;
     }
 
-    public static IReadOnlyList<NewsItem> FromText(IReadOnlyList<PluginFeedItem> items, string source, DateTimeOffset snapshot, PluginFeedOptions options) =>
-        items.Where(i => !string.IsNullOrWhiteSpace(i.Text)).Take(Math.Clamp(options.MaxLines, 1, 500)).Select(i => new NewsItem(i.Text, i.Url ?? "", source, snapshot)).ToList();
+    public static IReadOnlyList<NewsItem> FromText(IReadOnlyList<PluginFeedItem> items, string source, DateTimeOffset snapshot, PluginFeedOptions options,string? feedKey=null)
+    {
+        if(!HistoryFeedPresentation.IsHistory(feedKey))
+            return items.Where(i=>!string.IsNullOrWhiteSpace(i.Text)).Take(Math.Clamp(options.MaxLines,1,500))
+                .Select(i=>new NewsItem(i.Text,i.Url??"",source,snapshot)).ToList();
+        return items.Where(i=>!string.IsNullOrWhiteSpace(i.Text))
+            .Select(i=>new NewsItem(HistoryFeedPresentation.Compact(i.Text,snapshot),i.Url??"",source,snapshot)
+                {PresentationFeedKey=HistoryFeedPresentation.Key})
+            .Where(i=>!string.IsNullOrWhiteSpace(i.Title)).DistinctBy(i=>i.Title,StringComparer.OrdinalIgnoreCase)
+            .Take(Math.Clamp(options.MaxLines,1,500)).ToList();
+    }
 
     /// <summary>The same input always gives the same order: importance (higher first), or year (oldest or newest first, lines with no year last); ties by the id, then the text.</summary>
     internal static List<PluginRichFeedItem> Order(IEnumerable<PluginRichFeedItem> items, string order)

@@ -19,6 +19,7 @@ public sealed record NewsItem(string Title, string Url, string Source, DateTimeO
 {
     /// <summary>Optional plugin-only details; added without altering the existing record constructor or breaking engine.</summary>
     public PluginFeedMetadata? PluginMetadata { get; init; }
+    public string? PresentationFeedKey { get; init; }
 }
 
 /// <summary>Preserved rich plugin data for previews, click routing and chronological displays.</summary>

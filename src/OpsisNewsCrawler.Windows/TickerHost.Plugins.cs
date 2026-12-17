@@ -36,8 +36,8 @@ public sealed partial class TickerHost
         {
             var now = DateTimeOffset.Now;
             IReadOnlyList<NewsItem> items = rich is not null
-                ? PluginFeedMapper.FromRich(rich.GetItems(), Loc.Pick(rich.TitleEl, rich.TitleEn), now, options)
-                : PluginFeedMapper.FromText(text!.GetItems(), Loc.Pick(text.TitleEl, text.TitleEn), now, options);
+                ? PluginFeedMapper.FromRich(rich.GetItems(), Loc.Pick(rich.TitleEl, rich.TitleEn), now, options,feedKey)
+                : PluginFeedMapper.FromText(text!.GetItems(), Loc.Pick(text.TitleEl, text.TitleEn), now, options,feedKey);
             lock (pluginFeedCache) pluginFeedCache[feedKey] = (DateTime.Today, DateTime.UtcNow, signature, items);
             return items;
         }
