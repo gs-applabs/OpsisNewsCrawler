@@ -484,9 +484,8 @@ internal sealed class AnalysisForm : Form
         credentialLabel.Width = TextRenderer.MeasureText(credentialLabel.Text, credentialLabel.Font).Width + 12;
         var secret = SecretStore.Unprotect(ActiveProtectedKey);
         var hasKey = gateway ? KombosAssistant.ValidToken(secret) && host.Config.KombosGatewayPort is >= 1024 and <= 65535 : secret.Length > 0;
-        aiPrivacy.Text = !gateway ? Loc.T("ai.privacy") : Loc.Pick(
-            "Η ερώτηση αποστέλλεται στον Κόμβο μόνο με Αποστολή. Η επιλογή kombos-auto μπορεί να χρησιμοποιήσει χρεώσιμους παρόχους· η kombos-local απαιτεί τοπικό μοντέλο χωρίς εναλλακτική αποστολή σε πάροχο. Οι τιμές και το χαρτοφυλάκιο κοινοποιούνται μόνο με άδεια.",
-            "Questions go to Kombos only when you press Send. kombos-auto may use paid providers; kombos-local requires a local model with no provider fallback. Prices and portfolio are shared only with permission.");
+        saveKey.Text = Loc.T(gateway ? "ai.gatewaySave" : "ai.saveKey");
+        aiPrivacy.Text = Loc.T(gateway ? "ai.privacyGateway" : "ai.privacy");
         gatewayProbe.Enabled = gateway && hasKey && !probeRequest.Busy && !aiSettingsWriteFailed;
         askPanel.Visible = hasKey && !aiSettingsWriteFailed;
         saveKey.Visible = !hasKey;
@@ -614,9 +613,7 @@ internal sealed class AnalysisForm : Form
         aiSettingsWriteFailed = true;
         ForgetShareConsent();
         UpdateAiState();
-        transcript.Text = Loc.T("settings.unsavedChanges") + " — " + Loc.Pick(
-            "Η αποστολή έχει απενεργοποιηθεί μέχρι να αποθηκευτούν επιτυχώς οι ρυθμίσεις.",
-            "Sending is disabled until the settings are saved successfully.");
+        transcript.Text = Loc.T("settings.unsavedChanges") + " — " + Loc.T("ai.settingsWriteFailed");
     }
 
     private bool CommitAiRoute(Action change)

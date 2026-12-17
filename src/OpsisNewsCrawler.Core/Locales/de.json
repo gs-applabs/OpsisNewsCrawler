@@ -776,5 +776,8 @@
   "ai.gatewayChecking": "Lokales Gateway wird geprüft…",
   "ai.gatewayCheckOk": "Das lokale Gateway meldet die gewählte Route. Die Verfügbarkeit des Anbieters ist nicht geprüft.",
   "ai.gatewayCheckFail": "Lokales Gateway oder gewählte Route nicht verfügbar.",
+  "ai.gatewaySave": "Verbinden",
+  "ai.privacyGateway": "Nur Senden überträgt die Frage; Kurse und Portfolio erfordern Zustimmung. Die Verbindungsprüfung fragt nur lokale Routenmetadaten ab. Das verschlüsselte Token wird nicht exportiert.",
+  "ai.settingsWriteFailed": "Senden ist bis zum erfolgreichen Speichern der Einstellungen deaktiviert.",
   "ai.gatewayRouteNotice": "kombos-auto kann kostenpflichtige Anbieter verwenden. kombos-local erfordert ein lokales Modell und darf nicht auf einen Anbieter ausweichen."
 }

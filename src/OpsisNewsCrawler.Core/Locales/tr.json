@@ -776,5 +776,8 @@
   "ai.gatewayChecking": "Yerel ağ geçidi denetleniyor…",
   "ai.gatewayCheckOk": "Yerel ağ geçidi seçili rotayı bildiriyor. Sağlayıcının kullanılabilirliği doğrulanmadı.",
   "ai.gatewayCheckFail": "Yerel ağ geçidi veya seçili rota kullanılamıyor.",
+  "ai.gatewaySave": "Bağlan",
+  "ai.privacyGateway": "Yalnızca Gönder soruyu iletir; fiyat ve portföy için onay gerekir. Bağlantı denetimi yalnızca yerel rota meta verilerini ister. Şifreli belirteç dışa aktarılmaz.",
+  "ai.settingsWriteFailed": "Ayarlar başarıyla kaydedilene kadar gönderme devre dışıdır.",
   "ai.gatewayRouteNotice": "kombos-auto ücretli sağlayıcıları kullanabilir. kombos-local yerel bir model gerektirir ve harici sağlayıcıya geçmemelidir."
 }

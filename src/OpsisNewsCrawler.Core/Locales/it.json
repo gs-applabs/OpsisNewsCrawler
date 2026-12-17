@@ -776,5 +776,8 @@
   "ai.gatewayChecking": "Verifica del gateway locale…",
   "ai.gatewayCheckOk": "Il gateway locale annuncia il percorso selezionato. La disponibilità del fornitore non è verificata.",
   "ai.gatewayCheckFail": "Gateway locale o percorso selezionato non disponibile.",
+  "ai.gatewaySave": "Connetti",
+  "ai.privacyGateway": "Solo Invia trasmette la domanda; prezzi e portafoglio richiedono il consenso. La verifica richiede solo metadati locali del percorso. Il token cifrato non viene esportato.",
+  "ai.settingsWriteFailed": "L’invio è disattivato finché le impostazioni non vengono salvate.",
   "ai.gatewayRouteNotice": "kombos-auto può usare fornitori a pagamento. kombos-local richiede un modello locale e non deve ricorrere a un fornitore esterno."
 }

@@ -776,5 +776,8 @@
   "ai.gatewayChecking": "ローカルゲートウェイを確認中…",
   "ai.gatewayCheckOk": "ローカルゲートウェイは選択したルートを提示しています。プロバイダーの可用性は未確認です。",
   "ai.gatewayCheckFail": "ローカルゲートウェイまたは選択したルートを利用できません。",
+  "ai.gatewaySave": "接続",
+  "ai.privacyGateway": "質問は送信ボタンでのみ送信され、価格とポートフォリオには同意が必要です。接続確認はローカルルートのメタデータのみ取得します。暗号化トークンはエクスポートされません。",
+  "ai.settingsWriteFailed": "設定が正常に保存されるまで送信できません。",
   "ai.gatewayRouteNotice": "kombos-auto は有料プロバイダーを利用する場合があります。kombos-local はローカルモデルが必要で、外部プロバイダーへ切り替えてはいけません。"
 }
