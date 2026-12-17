@@ -552,7 +552,7 @@ public sealed partial class TickerHost : IDisposable
     /// <summary>Registers or removes the Ctrl+Alt+N hot key that shows / hides the bars.</summary>
     private void UpdateHotkey()
     {
-        var want = Config.ToggleHotkey && !HostedByOpsis && !disposed;
+        var want = GlobalHotkey.GlobalKeyboardEnabled && Config.ToggleHotkey && !HostedByOpsis && !disposed;
         if (want && hotkey is null)
         {
             hotkey = new GlobalHotkey();

@@ -5,6 +5,8 @@ namespace OpsisNewsCrawler.Windows;
 /// <summary>A system-wide hot key (RegisterHotKey) received by a hidden message-only window. UI thread only.</summary>
 internal sealed class GlobalHotkey : NativeWindow, IDisposable
 {
+    // No system-wide keyboard claims in the Windows/Microsoft 365 compatibility build.
+    internal static bool GlobalKeyboardEnabled => false;
     public const uint ModAlt = 0x0001;
     public const uint ModControl = 0x0002;
     private const uint ModNoRepeat = 0x4000;
@@ -25,6 +27,7 @@ internal sealed class GlobalHotkey : NativeWindow, IDisposable
     public bool Register(uint modifiers, uint virtualKey)
     {
         Unregister();
+        if (!GlobalKeyboardEnabled) return false;
         registered = Handle != IntPtr.Zero && RegisterHotKey(Handle, HotkeyId, modifiers | ModNoRepeat, virtualKey);
         return registered;
     }
@@ -37,7 +40,7 @@ internal sealed class GlobalHotkey : NativeWindow, IDisposable
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == WmHotkey && m.WParam.ToInt32() == HotkeyId) Pressed?.Invoke();
+        if (GlobalKeyboardEnabled && registered && m.Msg == WmHotkey && m.WParam.ToInt32() == HotkeyId) Pressed?.Invoke();
         base.WndProc(ref m);
     }
 

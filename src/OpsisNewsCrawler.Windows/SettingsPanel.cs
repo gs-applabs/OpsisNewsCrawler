@@ -622,7 +622,7 @@ public sealed partial class SettingsPanel : UserControl
         flow.Controls.Add(barsEnabled);
         startWithWindows = new FlatToggle { RowWidth = 600, Text = Loc.T("pk.start.with.windows"), Visible = !host.HostedByOpsis };
         flow.Controls.Add(startWithWindows);
-        toggleHotkey = new FlatToggle { RowWidth = 600, Text = Loc.T("pk.hot.key.ctrl.alt"), Visible = !host.HostedByOpsis };
+        toggleHotkey = new FlatToggle { RowWidth = 600, Text = Loc.T("pk.hot.key.ctrl.alt"), Visible = GlobalHotkey.GlobalKeyboardEnabled && !host.HostedByOpsis, Enabled = GlobalHotkey.GlobalKeyboardEnabled };
         flow.Controls.Add(toggleHotkey);
         var languageRow = Row(L("lbl.language"), language);
         languageRow.Visible = !host.LanguageFollowsHost;
@@ -1456,7 +1456,7 @@ public sealed partial class SettingsPanel : UserControl
             hideRead.Checked = c.HideRead;
             barsEnabled.Checked = c.BarsEnabled;
             startWithWindows.Checked = StartupRegistration.IsEnabled();
-            toggleHotkey.Checked = c.ToggleHotkey;
+            toggleHotkey.Checked = GlobalHotkey.GlobalKeyboardEnabled && c.ToggleHotkey;
             autoUpdate.Checked = c.CheckForUpdates;
             yahooHistory.Checked = c.HistoryFromYahoo;
             UpdateYahooUi();
@@ -1973,7 +1973,7 @@ public sealed partial class SettingsPanel : UserControl
         c.MutedNewsKeywords = mutedKeywords;
         c.CheckForUpdates = autoUpdate.Checked;
         c.HistoryFromYahoo = yahooHistory.Checked;
-        c.ToggleHotkey = toggleHotkey.Checked;
+        c.ToggleHotkey = GlobalHotkey.GlobalKeyboardEnabled && toggleHotkey.Checked;
         c.HazardRegion = hazardRegion.SelectedIndex switch { 1 => "europe", 2 => "world", _ => "greece" };
         c.HazardMinMagnitude = MagnitudeChoices[Math.Clamp(hazardMinMagnitude.SelectedIndex, 0, MagnitudeChoices.Length - 1)];
         c.HazardMaxAgeHours = hazardMaxAge.Value;
