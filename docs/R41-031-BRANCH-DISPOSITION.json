@@ -1,0 +1,411 @@
+{
+  "candidate": "3e64651720bd95358d455707cb29832b33c414c8",
+  "legacy": "043526bcaa0b8ecd0a3a8ff8890957e6a806891c",
+  "certificationBranch": "176a7e5a174c72ab4d56bcbd5b9c1613d79fefa1",
+  "paths": [
+    {
+      "path": ".github/workflows/resource-soak.yml",
+      "kind": "identical",
+      "candidateBlob": "5990f82515b6d5788363924f4a102737cb52900a",
+      "legacyBlob": "5990f82515b6d5788363924f4a102737cb52900a"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "kind": "reviewed-current",
+      "candidateBlob": "aecd7c7d5947954d635fbead44405371ec20f76c",
+      "legacyBlob": "c7f0d74986fcfa02f9c13b39299edac9d347cfb5"
+    },
+    {
+      "path": "OpsisNewsCrawler.iss",
+      "kind": "reviewed-current",
+      "candidateBlob": "47df55f6fc12186470b223dffd516cca449f24b4",
+      "legacyBlob": "2d46984d3ae89d93479e6c558130b17d27f9727f"
+    },
+    {
+      "path": "docs/DATA-SOURCES.md",
+      "kind": "reviewed-current",
+      "candidateBlob": "2688fd1ef87e598b1ca789f633faf03dc5e98e41",
+      "legacyBlob": "0dca926b5d41619e05e00984510efcaeec9758d6"
+    },
+    {
+      "path": "docs/PERFORMANCE.md",
+      "kind": "identical",
+      "candidateBlob": "52ed5c55383a6252a42cf860e295095d66026cd5",
+      "legacyBlob": "52ed5c55383a6252a42cf860e295095d66026cd5"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.App/Program.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "26821925c2c28590ad25c9a1dd2284a1456ad1f8",
+      "legacyBlob": "d976725f133670ffb60f7bfc3737afa088304827"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/AiAssistant.cs",
+      "kind": "identical",
+      "candidateBlob": "240d5d317b9afde4f5414dfd36d6410a29a8140e",
+      "legacyBlob": "240d5d317b9afde4f5414dfd36d6410a29a8140e"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Analysis.cs",
+      "kind": "identical",
+      "candidateBlob": "e413e5129261077a164578b48460460626d58643",
+      "legacyBlob": "e413e5129261077a164578b48460460626d58643"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/AppConfig.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "43ef20fd59fc97df20bba756ec648e25285004c0",
+      "legacyBlob": "45d24002221cb5920e5c76afb4d31d69677ed686"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/BoundedLocalFile.cs",
+      "kind": "identical",
+      "candidateBlob": "12523d9a9e4940dc7063be79dd41252ec827af0b",
+      "legacyBlob": "12523d9a9e4940dc7063be79dd41252ec827af0b"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Breaking.cs",
+      "kind": "identical",
+      "candidateBlob": "35be667689feded17ad29216dbc2404f093c9c05",
+      "legacyBlob": "35be667689feded17ad29216dbc2404f093c9c05"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/BreakingFeedback.cs",
+      "kind": "identical",
+      "candidateBlob": "bec1eb9f36d5113bd7aa9e4841828a169358b37e",
+      "legacyBlob": "bec1eb9f36d5113bd7aa9e4841828a169358b37e"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Catalog.cs",
+      "kind": "identical",
+      "candidateBlob": "b62ca70b3ea86ac2445bfde44dab246ce2bb089d",
+      "legacyBlob": "b62ca70b3ea86ac2445bfde44dab246ce2bb089d"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/DownloadPolicy.cs",
+      "kind": "identical",
+      "candidateBlob": "b9ddaa2d3d2bd88a8663c4fdccc5bd4b6c794458",
+      "legacyBlob": "b9ddaa2d3d2bd88a8663c4fdccc5bd4b6c794458"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/FeedRetryPolicy.cs",
+      "kind": "identical",
+      "candidateBlob": "3e074aaa1d6f1b6936503672613c340de73c9c51",
+      "legacyBlob": "3e074aaa1d6f1b6936503672613c340de73c9c51"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/InstallMigration.cs",
+      "kind": "identical",
+      "candidateBlob": "6682c32b72325513eda2638104ae2ebfc1285f16",
+      "legacyBlob": "6682c32b72325513eda2638104ae2ebfc1285f16"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Loc.cs",
+      "kind": "identical",
+      "candidateBlob": "2863b6083f5f6fbf9c67f556a2bb3fb95c44e344",
+      "legacyBlob": "2863b6083f5f6fbf9c67f556a2bb3fb95c44e344"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/MarketMetrics.cs",
+      "kind": "identical",
+      "candidateBlob": "30903b2ecfc387fc38973479efc9a6a52018ab4a",
+      "legacyBlob": "30903b2ecfc387fc38973479efc9a6a52018ab4a"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/NetGuard.cs",
+      "kind": "identical",
+      "candidateBlob": "c8e3d89c6e8c9c1c957be4f25090bff25e28c062",
+      "legacyBlob": "c8e3d89c6e8c9c1c957be4f25090bff25e28c062"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/NewsArchive.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "1c940abdec1188b4200621a7d1ddbf040170e3d2",
+      "legacyBlob": "a51a8a88d938d382047e8300bc9409ed5befe27e"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/NewsSearch.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "e9185d3c939e69366eb3a386557fe2ffcda9c3a3",
+      "legacyBlob": "acc615446012317b7f31e1b9041c98d680d01dc6"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Portfolio.cs",
+      "kind": "identical",
+      "candidateBlob": "7a5125f01f16ab739137c09e36ccf94edff2f83d",
+      "legacyBlob": "7a5125f01f16ab739137c09e36ccf94edff2f83d"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/QuoteStore.Archive.cs",
+      "kind": "identical",
+      "candidateBlob": "1709ee9ba021e635ca674a07d47c03f1e5ab3e4f",
+      "legacyBlob": "1709ee9ba021e635ca674a07d47c03f1e5ab3e4f"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Quotes.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "d4d3e8faf80046db10480b48160d201111ee92a4",
+      "legacyBlob": "f0d19194f41a39e485a39e3eb0396683fa2c0c53"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/ReadLater.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "576009ade743158cf5fa2a5c15e025976209facd",
+      "legacyBlob": "0d9aa9d1aeaaa716fbd5708d26daee5e45095cfb"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/ReadStore.cs",
+      "kind": "identical",
+      "candidateBlob": "88fe381b613f8b44c71430f0a1195fca03e15082",
+      "legacyBlob": "88fe381b613f8b44c71430f0a1195fca03e15082"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/RedirectGuardHandler.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "be996384f6da3ef36ef550635e5c75e3665508c3",
+      "legacyBlob": "8180a022fedbad15491e67a0ee24e6e6bbaf5b19"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/RssNewsProvider.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "0b3c7997b24f716e832b21c6afe44c6e38a019c2",
+      "legacyBlob": "702aed9c43f832fd42f36e3be77aaea322851ba7"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/SafeFile.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "ab491bb5a190b9f59507364f6f4f2dd504522596",
+      "legacyBlob": "62860d47a61aed621d10c7e9f69b392fea5a1bfe"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Core/Suite/SuiteCatalogStore.cs",
+      "kind": "identical",
+      "candidateBlob": "133995f678c5e88a53871456eed6573d70d4492d",
+      "legacyBlob": "133995f678c5e88a53871456eed6573d70d4492d"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/AnalysisCharts.cs",
+      "kind": "identical",
+      "candidateBlob": "95824f5bce574a5ffd6bd6bd28b157bcaa30ea70",
+      "legacyBlob": "95824f5bce574a5ffd6bd6bd28b157bcaa30ea70"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/AnalysisForm.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "68299e9b87e6db779f49de8b26343c6987db5f63",
+      "legacyBlob": "296f9973c239ec674b002d942758cbea38abcfa0"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/ArticlePreviewForm.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "81475b153b5a5bf38afc80a38b01ef02d4550cf5",
+      "legacyBlob": "13b2dd906a95494e25989a00c4b8a1bf2567e68c"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/FaviconCache.cs",
+      "kind": "identical",
+      "candidateBlob": "fe037805353e8dcd07220a106adbb07d0f9be27a",
+      "legacyBlob": "fe037805353e8dcd07220a106adbb07d0f9be27a"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/LivePreviewForm.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "d820efb08c264a5f4c81de156c3898239c18f770",
+      "legacyBlob": "8937778948e2164217a2626c8f97407c7b896921"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/MapDetailForm.cs",
+      "kind": "identical",
+      "candidateBlob": "d52a9f7929becaa39437cf29879157b5789fe970",
+      "legacyBlob": "d52a9f7929becaa39437cf29879157b5789fe970"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/P2InsightsForm.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "8546241b1eed81b863e7c309a427ccea3784fbe1",
+      "legacyBlob": "5be7994101f23c7e1365972679217e8c541bfbb6"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/PortfolioForm.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "188b6f4c5811c7fd365348df85279818e44c0a8d",
+      "legacyBlob": "a21d190b52a5a5f7a4a27621b7633778876e5f02"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/ResourceProbe.cs",
+      "kind": "identical",
+      "candidateBlob": "3567a436cd2d22d92c88237612ba0fbd440fcc76",
+      "legacyBlob": "3567a436cd2d22d92c88237612ba0fbd440fcc76"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/SettingsPanel.History.cs",
+      "kind": "identical",
+      "candidateBlob": "fc5b35a9923f34b02bd46a82b3e19031cecbbedb",
+      "legacyBlob": "fc5b35a9923f34b02bd46a82b3e19031cecbbedb"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/SettingsPanel.Markets.cs",
+      "kind": "identical",
+      "candidateBlob": "6bd5bef2bca57429da09576cdff7b2eda412fa16",
+      "legacyBlob": "6bd5bef2bca57429da09576cdff7b2eda412fa16"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/SettingsPanel.ReadLater.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "f67e0161df109770ca80e6e2689e317f5dede4dd",
+      "legacyBlob": "440d9677a1bbdb7b4017181c1493e4694adc89b7"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/SettingsPanel.Sources.cs",
+      "kind": "identical",
+      "candidateBlob": "41fa6dc5b3e653e612a48907bb298603b121676a",
+      "legacyBlob": "41fa6dc5b3e653e612a48907bb298603b121676a"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/SettingsPanel.Weather.cs",
+      "kind": "identical",
+      "candidateBlob": "1e9308a116bf8cb1885a14f8cd5b01e0d7d0fc21",
+      "legacyBlob": "1e9308a116bf8cb1885a14f8cd5b01e0d7d0fc21"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/SettingsPanel.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "5b8a639f913e484fbbd831cce777ac7bf818479f",
+      "legacyBlob": "14fd176e75f4bb09972c845aca25cafeb037f88b"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/TickerCanvas.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "57207efd85c418320454e8e866a1175eb28cc3c9",
+      "legacyBlob": "7755f741becb13081048252f765c5fd02c5e0107"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/TickerHost.Market.cs",
+      "kind": "identical",
+      "candidateBlob": "6727c1e71c607b0e67ff8ea80bc9b90f6595e35f",
+      "legacyBlob": "6727c1e71c607b0e67ff8ea80bc9b90f6595e35f"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/TickerHost.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "3840cbe8eee5abaee6213494a0e03c2e6f50ba07",
+      "legacyBlob": "246f1c4942788c701924195ee58ba16903575ec3"
+    },
+    {
+      "path": "src/OpsisNewsCrawler.Windows/UiRequestSlot.cs",
+      "kind": "identical",
+      "candidateBlob": "4fffa831fdf807d0ec63fc032d694c578bd2628d",
+      "legacyBlob": "4fffa831fdf807d0ec63fc032d694c578bd2628d"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/AnalysisTests.cs",
+      "kind": "identical",
+      "candidateBlob": "cdbcbd6c6da2ddbde6207cad2729a2b8562d509a",
+      "legacyBlob": "cdbcbd6c6da2ddbde6207cad2729a2b8562d509a"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/Analytics030Tests.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "ed07ea6dd49bbbfe9336059e888cdbe397a2fac1",
+      "legacyBlob": "59c5fd176582f52eeb15a7474670572b07a968e8"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/AuditNetworkTests.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "748e3049a37a286fd671218d62441e4ab4e6ef97",
+      "legacyBlob": "03bb28172c520f4bf214557b4844bd5bfba71620"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/BoundedLocalFileTests.cs",
+      "kind": "identical",
+      "candidateBlob": "03f6ea96735a934604fe368af18aefbf7b1cf3bc",
+      "legacyBlob": "03f6ea96735a934604fe368af18aefbf7b1cf3bc"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/FeedEngine029Tests.cs",
+      "kind": "identical",
+      "candidateBlob": "154bb2eb43bf3e8bb29d5e787e613e8fa0c24b89",
+      "legacyBlob": "154bb2eb43bf3e8bb29d5e787e613e8fa0c24b89"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/LocaleFilesTests.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "961d9debe8877648396589593ac315b885de21d2",
+      "legacyBlob": "49f94711518951619345adec70c8e7cb8dee3afa"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/NewsIntelligenceTests.cs",
+      "kind": "identical",
+      "candidateBlob": "8b7d88375b717ab066a203de880c8e4d268c8117",
+      "legacyBlob": "8b7d88375b717ab066a203de880c8e4d268c8117"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/P0RssSafetyTests.cs",
+      "kind": "identical",
+      "candidateBlob": "a156bb3ef7d18f1efcb3772724fe9eb43e9a0d84",
+      "legacyBlob": "a156bb3ef7d18f1efcb3772724fe9eb43e9a0d84"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Core.Tests/PersistenceRecoveryTests.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "4d989f574da2e72066de69822db909e97b78e2e6",
+      "legacyBlob": "11d8941d1a2e7a1c1df0118f4aa8bac96a6075bb"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Plugin.Tests/FaviconLinkTagTests.cs",
+      "kind": "identical",
+      "candidateBlob": "2b9d082f4c1386e36b1720c6dd001a632e2fc03b",
+      "legacyBlob": "2b9d082f4c1386e36b1720c6dd001a632e2fc03b"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Plugin.Tests/Forms029Tests.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "48b26e136f66bd9e8ebe498808630e351b8d08a6",
+      "legacyBlob": "40e984ce5a07de8f37643d98391e8be7e1f64550"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Plugin.Tests/HistoryPageTests.cs",
+      "kind": "identical",
+      "candidateBlob": "9d88a44ee92d7995cfd1aa5d768bb3f3846c20a5",
+      "legacyBlob": "9d88a44ee92d7995cfd1aa5d768bb3f3846c20a5"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Plugin.Tests/InstallerShutdownTests.cs",
+      "kind": "reviewed-current",
+      "candidateBlob": "e4a2f36aff7e72515808627021fbe938457b4e61",
+      "legacyBlob": "ac0c90393079a16e7ecf46fb4a8026f98024bd43"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Plugin.Tests/MapDetailFormTests.cs",
+      "kind": "identical",
+      "candidateBlob": "8444c403df5ca59ed30a8ab1e1431d4ddd5d8234",
+      "legacyBlob": "8444c403df5ca59ed30a8ab1e1431d4ddd5d8234"
+    },
+    {
+      "path": "tests/OpsisNewsCrawler.Plugin.Tests/WorldPagesTests.cs",
+      "kind": "identical",
+      "candidateBlob": "b7bc93a19fb41e7b55d387a0832041d9d349fb31",
+      "legacyBlob": "b7bc93a19fb41e7b55d387a0832041d9d349fb31"
+    },
+    {
+      "path": "tools/e2e-installer.ps1",
+      "kind": "reviewed-current",
+      "candidateBlob": "9a54c3b5e350cc6dfaa8c696b988b01e045ce236",
+      "legacyBlob": "31e98ded1b4721892aa10dd7a651ac92292f1003"
+    },
+    {
+      "path": "tools/resource-soak.ps1",
+      "kind": "identical",
+      "candidateBlob": "031b15ec40912b054c29463758c9d843f1f0b53e",
+      "legacyBlob": "031b15ec40912b054c29463758c9d843f1f0b53e"
+    }
+  ],
+  "identical": 38,
+  "reviewedCurrent": 28,
+  "decisions": [
+    "Preserve newer archive index, pinned proxy transport, feed refresh serialization, route consent and optimistic read-later locking; no older replacement.",
+    "Current installer uses a string list for retry deduplication and preserves early shutdown signal.",
+    "Existing test methods retained; current assertions follow newer implementation. Documentation and historical changelog retained.",
+    "Frozen old host/source-security workflow stored as non-executable provenance; no old source pins promoted, no CI execution or certification claim."
+  ]
+}

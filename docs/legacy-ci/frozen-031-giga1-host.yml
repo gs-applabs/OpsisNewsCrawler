@@ -1,0 +1,174 @@
+# Baseline Chronikologio pin from OPSIS RC2-R2 workflow; current e100ed1 failed two UI audits (run 46409953816).
+# This run does not certify current Chronikologio.
+# Certification-only branch: reuse Opsis RC2-R2 actual plugin compatibility job with all sources pinned.
+# Runtime source is exactly 101558a1bf660328dc8c09620d63db4cd7d46dbc; no source patch or publication here.
+name: Frozen GIGA1 real Opsis 3 host and source security
+on:
+  push:
+    branches: ['cert/031-giga1-410ebba']
+permissions:
+  contents: read
+jobs:
+  plugins:
+    name: Crawler + Chronikologio in .NET 11 host
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          repository: gs-applabs/Opsis
+          ref: 'bfa58869cfd501d1f224fca361361984eee08c9f'
+      - uses: actions/checkout@v4
+        with:
+          repository: gs-applabs/OpsisNewsCrawler
+          ref: '101558a1bf660328dc8c09620d63db4cd7d46dbc'
+          path: _compat/crawler
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gs-applabs/san-shmera
+          ref: '1a2ef201e7fc2748e56379aa62973f3743c3bf96'
+          path: _compat/chronikologio
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Record actual host and provider source identities
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force compat-results | Out-Null
+          $refs = [ordered]@{
+            host = (git rev-parse HEAD).Trim()
+            crawler = (git -C _compat/crawler rev-parse HEAD).Trim()
+            chronikologio = (git -C _compat/chronikologio rev-parse HEAD).Trim()
+          }
+          if ($refs.host -ne 'bfa58869cfd501d1f224fca361361984eee08c9f' -or $refs.crawler -ne '101558a1bf660328dc8c09620d63db4cd7d46dbc' -or $refs.chronikologio -ne '1a2ef201e7fc2748e56379aa62973f3743c3bf96') { throw 'Unexpected source identity' }
+          $refs | ConvertTo-Json | Set-Content compat-results/source-identities.json
+          $refs | ConvertTo-Json
+      - name: Check source and test-suite consistency
+        shell: pwsh
+        run: |
+          node --test
+          if ($LASTEXITCODE -ne 0) { throw 'Node integration checks failed' }
+      - name: Stage host UI for both plugin builds and check canonical contract
+        shell: pwsh
+        run: |
+          foreach ($file in @('_compat/crawler/libs/Opsis.UI.dll','_compat/chronikologio/libs/Opsis.UI.dll')) {
+            if (!(Test-Path -LiteralPath $file)) { throw "Missing plugin UI dependency: $file" }
+            Copy-Item lib/Opsis.UI.dll $file -Force
+          }
+          $expected = (Get-FileHash lib/OpsisNewsCrawler.Plugin.Abstractions.dll -Algorithm SHA256).Hash
+          foreach ($file in @('_compat/crawler/libs/OpsisNewsCrawler.Plugin.Abstractions.dll','_compat/chronikologio/libs/OpsisNewsCrawler.Plugin.Abstractions.dll')) {
+            if (!(Test-Path -LiteralPath $file) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
+              throw "Host shared ABI mismatch: $file"
+            }
+          }
+      - name: Build Opsis, both plugins, and run their tests
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force 'compat-results' | Out-Null
+          dotnet publish Opsis.csproj -c Release -r win-x64 --self-contained false -o publish -m:1 --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Opsis build failed' }
+          dotnet test _compat/crawler/tests/OpsisNewsCrawler.Core.Tests/OpsisNewsCrawler.Core.Tests.csproj -c Release -m:1 --nologo --blame-hang --blame-hang-timeout 3m --blame-hang-dump-type none --results-directory "$PWD/compat-results/crawler-core" --logger "trx;LogFileName=crawler-core.trx"
+          if ($LASTEXITCODE -ne 0) { throw 'Crawler Core tests failed' }
+          dotnet test _compat/crawler/tests/OpsisNewsCrawler.Plugin.Tests/OpsisNewsCrawler.Plugin.Tests.csproj -c Release -m:1 --nologo --blame-hang --blame-hang-timeout 3m --blame-hang-dump-type none --results-directory "$PWD/compat-results/crawler-plugin" --logger "trx;LogFileName=crawler-plugin.trx"
+          if ($LASTEXITCODE -ne 0) { throw 'Crawler plugin tests failed' }
+          dotnet test _compat/chronikologio/tests/Chronikologio.Core.Tests/Chronikologio.Core.Tests.csproj -c Release -m:1 --nologo --blame-hang --blame-hang-timeout 3m --blame-hang-dump-type none --results-directory "$PWD/compat-results/chronikologio-core" --logger "trx;LogFileName=chronikologio-core.trx"
+          if ($LASTEXITCODE -ne 0) { throw 'Chronikologio Core tests failed' }
+          dotnet test _compat/chronikologio/tests/Chronikologio.Plugin.Tests/Chronikologio.Plugin.Tests.csproj -c Release -m:1 --nologo --blame-hang --blame-hang-timeout 3m --blame-hang-dump-type none --results-directory "$PWD/compat-results/chronikologio-plugin" --logger "trx;LogFileName=chronikologio-plugin.trx"
+          if ($LASTEXITCODE -ne 0) { throw 'Chronikologio plugin tests failed' }
+          dotnet publish _compat/crawler/src/OpsisNewsCrawler.OpsisPlugin/OpsisNewsCrawler.OpsisPlugin.csproj -c Release -o plugin-crawler -m:1 --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Crawler plugin publish failed' }
+          dotnet publish _compat/chronikologio/src/Chronikologio.OpsisPlugin/Chronikologio.OpsisPlugin.csproj -c Release -o plugin-chronikologio -m:1 --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Chronikologio plugin publish failed' }
+      - name: Verify plugin 1.0.0.0 and host ABI identities
+        shell: pwsh
+        run: |
+          # The PowerShell script throws on any incompatible identity. No native command
+          # runs inside it: LASTEXITCODE can be null or stale even on success.
+          $ErrorActionPreference = 'Stop'
+          & ./tools/check-plugin-dll-versions.ps1 -CrawlerDir plugin-crawler -ChronikologioDir plugin-chronikologio -HostDir publish
+      - name: Verify exact shared assembly identities and bytes before loading
+        shell: pwsh
+        run: |
+          $groups = @(
+            @{ host='publish/Opsis.UI.dll'; copies=@('_compat/crawler/libs/Opsis.UI.dll','_compat/chronikologio/libs/Opsis.UI.dll','plugin-crawler/Opsis.UI.dll','plugin-chronikologio/Opsis.UI.dll') },
+            @{ host='publish/OpsisNewsCrawler.Plugin.Abstractions.dll'; copies=@('_compat/crawler/libs/OpsisNewsCrawler.Plugin.Abstractions.dll','_compat/chronikologio/libs/OpsisNewsCrawler.Plugin.Abstractions.dll','plugin-crawler/OpsisNewsCrawler.Plugin.Abstractions.dll') }
+          )
+          foreach ($group in $groups) {
+            $expected = (Get-FileHash -LiteralPath $group.host -Algorithm SHA256).Hash
+            foreach ($file in $group.copies) {
+              if (!(Test-Path -LiteralPath $file) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $expected) {
+                throw "Incompatible shared DLL: $file"
+              }
+            }
+          }
+          $uiVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path 'publish/Opsis.UI.dll').Path).FileVersion
+          if ($uiVersion -ne '0.6.0.0') { throw "Expected Opsis.UI 0.6.0.0, found $uiVersion" }
+      - name: Load both plugins inside Opsis and verify calendar + feeds
+        shell: pwsh
+        run: |
+          $ap = Join-Path $env:RUNNER_TEMP 'opsis-compat-appdata'
+          $env:OPSIS_APPDATA = $ap
+          $env:OPSIS_E2E = '1'
+          $c = Join-Path $ap 'plugins/Crawler'; $h = Join-Path $ap 'plugins/Chronikologio'
+          New-Item -ItemType Directory -Force $c,$h,'compat-results' | Out-Null
+          Copy-Item plugin-crawler/* $c -Force -Recurse
+          Copy-Item plugin-chronikologio/* $h -Force -Recurse
+          # Both assemblies implement the real host contract; no mocking of the loader.
+          $p = Start-Process (Resolve-Path 'publish/Opsis.exe').Path -ArgumentList '--test-plugin-widget',((Resolve-Path 'compat-results').Path) -PassThru
+          if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force; throw 'Real plugin smoke test timed out' }
+          if ($p.ExitCode -ne 0) { throw "Plugin host exited $($p.ExitCode)" }
+          $summary = Get-Content compat-results/plugin-widget.txt -Raw
+          Write-Host $summary
+          if ($summary -notmatch 'replaced=True') { throw 'Chronikologio did not replace the calendar widget' }
+          if ($summary -notmatch 'chronikologio') { throw 'Chronikologio plugin was not loaded' }
+          if ($summary -notmatch 'giorstergiopoulos.opsisnewscrawler') { throw 'Crawler plugin was not loaded' }
+          if ($summary -notmatch 'san-simera') { throw 'Chronikologio did not register the On this day feed' }
+          if ($summary -notmatch 'pluginDlls=.*giorstergiopoulos\.opsisnewscrawler@1\.0\.0\.0') { throw 'Crawler plugin did not load DLL version 1.0.0.0' }
+          if ($summary -notmatch 'pluginDlls=.*chronikologio@1\.0\.0\.0') { throw 'Chronikologio plugin did not load DLL version 1.0.0.0' }
+          $log = Join-Path $ap 'plugins.log'
+          if (Test-Path $log) {
+            Copy-Item $log compat-results/plugins.log
+            if (Select-String $log -Pattern 'Failed to load|failed to start|MissingMethodException|ReflectionTypeLoadException|FileLoadException' -Quiet) { throw 'Plugin log contains a host compatibility error' }
+          } else { throw 'No plugin trust/load log was produced' }
+      - name: Upload compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opsis-rc-real-plugin-compatibility
+          path: compat-results/
+          if-no-files-found: warn
+          retention-days: 14
+  source-security:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '101558a1bf660328dc8c09620d63db4cd7d46dbc'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Restore exact frozen source
+        run: dotnet restore OpsisNewsCrawler.sln
+      - name: Secrets scan of the repository (gitleaks)
+        shell: pwsh
+        run: |
+          $v = '8.21.2'
+          Invoke-WebRequest "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_windows_x64.zip" -OutFile gl.zip
+          Expand-Archive gl.zip gl -Force
+          ./gl/gitleaks.exe detect --source . --no-banner --redact -v --exit-code 1
+
+      - name: Known-vulnerable NuGet packages
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -Recurse -Include *.sln,*.slnx -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $sln) { 'no .NET solution'; exit 0 }
+          dotnet list $sln.FullName package --vulnerable --include-transitive 2>&1 | Tee-Object vuln.txt
+          if (Select-String -Path vuln.txt -Pattern '\bHigh\b|\bCritical\b' -Quiet) { throw 'a package with a High/Critical vulnerability is referenced' }
