@@ -10,7 +10,10 @@ public sealed record TimelineLine(string Key, string Title, string Category, Dat
 public static class SuiteTimeline
 {
     public static IReadOnlyList<TimelineLine> Build(IEnumerable<NewsItem> news,
-        IEnumerable<TimelineEvent> events, int take = 200, string? kind = null, DateTimeOffset? since = null)
+        IEnumerable<TimelineEvent> events, int take = 200) => Build(news, events, take, null, null);
+
+    public static IReadOnlyList<TimelineLine> Build(IEnumerable<NewsItem> news,
+        IEnumerable<TimelineEvent> events, int take, string? kind, DateTimeOffset? since)
     {
         var n = news.Take(500).Select(x => new TimelineLine(x.Url, x.Title, x.Kind.ToString(),
             x.PublishedAt, x.PluginMetadata?.HistoricalYear, x.Source, x.Url));
