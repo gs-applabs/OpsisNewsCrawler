@@ -10,7 +10,7 @@ public static class KombosAssistant
     public const string Auto = "kombos-auto";
     public const string Local = "kombos-local";
     public static bool IsRoute(string? model) => model is Auto or Local;
-    public static bool ValidToken(string token) => token.Length == 64 && token.All(char.IsAsciiHexDigit);
+    public static bool ValidToken(string? token) => token is { Length: 64 } && token.All(char.IsAsciiHexDigit);
     private static readonly HttpClient Http = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
@@ -23,7 +23,9 @@ public static class KombosAssistant
     {
         if (!IsRoute(model) || !ValidToken(token) || port is < 1024 or > 65535)
             throw new AiException("Invalid gateway route, token or port.");
-        if (history.Count is < 1 or > 20 || history.Any(m => m.Role is not ("user" or "assistant")))
+        if (system == null || history == null || history.Count is < 1 or > 20 ||
+            history.Any(m => m == null || m.Role is not ("user" or "assistant") || m.Text == null) ||
+            !history.Any(m => m.Role == "user"))
             throw new AiException("Invalid conversation.");
         var messages = new List<object> { new { role = "system", content = system } };
         messages.AddRange(history.Select(m => (object)new { role = m.Role, content = m.Text }));
@@ -40,9 +42,18 @@ public static class KombosAssistant
                 throw new AiException($"Kombos gateway: HTTP {(int)response.StatusCode}");
             var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
-            var choices = doc.RootElement.GetProperty("choices");
+            var root = doc.RootElement;
+            // Do not accept a mismatched response for a local-only request.
+            // This is contract validation, not proof of the server's behavior.
+            if (model == Local && (!root.TryGetProperty("model", out var returnedModel) ||
+                returnedModel.ValueKind != JsonValueKind.String || returnedModel.GetString() != Local))
+                throw new AiException("Unexpected local gateway route.");
+            var choices = root.GetProperty("choices");
             if (choices.GetArrayLength() != 1) throw new AiException("Unexpected gateway response.");
-            var text = choices[0].GetProperty("message").GetProperty("content").GetString();
+            var message = choices[0].GetProperty("message");
+            if (message.GetProperty("role").GetString() != "assistant")
+                throw new AiException("Unexpected gateway response role.");
+            var text = message.GetProperty("content").GetString();
             if (string.IsNullOrWhiteSpace(text)) throw new AiException("Empty gateway response.");
             return text;
         }
