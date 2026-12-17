@@ -792,4 +792,7 @@
   "p2.ui.simple": "Basit",
   "p2.ui.advanced": "Gelişmiş",
   "p2.ui.expert": "Uzman"
+,
+  "p2.activity.archive": "Yerel etkinlik geçmişini sakla",
+  "p2.activity.archive.note": "Varsayılan olarak kapalıdır. Özet veya telemetri olmadan en fazla 500 olayı yerel olarak saklar. Kapatmak bu geçmişi kaldırır."
 }

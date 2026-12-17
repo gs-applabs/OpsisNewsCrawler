@@ -792,4 +792,7 @@
   "p2.ui.simple": "Einfach",
   "p2.ui.advanced": "Erweitert",
   "p2.ui.expert": "Experte"
+,
+  "p2.activity.archive": "Lokalen Aktivitätsverlauf speichern",
+  "p2.activity.archive.note": "Standardmäßig aus. Speichert lokal bis zu 500 Suite-Ereignisse ohne Zusammenfassungen oder Telemetrie. Beim Ausschalten wird dieser Verlauf entfernt."
 }

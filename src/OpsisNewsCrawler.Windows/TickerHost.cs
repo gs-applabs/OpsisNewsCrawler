@@ -291,6 +291,53 @@ public sealed partial class TickerHost : IDisposable
     /// <summary>The headlines loaded for the active category (a copy; UI thread).</summary>
     public IReadOnlyList<NewsItem> RecentNews => allItems.ToList();
 
+    private ActivityTimeline? activityTimeline;
+    private IDisposable? activitySubscription;
+    private DateTimeOffset lastActivityFlush;
+    private const string ActivityCache = "suite-activity-r41";
+
+    private static TimelineEvent ToTimelineEvent(SuiteEvent e) =>
+        new(e.Key, e.Title, e.Kind.ToString(), e.At, e.HistoricalYear, e.Origin, e.Url);
+
+    public IReadOnlyList<TimelineEvent> ActivitySnapshot() => activityTimeline?.Snapshot()
+        ?? SuiteEventHub.Snapshot().Select(ToTimelineEvent).ToArray();
+
+    private void ReconcileActivityTimeline()
+    {
+        if (!Config.ArchiveSuiteActivity)
+        {
+            StopActivityTimeline(save: false);
+            // Only our opt-in generated cache; never clear the headline archive or legacy files.
+            try { File.Delete(Path.Combine(DataCache.Folder, ActivityCache + ".json")); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return;
+        }
+        if (!started || activityTimeline is not null) return;
+        var journal = new ActivityTimeline();
+        if (DataCache.Load<List<TimelineEvent>>(ActivityCache)?.Data is { } saved) journal.Load(saved);
+        activityTimeline = journal;
+        lastActivityFlush = DateTimeOffset.UtcNow;
+        activitySubscription = SuiteEventHub.Subscribe(e => journal.Add(ToTimelineEvent(e)), replay: true);
+    }
+
+    private void FlushActivityTimeline(bool force = false)
+    {
+        if (activityTimeline is not { } journal || !Config.ArchiveSuiteActivity) return;
+        var now = DateTimeOffset.UtcNow;
+        if (!force && now - lastActivityFlush < TimeSpan.FromMinutes(5)) return;
+        lastActivityFlush = now;
+        var snapshot = journal.Snapshot();
+        if (snapshot.Count > 0) DataCache.Save(ActivityCache, snapshot);
+    }
+
+    private void StopActivityTimeline(bool save = true)
+    {
+        activitySubscription?.Dispose();
+        activitySubscription = null;
+        if (save) FlushActivityTimeline(force: true);
+        activityTimeline = null;
+    }
+
     private NewsArchive? newsArchive;
     /// <summary>N39: the opt-in local headline archive, created only when something asks for it.</summary>
     public NewsArchive Archive => newsArchive ??= new NewsArchive();
@@ -569,6 +616,7 @@ public sealed partial class TickerHost : IDisposable
 
     public void ApplyConfig()
     {
+        ReconcileActivityTimeline();
         YahooAccess.Enabled = Config.HistoryFromYahoo;
         if (!LanguageFollowsHost) Loc.SetLanguage(Config.Language);
         Theme.SetMode(Config.ThemeMode, Config.OpacityPercent / 100.0, Config.ThemeFollowAccent);
@@ -858,6 +906,7 @@ public sealed partial class TickerHost : IDisposable
         // In Safe Mode the Opsis host must not activate a Crawler bar.
         if (HostedByOpsis && HostSafeMode) return;
         started = true;
+        ReconcileActivityTimeline();
         unchecked { startEpoch++; }
         sessionCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
         EvaluatePerformance();
@@ -892,6 +941,7 @@ public sealed partial class TickerHost : IDisposable
             news.RetainSources(urls);
         });
         RunMaintenance("market save", () => quoteService?.Store.SaveIfDue());
+        RunMaintenance("suite activity save", () => FlushActivityTimeline());
         RunMaintenance("performance", EvaluatePerformance);
         RunMaintenance("family feed", () => FamilyFeedBridge.Sync());
     }
@@ -983,6 +1033,7 @@ public sealed partial class TickerHost : IDisposable
         // A stopped host can still have windows opened through settings.
         // Cleanup is idempotent and must close those as well.
         started = false;
+        StopActivityTimeline();
         CancelResumeRefresh();
         CancelHistoryBackfill();
         pendingForced = false;
@@ -1723,6 +1774,7 @@ public sealed partial class TickerHost : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        StopActivityTimeline();
         CancelResumeRefresh();
         CancelHistoryBackfill();
         sessionCts?.Cancel();

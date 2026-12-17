@@ -792,4 +792,7 @@
   "p2.ui.simple": "Simple",
   "p2.ui.advanced": "Advanced",
   "p2.ui.expert": "Expert"
+,
+  "p2.activity.archive": "Keep local activity history",
+  "p2.activity.archive.note": "Off by default. Stores up to 500 suite events locally, without summaries or telemetry. Turning it off removes this generated history."
 }

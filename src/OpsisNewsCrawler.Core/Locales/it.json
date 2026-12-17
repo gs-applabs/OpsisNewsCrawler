@@ -792,4 +792,7 @@
   "p2.ui.simple": "Semplice",
   "p2.ui.advanced": "Avanzato",
   "p2.ui.expert": "Esperto"
+,
+  "p2.activity.archive": "Conserva la cronologia locale delle attività",
+  "p2.activity.archive.note": "Disattivato per impostazione predefinita. Conserva localmente fino a 500 eventi, senza riepiloghi o telemetria. Disattivandolo si elimina questa cronologia."
 }

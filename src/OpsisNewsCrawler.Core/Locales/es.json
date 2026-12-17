@@ -792,4 +792,7 @@
   "p2.ui.simple": "Simple",
   "p2.ui.advanced": "Avanzado",
   "p2.ui.expert": "Experto"
+,
+  "p2.activity.archive": "Guardar historial local de actividad",
+  "p2.activity.archive.note": "Desactivado por defecto. Guarda localmente hasta 500 eventos sin resúmenes ni telemetría. Al desactivarlo se elimina este historial."
 }

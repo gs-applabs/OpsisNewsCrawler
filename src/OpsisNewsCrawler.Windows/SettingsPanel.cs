@@ -1458,6 +1458,7 @@ public sealed partial class SettingsPanel : UserControl
         try
         {
             var c = host.Config;
+            archiveSuiteActivity.Checked = c.ArchiveSuiteActivity;
             workTopics = (c.TopicWatches ?? new()).Select(t => t.Clone()).ToList();
             RebuildTopics();
             LoadWidgetStudio();
@@ -1973,6 +1974,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         var c = host.Config;
         c.WidgetProfiles = ReadWidgetStudio();
+        c.ArchiveSuiteActivity = archiveSuiteActivity.Checked;
         c.TopicWatches = workTopics.Select(t => t.Clone()).ToList();
         TopicWatch.EnsureStableIds(c.TopicWatches);
         var mutedKeywords = mutedNewsKeywords.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();

@@ -265,8 +265,7 @@ public sealed class P2InsightsForm : Form
                 }
                 break;
             default:
-                var events=SuiteEventHub.Snapshot().Select(e=>
-                    new TimelineEvent(e.Key,e.Title,e.Kind.ToString(),e.At,e.HistoricalYear,e.Origin,e.Url));
+                var events=host.ActivitySnapshot();
                 foreach(var line in SuiteTimeline.Build(news,events,200))
                     visible.Add((line.Title,
                         $"{(line.HistoricalYear is { } y ? y.ToString()+" · " : "")}{line.Category} · {line.Source} · {line.At:dd/MM HH:mm}",line.Url));
