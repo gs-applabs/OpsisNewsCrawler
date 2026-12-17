@@ -50,6 +50,7 @@ internal sealed class AnalysisForm : Form
     private Label gatewayNotice = null!, gatewayStatus = null!, aiPrivacy = null!, aiIntro = null!;
     private FlatButton gatewayProbe = null!;
     private readonly UiRequestSlot probeRequest = new();
+    private bool aiSettingsSync, aiSettingsWriteFailed;
     private Control gatewayBar = null!, credentialRow = null!;
     private static readonly string[] AssistantRoutes = AiAssistant.Models.Concat(new[] { KombosAssistant.Auto, KombosAssistant.Local }).ToArray();
     private string ActiveProtectedKey => KombosAssistant.IsRoute(host.Config.AiModel) ? host.Config.KombosTokenProtected : host.Config.AiKeyProtected;
@@ -417,54 +418,51 @@ internal sealed class AnalysisForm : Form
         saveKey.Click += (_, _) =>
         {
             var key = keyBox.Value.Trim();
-            if (KombosAssistant.IsRoute(host.Config.AiModel))
+            bool gateway = KombosAssistant.IsRoute(host.Config.AiModel);
+            if (gateway ? !KombosAssistant.ValidToken(key) : key.Length < 10)
+            { if (gateway) transcript.Text = Loc.T("ai.gatewayInvalid"); return; }
+            string encrypted;
+            try { encrypted = SecretStore.Protect(key); }
+            catch (System.Security.Cryptography.CryptographicException)
+            { ShowAiSettingsFailure(); return; }
+            if (CommitAiRoute(() =>
             {
-                if (!KombosAssistant.ValidToken(key)) { transcript.Text = Loc.T("ai.gatewayInvalid"); return; }
-                host.Config.KombosTokenProtected = SecretStore.Protect(key);
-            }
-            else
-            {
-                if (key.Length < 10) return;
-                host.Config.AiKeyProtected = SecretStore.Protect(key);
-            }
-            ForgetShareConsent();
-            host.SaveConfig();
-            keyBox.Value = "";
-            UpdateAiState();
+                if (gateway) host.Config.KombosTokenProtected = encrypted;
+                else host.Config.AiKeyProtected = encrypted;
+            })) keyBox.Value = "";
         };
         removeKey.Click += (_, _) =>
         {
-            if (KombosAssistant.IsRoute(host.Config.AiModel)) host.Config.KombosTokenProtected = "";
-            else host.Config.AiKeyProtected = "";
-            ForgetShareConsent();
-            host.SaveConfig();
-            UpdateAiState();
+            CommitAiRoute(() =>
+            {
+                if (KombosAssistant.IsRoute(host.Config.AiModel)) host.Config.KombosTokenProtected = "";
+                else host.Config.AiKeyProtected = "";
+            });
         };
         modelBox.SelectedIndexChanged += (_, _) =>
         {
-            host.Config.AiModel = AssistantRoutes[Math.Clamp(modelBox.SelectedIndex, 0, AssistantRoutes.Length - 1)];
-            ForgetShareConsent();
-            keyBox.Value = "";
-            host.SaveConfig();
-            UpdateAiState();
+            if (aiSettingsSync) return;
+            var model = AssistantRoutes[Math.Clamp(modelBox.SelectedIndex, 0, AssistantRoutes.Length - 1)];
+            if (CommitAiRoute(() => host.Config.AiModel = model)) keyBox.Value = "";
         };
         gatewayPortBox.LostFocus += (_, _) =>
         {
+            if (aiSettingsSync) return;
             if (!int.TryParse(gatewayPortBox.Value, out int port) || port is < 1024 or > 65535)
             { gatewayPortBox.Value = host.Config.KombosGatewayPort.ToString(); return; }
-            if (port == host.Config.KombosGatewayPort) return;
-            ForgetShareConsent();
-            host.Config.KombosGatewayPort = port;
-            host.SaveConfig();
-            UpdateAiState();
+            if (port == host.Config.KombosGatewayPort && !aiSettingsWriteFailed) return;
+            CommitAiRoute(() => host.Config.KombosGatewayPort = port);
         };
         shareData.CheckedChanged += (_, _) =>
         {
+            if (aiSettingsSync) return;
             host.Config.AiShareData = shareData.Checked;
-            // Responses may repeat earlier portfolio details. Revoking sharing must remove
-            // the entire previous transcript from subsequent requests, not just the system prompt.
             if (!shareData.Checked) ResetConversation();
-            host.SaveConfig();
+            if (!host.TrySaveConfig())
+            {
+                ForgetShareConsent();
+                ShowAiSettingsFailure();
+            }
         };
         sendButton.Click += async (_, _) => await SendAsync();
         page.Controls.Add(transcript);
@@ -489,8 +487,8 @@ internal sealed class AnalysisForm : Form
         aiPrivacy.Text = !gateway ? Loc.T("ai.privacy") : Loc.Pick(
             "Η ερώτηση αποστέλλεται στον Κόμβο μόνο με Αποστολή. Η επιλογή kombos-auto μπορεί να χρησιμοποιήσει χρεώσιμους παρόχους· η kombos-local απαιτεί τοπικό μοντέλο χωρίς εναλλακτική αποστολή σε πάροχο. Οι τιμές και το χαρτοφυλάκιο κοινοποιούνται μόνο με άδεια.",
             "Questions go to Kombos only when you press Send. kombos-auto may use paid providers; kombos-local requires a local model with no provider fallback. Prices and portfolio are shared only with permission.");
-        gatewayProbe.Enabled = gateway && hasKey && !probeRequest.Busy;
-        askPanel.Visible = hasKey;
+        gatewayProbe.Enabled = gateway && hasKey && !probeRequest.Busy && !aiSettingsWriteFailed;
+        askPanel.Visible = hasKey && !aiSettingsWriteFailed;
         saveKey.Visible = !hasKey;
         removeKey.Visible = hasKey;
         keyBox.Visible = !hasKey;
@@ -605,14 +603,50 @@ internal sealed class AnalysisForm : Form
     {
         probeRequest.Cancel();
         gatewayStatus.Text = "";
-        shareData.Checked = false;
-        host.Config.AiShareData = false;
+        aiSettingsSync = true;
+        try { shareData.Checked = false; host.Config.AiShareData = false; }
+        finally { aiSettingsSync = false; }
         ResetConversation();
+    }
+
+    private void ShowAiSettingsFailure()
+    {
+        aiSettingsWriteFailed = true;
+        ForgetShareConsent();
+        UpdateAiState();
+        transcript.Text = Loc.T("settings.unsavedChanges") + " — " + Loc.Pick(
+            "Η αποστολή έχει απενεργοποιηθεί μέχρι να αποθηκευτούν επιτυχώς οι ρυθμίσεις.",
+            "Sending is disabled until the settings are saved successfully.");
+    }
+
+    private bool CommitAiRoute(Action change)
+    {
+        var c = host.Config;
+        var previous = (c.AiModel, c.KombosGatewayPort, c.KombosTokenProtected, c.AiKeyProtected);
+        ForgetShareConsent();
+        change();
+        if (host.TrySaveConfig())
+        {
+            aiSettingsWriteFailed = false;
+            UpdateAiState();
+            return true;
+        }
+        // Keep the durable route; never restore consent or permit a send on failed storage.
+        (c.AiModel, c.KombosGatewayPort, c.KombosTokenProtected, c.AiKeyProtected) = previous;
+        aiSettingsSync = true;
+        try
+        {
+            modelBox.SetItems(AssistantRoutes, Math.Max(0, Array.IndexOf(AssistantRoutes, c.AiModel)));
+            gatewayPortBox.Value = c.KombosGatewayPort.ToString();
+        }
+        finally { aiSettingsSync = false; }
+        ShowAiSettingsFailure();
+        return false;
     }
 
     private async Task ProbeGatewayAsync()
     {
-        if (analysisReleased || IsDisposed || Disposing || probeRequest.Busy) return;
+        if (analysisReleased || IsDisposed || Disposing || probeRequest.Busy || aiSettingsWriteFailed) return;
         var model = host.Config.AiModel;
         var port = host.Config.KombosGatewayPort;
         var protectedKey = ActiveProtectedKey;
@@ -648,7 +682,7 @@ internal sealed class AnalysisForm : Form
 
     internal async Task SendAsync(Func<string, string, string, IReadOnlyList<AiMessage>, CancellationToken, Task<string>>? ask = null)
     {
-        if (analysisReleased || IsDisposed || Disposing || askRequest.Busy) return;
+        if (analysisReleased || IsDisposed || Disposing || askRequest.Busy || aiSettingsWriteFailed) return;
         var text = question.Value.Trim();
         if (!host.Config.AiShareData && conversationContainsSharedData) ResetConversation();
         var model = host.Config.AiModel;
