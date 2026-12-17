@@ -780,4 +780,6 @@
   "ai.privacyGateway": "Only Send transmits the question; prices and portfolio require consent. Check connection requests local route metadata only. The encrypted token is not exported.",
   "ai.settingsWriteFailed": "Sending is disabled until settings are saved successfully.",
   "ai.gatewayRouteNotice": "kombos-auto may use paid providers. kombos-local requires a local model and must not fall back to a provider."
+,
+  "pk.swap.halves": "Swap bar halves"
 }

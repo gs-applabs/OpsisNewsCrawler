@@ -780,4 +780,6 @@
   "ai.privacyGateway": "Só Enviar transmite a pergunta; preços e carteira exigem consentimento. A verificação solicita apenas metadados locais da rota. O token cifrado não é exportado.",
   "ai.settingsWriteFailed": "O envio fica desativado até as definições serem guardadas com sucesso.",
   "ai.gatewayRouteNotice": "kombos-auto pode usar fornecedores pagos. kombos-local exige um modelo local, sem recorrer a um fornecedor externo."
+,
+  "pk.swap.halves": "Trocar as metades da barra"
 }

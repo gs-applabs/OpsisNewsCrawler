@@ -807,7 +807,7 @@ public sealed partial class SettingsPanel : UserControl
 
         var main = new FlatCard(L("card.mainBar"));
         var mainFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        mainPicker = new SlotPicker();
+        mainPicker = new SlotPicker(MarkDirty);
         mainFlow.Controls.Add(mainPicker.Build());
         mainFlow.Controls.Add(Note(SplitNote(), 600));
         main.Controls.Add(mainFlow);
@@ -818,7 +818,7 @@ public sealed partial class SettingsPanel : UserControl
         var secondFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         secondEnabled = new FlatToggle { RowWidth = 600, Text = L("chk.secondEnabled") };
         secondFlow.Controls.Add(secondEnabled);
-        secondPicker = new SlotPicker();
+        secondPicker = new SlotPicker(MarkDirty);
         secondFlow.Controls.Add(secondPicker.Build());
         secondNote = Note(L("note.secondBar"), 560);
         secondFlow.Controls.Add(secondNote);
@@ -871,7 +871,7 @@ public sealed partial class SettingsPanel : UserControl
         {
             var s = others[i];
             var check = new FlatCheckBox { Text = Loc.T("fmt.monitor", Array.IndexOf(Screen.AllScreens, s) + 1, s.Bounds.Width, s.Bounds.Height) };
-            var picker = new SlotPicker();
+            var picker = new SlotPicker(MarkDirty);
             monitorFlow.Controls.Add(check);
             monitorFlow.Controls.Add(picker.Build());
             monitorRows.Add((s, check, picker));
@@ -1015,7 +1015,7 @@ public sealed partial class SettingsPanel : UserControl
         var miniFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         miniWeather = new FlatToggle { RowWidth = 600, Text = Loc.T("pk.show.a.bar.on") };
         miniFlow.Controls.Add(miniWeather);
-        miniPicker = new SlotPicker();
+        miniPicker = new SlotPicker(MarkDirty);
         miniFlow.Controls.Add(miniPicker.Build());
         miniW = new FlatNumber();
         miniW.Configure(200, 4000, 10);
@@ -2173,11 +2173,17 @@ public sealed partial class SettingsPanel : UserControl
         private List<BarSlot> choices = new();
         private BarSlots current = new(new BarSlot(SlotKind.News), null);
         private bool suppress;
+        private bool enabled = true;
+        private readonly Action changed;
+        private readonly FlatButton swap = new() { Text = Loc.T("pk.swap.halves") };
 
-        public SlotPicker()
+        public SlotPicker(Action changed)
         {
+            this.changed = changed;
             a.SelectedIndexChanged += (_, _) => Read();
             b.SelectedIndexChanged += (_, _) => Read();
+            swap.AccessibleName = swap.Text;
+            swap.Click += (_, _) => Swap();
         }
 
         public BarSlots Get() => current;
@@ -2188,13 +2194,58 @@ public sealed partial class SettingsPanel : UserControl
             Apply();
         }
 
-        public void SetEnabled(bool on) => a.Enabled = b.Enabled = on;
+        public void SetEnabled(bool on)
+        {
+            enabled = on;
+            a.Enabled = b.Enabled = on;
+            UpdateSwap();
+        }
+
+        private void UpdateSwap() => swap.Enabled = enabled && choices.Count > 0 && current.B is not null;
+
+        private void Swap()
+        {
+            if (!swap.Enabled) return;
+            var reordered = current.SwapHalves();
+            if (reordered == current) return;
+            Set(reordered);
+            changed();
+        }
+
+        // The labels act as drag handles; dropdown interactions remain untouched.
+        private void EnableDrag(Control row, bool first)
+        {
+            var label = row.Controls.OfType<Label>().FirstOrDefault();
+            if (label is null) return;
+            label.AllowDrop = true;
+            Point? start = null;
+            label.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && swap.Enabled) start = e.Location; };
+            label.MouseUp += (_, _) => start = null;
+            label.MouseMove += (_, e) =>
+            {
+                if (start is not { } p || e.Button != MouseButtons.Left || !swap.Enabled) return;
+                var size = SystemInformation.DragSize;
+                if (new Rectangle(p.X - size.Width / 2, p.Y - size.Height / 2, size.Width, size.Height).Contains(e.Location)) return;
+                start = null;
+                label.DoDragDrop(first ? a : b, DragDropEffects.Move);
+            };
+            bool CanDrop(DragEventArgs e) => swap.Enabled && ReferenceEquals(e.Data?.GetData(typeof(FlatComboBox)), first ? b : a);
+            label.DragEnter += (_, e) => e.Effect = CanDrop(e) ? DragDropEffects.Move : DragDropEffects.None;
+            label.DragOver += (_, e) => e.Effect = CanDrop(e) ? DragDropEffects.Move : DragDropEffects.None;
+            label.DragDrop += (_, e) => { if (CanDrop(e)) Swap(); };
+        }
 
         public Control Build()
         {
             var box = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-            box.Controls.Add(Row(Loc.T("pk.content.or.left.half"), a, 260));
-            box.Controls.Add(Row(Loc.T("pk.right.half.split.in"), b, 260));
+            var left = Row(Loc.T("pk.content.or.left.half"), a, 260);
+            var right = Row(Loc.T("pk.right.half.split.in"), b, 260);
+            EnableDrag(left, true);
+            EnableDrag(right, false);
+            box.Controls.Add(left);
+            box.Controls.Add(right);
+            box.Controls.Add(swap);
+            UpdateSwap();
             return box;
         }
 
@@ -2241,6 +2292,7 @@ public sealed partial class SettingsPanel : UserControl
                 b.SelectSilently(current.B is { } second ? IndexOf(second) + 1 : 0);
             }
             finally { suppress = false; }
+            UpdateSwap();
         }
 
         private void Read()
@@ -2250,6 +2302,7 @@ public sealed partial class SettingsPanel : UserControl
             BarSlot? second = b.SelectedIndex > 0 ? choices[Math.Clamp(b.SelectedIndex - 1, 0, choices.Count - 1)] : null;
             if (second is { } s && s == first) second = null;
             current = new BarSlots(first, second);
+            UpdateSwap();
         }
     }
 

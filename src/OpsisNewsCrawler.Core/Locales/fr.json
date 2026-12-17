@@ -780,4 +780,6 @@
   "ai.privacyGateway": "Seul Envoyer transmet la question ; les cours et le portefeuille nécessitent un consentement. La vérification ne demande que les métadonnées locales de routage. Le jeton chiffré n’est pas exporté.",
   "ai.settingsWriteFailed": "L’envoi est désactivé jusqu’à l’enregistrement des paramètres.",
   "ai.gatewayRouteNotice": "kombos-auto peut utiliser des fournisseurs payants. kombos-local exige un modèle local, sans recours à un fournisseur externe."
+,
+  "pk.swap.halves": "Permuter les moitiés de la barre"
 }

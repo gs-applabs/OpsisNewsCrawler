@@ -780,4 +780,6 @@
   "ai.privacyGateway": "Solo Invia trasmette la domanda; prezzi e portafoglio richiedono il consenso. La verifica richiede solo metadati locali del percorso. Il token cifrato non viene esportato.",
   "ai.settingsWriteFailed": "L’invio è disattivato finché le impostazioni non vengono salvate.",
   "ai.gatewayRouteNotice": "kombos-auto può usare fornitori a pagamento. kombos-local richiede un modello locale e non deve ricorrere a un fornitore esterno."
+,
+  "pk.swap.halves": "Scambia le due metà della barra"
 }

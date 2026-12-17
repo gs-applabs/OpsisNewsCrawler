@@ -35,6 +35,18 @@ public class BarSlotsTests
     }
 
     [Fact]
+    public void SwapHalves_PreservesFeedIdentityAndIsReversible()
+    {
+        var original = new BarSlots(new BarSlot(SlotKind.News, "user-1"), new BarSlot(SlotKind.Feed, "history"));
+        var swapped = original.SwapHalves();
+        Assert.Equal("feed:history", swapped.A.ToSpec());
+        Assert.Equal("news:user-1", swapped.B!.Value.ToSpec());
+        Assert.Equal(original, swapped.SwapHalves());
+        var single = new BarSlots(new BarSlot(SlotKind.Hazards), null);
+        Assert.Same(single, single.SwapHalves());
+    }
+
+    [Fact]
     public void Clean_ReplacesUnknownCategory()
     {
         Assert.Equal("news", BarSpec.Clean("news:gone", _ => false));

@@ -780,4 +780,6 @@
   "ai.privacyGateway": "Nur Senden überträgt die Frage; Kurse und Portfolio erfordern Zustimmung. Die Verbindungsprüfung fragt nur lokale Routenmetadaten ab. Das verschlüsselte Token wird nicht exportiert.",
   "ai.settingsWriteFailed": "Senden ist bis zum erfolgreichen Speichern der Einstellungen deaktiviert.",
   "ai.gatewayRouteNotice": "kombos-auto kann kostenpflichtige Anbieter verwenden. kombos-local erfordert ein lokales Modell und darf nicht auf einen Anbieter ausweichen."
+,
+  "pk.swap.halves": "Leistenhälften tauschen"
 }

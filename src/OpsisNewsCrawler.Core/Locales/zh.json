@@ -780,4 +780,6 @@
   "ai.privacyGateway": "只有点击发送才会传送问题；价格和持仓需要同意。连接检查仅请求本地路由元数据。加密令牌不会被导出。",
   "ai.settingsWriteFailed": "设置成功保存之前，发送功能已停用。",
   "ai.gatewayRouteNotice": "kombos-auto 可能使用付费服务商。kombos-local 要求使用本地模型，不得回退到外部服务商。"
+,
+  "pk.swap.halves": "交换栏的左右两部分"
 }
