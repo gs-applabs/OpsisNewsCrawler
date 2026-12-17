@@ -817,6 +817,26 @@ public sealed class QuoteService
 
     private readonly List<IQuoteProvider> providers;
 
+    // A source that fails is not asked again at once: exponential backoff per source and list of wanted codes.
+    private readonly Dictionary<QuoteSource, (int Failures, DateTimeOffset RetryAt, string Wanted)> cooling = new();
+    private TimeProvider clock = TimeProvider.System;
+
+    internal QuoteService(QuoteStore store, IEnumerable<IQuoteProvider> providers, TimeProvider clock) : this(store)
+    {
+        this.providers = providers.ToList();
+        this.clock = clock;
+        lastGood.Clear();
+    }
+
+    /// <summary>The user asked for a refresh: every source is tried again now.</summary>
+    public void ResetBackoff() { lock (cooling) cooling.Clear(); }
+
+    /// <summary>Failures in a row and the earliest next request of a source, or null when it is not cooling down.</summary>
+    public (int Failures, DateTimeOffset RetryAt)? Backoff(QuoteSource source)
+    {
+        lock (cooling) return cooling.TryGetValue(source, out var c) ? (c.Failures, c.RetryAt) : null;
+    }
+
     /// <summary>Closing prices stored by the providers (for indicators).</summary>
     public QuoteStore Store { get; }
 
@@ -859,14 +879,29 @@ public sealed class QuoteService
         var failed = new List<QuoteSource>();
         var stale = new Dictionary<QuoteSource, DateTimeOffset>();
 
+        void Note(QuoteSource source, string signature, bool ok)
+        {
+            lock (cooling)
+            {
+                if (ok) { cooling.Remove(source); return; }
+                var failures = cooling.TryGetValue(source, out var c) && c.Wanted == signature ? c.Failures + 1 : 1;
+                cooling[source] = (failures, clock.GetUtcNow() + FeedRetryPolicy.Delay(failures), signature);
+            }
+        }
+
         async Task<(QuoteSource Source, IReadOnlyList<MarketQuote> Quotes, bool Failed)> Run(IQuoteProvider p)
         {
             var wanted = fetchList.Where(i => i.Source == p.Source).ToList();
             if (wanted.Count == 0) return (p.Source, Array.Empty<MarketQuote>(), false);
+            var signature = string.Join(";", wanted.Select(KeyOf).Order(StringComparer.Ordinal));
+            lock (cooling)
+                if (cooling.TryGetValue(p.Source, out var c) && c.Wanted == signature && c.RetryAt > clock.GetUtcNow())
+                    return (p.Source, Array.Empty<MarketQuote>(), true);   // still failed: the stored prices stay, nothing is asked
             try
             {
                 var quotes = await p.FetchAsync(wanted, ct).ConfigureAwait(false);
                 if (quotes.Count == 0) Log.Write($"{p.Source}: no prices received ({wanted.Count} wanted)");
+                Note(p.Source, signature, quotes.Count > 0);
                 return (p.Source, quotes, quotes.Count == 0);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -877,6 +912,7 @@ public sealed class QuoteService
             {
                 // Whatever went wrong inside one source (parsing, network, certificates...) stays inside that source.
                 Log.Write($"{p.Source}: {ex.GetType().Name}: {ex.Message}");
+                Note(p.Source, signature, false);
                 return (p.Source, Array.Empty<MarketQuote>(), true);
             }
         }

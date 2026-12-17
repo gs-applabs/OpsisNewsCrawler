@@ -1043,6 +1043,7 @@ public sealed partial class TickerHost : IDisposable
     {
         if (disposed || !started) return;
         RequestRefresh("news", () => RefreshAsync(force: true), latest: true);
+        quoteService?.ResetBackoff();
         RequestRefresh("quotes", () => RefreshQuotesAsync(force: true), latest: true);
     }
 
