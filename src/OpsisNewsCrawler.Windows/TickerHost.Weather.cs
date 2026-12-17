@@ -10,6 +10,9 @@ public sealed partial class TickerHost
     private readonly WeatherAlertService alertService = new();
     private readonly System.Windows.Forms.Timer alertTimer = new() { Interval = 30 * 60 * 1000 };
     private HashSet<string> weatherAlertKeys = new();
+    private WeatherAlertCheckpoint? weatherAlertCheckpoint;
+    private WeatherAlertCheckpoint WeatherAlertHistory => weatherAlertCheckpoint ??=
+        new WeatherAlertCheckpoint(configPath + ".weather-alerts.json");
     private bool checkingAlerts;
 
     /// <summary>
@@ -30,9 +33,14 @@ public sealed partial class TickerHost
             void Apply()
             {
                 if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !NeedsWeatherAlerts) return;
-                var keys = found.Select(a => city.Id + ":" + a.Kind).ToHashSet();
-                var fresh = found.Where(a => !weatherAlertKeys.Contains(city.Id + ":" + a.Kind)).ToList();
+                // Ignore a result for a city changed while the forecast request was in flight.
+                if (Config.ResolveAlertCity().Id != city.Id) return;
+                var keys = found.Select(a => city.Id + ":" + a.Kind).ToHashSet(StringComparer.Ordinal);
+                var freshKeys = WeatherAlertHistory.Update(keys, DateTimeOffset.UtcNow).ToHashSet(StringComparer.Ordinal);
+                var fresh = found.Where(a => freshKeys.Contains(city.Id + ":" + a.Kind))
+                    .DistinctBy(a => a.Kind).ToList();
                 weatherAlertKeys = keys;
+                UpdateLiveIcon();
                 if (fresh.Count == 0) return;
                 AddWeatherAlertItems(city, fresh);
             }
