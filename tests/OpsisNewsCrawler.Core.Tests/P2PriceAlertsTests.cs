@@ -12,11 +12,11 @@ public sealed class P2PriceAlertsTests
         Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote)}));
         Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{ChangePercent=null})}));
         Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{ChangePercent=0m,AsOf=DateTimeOffset.UtcNow.AddHours(-2)})}));
-        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{ChangePercent=4.5m})}));
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{ChangePercent=4.5m,AsOf=quote.AsOf.AddSeconds(1)})}));
         Assert.True(rule.Fired);
-        PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{ChangePercent=4m})});
+        PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{ChangePercent=4m,AsOf=quote.AsOf.AddSeconds(2)})});
         Assert.False(rule.Fired);
-        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote)}));
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{AsOf=quote.AsOf.AddSeconds(3)})}));
     }
 
     [Fact] public void NewestQuoteWinsAndEqualTimeConflictDoesNotRearm()
@@ -70,11 +70,11 @@ public sealed class P2PriceAlertsTests
         var rule=new PriceAlert {Source=instrument.Source,Code=instrument.Code,Threshold=threshold,RearmMargin=1m};
         var quote=new MarketQuote("ABC","A",threshold,null,DateTimeOffset.UtcNow);
         Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote)}));
-        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{Price=threshold-0.1m})}));
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{Price=threshold-0.1m,AsOf=quote.AsOf.AddSeconds(1)})}));
         Assert.True(rule.Fired);
-        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{Price=threshold-1m})}));
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{Price=threshold-1m,AsOf=quote.AsOf.AddSeconds(2)})}));
         Assert.False(rule.Fired);
-        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote)}));
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,quote with{AsOf=quote.AsOf.AddSeconds(3)})}));
     }
 
     [Fact] public void PercentChangeAlertFiresOnlyOnKnownValueAndRearms()
@@ -86,8 +86,8 @@ public sealed class P2PriceAlertsTests
         var up=blank with{ChangePercent=6m};
         Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,up)}));
         Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,up)}));
-        PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,blank with{ChangePercent=2m})});
-        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,up)}));
+        PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,blank with{ChangePercent=2m,AsOf=blank.AsOf.AddSeconds(1)})});
+        Assert.Single(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,up with{AsOf=blank.AsOf.AddSeconds(2)})}));
         Assert.Equal("changePercent",rule.Clone().Metric);
         var negative=new PriceAlert {Source=instrument.Source,Code=instrument.Code,
             Metric="changePercent",Threshold=-5,Above=false};

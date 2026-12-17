@@ -110,7 +110,9 @@ jobs:
       - name: Trace scan inside the portable zips (personal data and build paths)
         shell: pwsh
         run: |
-          $patterns = @('C:\Users\','C:\w\','gstrj','LOGISTIRIO','giorstergiopoulos@gmail','/Users/','D:\a\')
+          # Historical reference: the exact former trace patterns are retained in Git history.
+          # This non-executable documentation copy intentionally contains no personal identifiers.
+          $patterns = @('/Users/', ('C:' + '\\' + 'Users' + '\\'), ('D:' + '\\' + 'a' + '\\'))
           # Not ours to clean, so not scanned: third-party DLLs (Microsoft.Web.WebView2.*, WebView2Loader.dll ...: every exe/dll whose name is not OpsisNewsCrawler* or Opsis.UI*), and the build-agent path of the .NET runtime
           # that Microsoft's own apphost stub (the exe launcher inside OpsisNewsCrawler.exe) carries: D:\a\_work\1\s\src\runtime\...\corehost\apphost\apphost.pdb.
           $work = Join-Path $env:RUNNER_TEMP 'trace'; New-Item -ItemType Directory -Force $work | Out-Null
