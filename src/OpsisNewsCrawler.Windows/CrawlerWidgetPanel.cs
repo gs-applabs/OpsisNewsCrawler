@@ -200,7 +200,7 @@ public sealed class CrawlerWidgetPanel : UserControl
         {
             items.Items.Clear();
             foreach (var line in visible)
-                items.Items.Add(WidgetStudio.FormatLine(line.Title, line.Source, line.PublishedAt,
+                items.Items.Add(WidgetStudio.FormatLine(line.Title, HistoryFeedPresentation.IsHistory(line)?"":line.Source, line.PublishedAt,
                     profile, allowTime: kind != "history"));
             if (selected is not null)
             {
@@ -209,7 +209,10 @@ public sealed class CrawlerWidgetPanel : UserControl
             }
             items.ItemHeight = Math.Max(profile.Layout == "context" ? 26 : 23,
                 items.Font.Height + 6);
-            heading.Text = WidgetStudio.Title(kind, Loc.IsGreek);
+            heading.Text = kind=="history" && visible.FirstOrDefault(HistoryFeedPresentation.IsHistory) is { } history
+                ? WidgetStudio.Title(kind,Loc.IsGreek)+" · "+HistoryFeedPresentation.DayLabel(history.PublishedAt)+
+                    (profile.ShowSource?(Loc.IsGreek?" · Χρονικολόγιο":" · Chronikologio"):"")
+                : WidgetStudio.Title(kind, Loc.IsGreek);
             breakingBanner.Visible = galleryMode && kind == "breaking" && visible.Count > 0;
             if (breakingBanner.Visible)
                 breakingBanner.Text = Loc.IsGreek ? $"  ΕΚΤΑΚΤΗ ΕΠΙΚΑΙΡΟΤΗΤΑ  ·  {visible.Count}" : $"  BREAKING NEWS  ·  {visible.Count}";
@@ -254,7 +257,7 @@ public sealed class CrawlerWidgetPanel : UserControl
             : kind == "weather" ? WidgetStudio.WeatherCardText(x.Title, x.Summary, x.Source,
                 x.PublishedAt, profile, Loc.IsGreek)
             : WidgetStudio.GalleryCardText(
-                x.Title, x.Summary, x.Source, x.PublishedAt, profile,
+                x.Title, x.Summary, HistoryFeedPresentation.IsHistory(x)?"":x.Source, x.PublishedAt, profile,
                 Loc.IsGreek, x.Breaking || kind == "breaking", kind == "history",
                 relatedReports: x.StoryReports?.Count ?? 0)).ToArray();
         var signature = string.Join("\u001e", cards) + "\u001f" +

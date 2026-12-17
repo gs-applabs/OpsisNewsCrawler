@@ -347,8 +347,29 @@ internal sealed class BarPreview : Control
             g.ResetClip();
         }
 
+        void History(Rectangle area)
+        {
+            if(compact){Dashes(area);return;}
+            g.SetClip(area,CombineMode.Intersect);
+            var xx=area.Left+6f;
+            var header=(Loc.IsGreek?"Σαν σήμερα":"On this day")+" · "+HistoryFeedPresentation.DayLabel(DateTimeOffset.Now)+":";
+            g.DrawString(header,bold,textBrush,new RectangleF(xx,area.Top,400,area.Height),sf);
+            xx+=g.MeasureString(header,bold).Width+8;
+            // Design-time sample, not a purported feed for the current date.
+            foreach(var text in Loc.IsGreek?new[]{"Έτος — Ιστορικό γεγονός","Ονομαστικές εορτές · Ονόματα","Γεννήσεις · Πρόσωπα"}:
+                new[]{"Year — Historical event","Name days · Names","Births · People"})
+            {
+                if(xx>=area.Right)break;
+                g.DrawString(text,font,textBrush,new RectangleF(xx,area.Top,600,area.Height),sf);
+                xx+=g.MeasureString(text,font).Width+24;
+            }
+            g.ResetClip();
+        }
+
         void Part(BarSlot slot, Rectangle area)
         {
+            if(slot.Kind==SlotKind.Feed&&HistoryFeedPresentation.IsHistory(slot.Category))
+            {History(area);return;}
             switch (slot.Kind)
             {
                 case SlotKind.Weather: Weather(area); break;

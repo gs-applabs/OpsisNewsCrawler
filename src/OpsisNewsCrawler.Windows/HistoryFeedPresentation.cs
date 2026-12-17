@@ -37,6 +37,9 @@ internal static class HistoryFeedPresentation
                 return text[prefix.Length..].TrimStart();
         return text;
     }
-    internal static string GroupLabel(NewsItem item)=>item.Source+" · "+item.PublishedAt.ToString("d MMMM",
-        CultureInfo.GetCultureInfo(Loc.Language.StartsWith("el",StringComparison.OrdinalIgnoreCase)?"el-GR":"en-GB"));
+    internal static string DayLabel(DateTimeOffset date)=>date.ToString("d MMMM",
+        CultureInfo.GetCultureInfo(Loc.IsGreek?"el-GR":"en-GB"));
+    internal static string GroupLabel(NewsItem item)=>item.Source+" · "+DayLabel(item.PublishedAt);
+    internal static string DetailLabel(NewsItem item)=>GroupLabel(item)+
+        (Loc.IsGreek?" · Χρονικολόγιο":" · Chronikologio");
 }

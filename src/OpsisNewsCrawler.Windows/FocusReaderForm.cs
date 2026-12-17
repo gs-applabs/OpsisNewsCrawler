@@ -61,7 +61,9 @@ public sealed class FocusReaderForm : Form
             return;
         }
         var item = items[index];
-        meta.Text = $"{index + 1}/{items.Count}  ·  {item.Source}  ·  {item.PublishedAt.ToLocalTime():dd/MM HH:mm}";
+        meta.Text = HistoryFeedPresentation.IsHistory(item)
+            ? $"{index + 1}/{items.Count}  ·  "+HistoryFeedPresentation.DetailLabel(item)
+            : $"{index + 1}/{items.Count}  ·  {item.Source}  ·  {item.PublishedAt.ToLocalTime():dd/MM HH:mm}";
         title.Text = item.Title;
         var summary = item.Summary ?? "";
         if (summary.Length > 1500) summary = summary[..1500] + "…";
