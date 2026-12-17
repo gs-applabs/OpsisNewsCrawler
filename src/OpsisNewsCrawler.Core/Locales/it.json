@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto può usare fornitori a pagamento. kombos-local richiede un modello locale e non deve ricorrere a un fornitore esterno."
 ,
   "pk.swap.halves": "Scambia le due metà della barra"
+,
+  "p2.presets.title": "Preimpostazioni aspetto",
+  "p2.presets.focus": "Concentrazione",
+  "p2.presets.broadcast": "Trasmissione",
+  "p2.presets.accessible": "Contrasto elevato"
 }

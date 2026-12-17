@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto kann kostenpflichtige Anbieter verwenden. kombos-local erfordert ein lokales Modell und darf nicht auf einen Anbieter ausweichen."
 ,
   "pk.swap.halves": "Leistenhälften tauschen"
+,
+  "p2.presets.title": "Darstellungsvorgaben",
+  "p2.presets.focus": "Fokus",
+  "p2.presets.broadcast": "Übertragung",
+  "p2.presets.accessible": "Hoher Kontrast"
 }

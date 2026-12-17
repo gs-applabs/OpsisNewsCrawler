@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto может использовать платных провайдеров. kombos-local требует локальной модели и не должен переключаться на внешнего провайдера."
 ,
   "pk.swap.halves": "Поменять половины панели местами"
+,
+  "p2.presets.title": "Предустановки оформления",
+  "p2.presets.focus": "Фокус",
+  "p2.presets.broadcast": "Трансляция",
+  "p2.presets.accessible": "Высокая контрастность"
 }

@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "قد يستخدم kombos-auto مزودين مدفوعي الأجر. يتطلب kombos-local نموذجًا محليًا ولا يجوز له الرجوع إلى مزود خارجي."
 ,
   "pk.swap.halves": "تبديل نصفي الشريط"
+,
+  "p2.presets.title": "إعدادات المظهر المسبقة",
+  "p2.presets.focus": "التركيز",
+  "p2.presets.broadcast": "البث",
+  "p2.presets.accessible": "تباين عالٍ"
 }

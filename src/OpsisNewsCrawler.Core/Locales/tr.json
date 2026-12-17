@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto ücretli sağlayıcıları kullanabilir. kombos-local yerel bir model gerektirir ve harici sağlayıcıya geçmemelidir."
 ,
   "pk.swap.halves": "Çubuğun iki yarısını değiştir"
+,
+  "p2.presets.title": "Görünüm ön ayarları",
+  "p2.presets.focus": "Odak",
+  "p2.presets.broadcast": "Yayın",
+  "p2.presets.accessible": "Yüksek kontrast"
 }

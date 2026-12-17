@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto 可能使用付费服务商。kombos-local 要求使用本地模型，不得回退到外部服务商。"
 ,
   "pk.swap.halves": "交换栏的左右两部分"
+,
+  "p2.presets.title": "外观预设",
+  "p2.presets.focus": "专注",
+  "p2.presets.broadcast": "广播",
+  "p2.presets.accessible": "高对比度"
 }

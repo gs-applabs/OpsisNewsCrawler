@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto may use paid providers. kombos-local requires a local model and must not fall back to a provider."
 ,
   "pk.swap.halves": "Swap bar halves"
+,
+  "p2.presets.title": "Appearance presets",
+  "p2.presets.focus": "Focus",
+  "p2.presets.broadcast": "Broadcast",
+  "p2.presets.accessible": "High contrast"
 }

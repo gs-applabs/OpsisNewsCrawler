@@ -2175,6 +2175,8 @@ public sealed partial class SettingsPanel : UserControl
         private bool suppress;
         private bool enabled = true;
         private readonly Action changed;
+        private const string SwapDragFormat = "OpsisNewsCrawler.BarSlotSwap";
+        private bool? activeDrag;
         private readonly FlatButton swap = new() { Text = Loc.T("pk.swap.halves") };
 
         public SlotPicker(Action changed)
@@ -2227,9 +2229,17 @@ public sealed partial class SettingsPanel : UserControl
                 var size = SystemInformation.DragSize;
                 if (new Rectangle(p.X - size.Width / 2, p.Y - size.Height / 2, size.Width, size.Height).Contains(e.Location)) return;
                 start = null;
-                label.DoDragDrop(first ? a : b, DragDropEffects.Move);
+                activeDrag = first;
+                try
+                {
+                    var data = new DataObject();
+                    data.SetData(SwapDragFormat, false, "swap");
+                    label.DoDragDrop(data, DragDropEffects.Move);
+                }
+                finally { activeDrag = null; }
             };
-            bool CanDrop(DragEventArgs e) => swap.Enabled && ReferenceEquals(e.Data?.GetData(typeof(FlatComboBox)), first ? b : a);
+            bool CanDrop(DragEventArgs e) => swap.Enabled && activeDrag is { } origin && origin != first &&
+                e.Data?.GetDataPresent(SwapDragFormat, false) == true;
             label.DragEnter += (_, e) => e.Effect = CanDrop(e) ? DragDropEffects.Move : DragDropEffects.None;
             label.DragOver += (_, e) => e.Effect = CanDrop(e) ? DragDropEffects.Move : DragDropEffects.None;
             label.DragDrop += (_, e) => { if (CanDrop(e)) Swap(); };

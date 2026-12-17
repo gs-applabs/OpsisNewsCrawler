@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto는 유료 제공자를 사용할 수 있습니다. kombos-local은 로컬 모델이 필요하며 외부 제공자로 전환하면 안 됩니다."
 ,
   "pk.swap.halves": "막대의 양쪽 바꾸기"
+,
+  "p2.presets.title": "모양 사전 설정",
+  "p2.presets.focus": "집중",
+  "p2.presets.broadcast": "방송",
+  "p2.presets.accessible": "고대비"
 }

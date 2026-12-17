@@ -782,4 +782,9 @@
   "ai.gatewayRouteNotice": "kombos-auto सशुल्क प्रदाताओं का उपयोग कर सकता है। kombos-local के लिए स्थानीय मॉडल आवश्यक है और यह किसी बाहरी प्रदाता पर नहीं जाना चाहिए।"
 ,
   "pk.swap.halves": "बार के दोनों हिस्से बदलें"
+,
+  "p2.presets.title": "दिखावट के प्रीसेट",
+  "p2.presets.focus": "फ़ोकस",
+  "p2.presets.broadcast": "प्रसारण",
+  "p2.presets.accessible": "उच्च कंट्रास्ट"
 }
