@@ -1,0 +1,54 @@
+name: Crawler archival backup
+on:
+  push:
+    branches: [archive/crawler-workspace-20261129]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Create and verify cumulative source/history backup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/crawler-backup"
+          out="$RUNNER_TEMP/crawler-backup"
+          git fetch origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+          python3 - <<'PY'
+          import json,subprocess
+          m=json.load(open('archive/workspace-index.json'))
+          for name,sha in m['branches'].items():
+              subprocess.run(['git','cat-file','-e',sha+'^{commit}'],check=True)
+              subprocess.run(['git','update-ref','refs/heads/'+name,sha],check=True)
+          for name,sha in m['tags'].items():
+              subprocess.run(['git','cat-file','-e',sha],check=True)
+              if subprocess.check_output(['git','rev-parse',name],text=True).strip()!=sha:
+                  raise SystemExit('Tag moved: '+name)
+          PY
+          git bundle create "$out/crawler-history.bundle" --all
+          git bundle verify "$out/crawler-history.bundle"
+          git bundle list-heads "$out/crawler-history.bundle" > "$out/refs.txt"
+          cp archive/workspace-index.json archive/WORKSPACE-RETENTION.md "$out/"
+          if gh api repos/gs-applabs/OpsisNewsCrawler/actions/artifacts/15248418311/zip > "$out/crawler-pass21-audit.zip"; then
+            echo "7d1724da954c2d67b0f0d9ffe302d08d7379d7b8d00f7b6ae513598285b925c7  $out/crawler-pass21-audit.zip" | sha256sum -c -
+          else
+            rm -f "$out/crawler-pass21-audit.zip"
+            echo "Prior audit artifact unavailable; use existing verified local copy" >&2
+          fi
+          (cd "$out"; sha256sum * > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crawler-cumulative-backup
+          path: ${{ runner.temp }}/crawler-backup/
+          retention-days: 30
+          if-no-files-found: error

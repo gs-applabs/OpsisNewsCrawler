@@ -1,0 +1,6 @@
+# R4.1 release, archive and security history
+Parent 240992cfc0dc41014084e3fde361637cf0ea7f64; historical branches 09844b0be8eff13f126c5d545c3702b2e8c1e2fb, 09f2565af1f5a0c83d8c1d3004a6f1239705d0b6, 3e7cdb1be9298af72420891e414ee101894b141f, ccb56d8fb55ab4df4e4f67668a06d65c0f35e757.
+- Preserve original workspace index and retention inventory and its backup workflow outside executable workflows. No backup, cleanup, archival operation or ref deletion executed.
+- Existing release security workflow keeps its current trigger scope. Carry forward checksum coverage for every binary, correct file enumeration, scan-result uncertainty, pinned Gitleaks module installation and NuGet failure detection. Frozen RC checkout/build is historical only; exact old workflow kept outside executable CI. No scan or release executed.
+- P2 installer legacy CR/LF preprocessor workaround superseded by current installer syntax (no line-start preprocessor directives in Pascal expressions), alert metric classified UI-only and instrument width already 220; retain current expanded alert layout. No downgrade.
+- Legacy plugin DLL branch's 1.0.0.0 assembly/file identity already present in current net11.0 plugin, test and ABI workflow. Do not restore .NET 10, product version 0.24.1 or obsolete shared ABI 0.8.0.0.
