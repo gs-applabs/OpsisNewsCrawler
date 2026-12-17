@@ -772,5 +772,9 @@
   "ai.gatewayToken": "Local token",
   "ai.gatewayInvalid": "Enter the port and the 64-character local token shown in Kombos.",
   "ai.noGateway": "Turn on the local gateway in Kombos settings, generate a token, paste it above and press \"Connect\".",
+  "ai.gatewayCheck": "Check connection",
+  "ai.gatewayChecking": "Checking local gateway…",
+  "ai.gatewayCheckOk": "Local gateway advertises the selected route. This does not verify provider availability.",
+  "ai.gatewayCheckFail": "Local gateway or selected route unavailable.",
   "ai.gatewayRouteNotice": "kombos-auto may use paid providers. kombos-local requires a local model and must not fall back to a provider."
 }

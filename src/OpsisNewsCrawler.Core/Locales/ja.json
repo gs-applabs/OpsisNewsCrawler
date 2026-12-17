@@ -772,5 +772,9 @@
   "ai.gatewayToken": "ローカルトークン",
   "ai.gatewayInvalid": "ポートと、Kombos に表示される 64 文字のローカルトークンを入力してください。",
   "ai.noGateway": "Kombos の設定でローカルゲートウェイを有効にし、トークンを作成して上に貼り付け、「接続」を押してください。",
+  "ai.gatewayCheck": "接続を確認",
+  "ai.gatewayChecking": "ローカルゲートウェイを確認中…",
+  "ai.gatewayCheckOk": "ローカルゲートウェイは選択したルートを提示しています。プロバイダーの可用性は未確認です。",
+  "ai.gatewayCheckFail": "ローカルゲートウェイまたは選択したルートを利用できません。",
   "ai.gatewayRouteNotice": "kombos-auto は有料プロバイダーを利用する場合があります。kombos-local はローカルモデルが必要で、外部プロバイダーへ切り替えてはいけません。"
 }

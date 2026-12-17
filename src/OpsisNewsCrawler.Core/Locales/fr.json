@@ -772,5 +772,9 @@
   "ai.gatewayToken": "Jeton local",
   "ai.gatewayInvalid": "Saisissez le port et le jeton local de 64 caractères affiché dans Kombos.",
   "ai.noGateway": "Activez la passerelle locale dans les réglages de Kombos, créez un jeton, collez-le ci-dessus et cliquez sur « Connecter ».",
+  "ai.gatewayCheck": "Vérifier la connexion",
+  "ai.gatewayChecking": "Vérification de la passerelle locale…",
+  "ai.gatewayCheckOk": "La passerelle locale annonce la route sélectionnée. La disponibilité du fournisseur n’est pas vérifiée.",
+  "ai.gatewayCheckFail": "Passerelle locale ou route sélectionnée indisponible.",
   "ai.gatewayRouteNotice": "kombos-auto peut utiliser des fournisseurs payants. kombos-local exige un modèle local, sans recours à un fournisseur externe."
 }

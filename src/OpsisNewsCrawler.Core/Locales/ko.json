@@ -772,5 +772,9 @@
   "ai.gatewayToken": "로컬 토큰",
   "ai.gatewayInvalid": "포트와 Kombos에 표시되는 64자 로컬 토큰을 입력하세요.",
   "ai.noGateway": "Kombos 설정에서 로컬 게이트웨이를 켜고 토큰을 만든 뒤 위에 붙여 넣고 \"연결\"을 누르세요.",
+  "ai.gatewayCheck": "연결 확인",
+  "ai.gatewayChecking": "로컬 게이트웨이 확인 중…",
+  "ai.gatewayCheckOk": "로컬 게이트웨이에 선택한 경로가 표시됩니다. 제공자 가용성은 확인되지 않았습니다.",
+  "ai.gatewayCheckFail": "로컬 게이트웨이 또는 선택한 경로를 사용할 수 없습니다.",
   "ai.gatewayRouteNotice": "kombos-auto는 유료 제공자를 사용할 수 있습니다. kombos-local은 로컬 모델이 필요하며 외부 제공자로 전환하면 안 됩니다."
 }

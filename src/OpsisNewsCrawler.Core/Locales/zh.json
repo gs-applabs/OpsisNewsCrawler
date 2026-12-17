@@ -772,5 +772,9 @@
   "ai.gatewayToken": "本地令牌",
   "ai.gatewayInvalid": "请输入端口和 Kombos 中显示的 64 个字符的本地令牌。",
   "ai.noGateway": "在 Kombos 设置中开启本地网关，生成令牌，粘贴到上方并点击“连接”。",
+  "ai.gatewayCheck": "检查连接",
+  "ai.gatewayChecking": "正在检查本地网关…",
+  "ai.gatewayCheckOk": "本地网关公布了所选路由。尚未验证提供商是否可用。",
+  "ai.gatewayCheckFail": "本地网关或所选路由不可用。",
   "ai.gatewayRouteNotice": "kombos-auto 可能使用付费服务商。kombos-local 要求使用本地模型，不得回退到外部服务商。"
 }

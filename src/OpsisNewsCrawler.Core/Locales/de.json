@@ -772,5 +772,9 @@
   "ai.gatewayToken": "Lokales Token",
   "ai.gatewayInvalid": "Geben Sie den Port und das in Kombos angezeigte lokale Token mit 64 Zeichen ein.",
   "ai.noGateway": "Aktivieren Sie das lokale Gateway in den Kombos-Einstellungen, erzeugen Sie ein Token, fügen Sie es oben ein und klicken Sie auf „Verbinden“.",
+  "ai.gatewayCheck": "Verbindung prüfen",
+  "ai.gatewayChecking": "Lokales Gateway wird geprüft…",
+  "ai.gatewayCheckOk": "Das lokale Gateway meldet die gewählte Route. Die Verfügbarkeit des Anbieters ist nicht geprüft.",
+  "ai.gatewayCheckFail": "Lokales Gateway oder gewählte Route nicht verfügbar.",
   "ai.gatewayRouteNotice": "kombos-auto kann kostenpflichtige Anbieter verwenden. kombos-local erfordert ein lokales Modell und darf nicht auf einen Anbieter ausweichen."
 }

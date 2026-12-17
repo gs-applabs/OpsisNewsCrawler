@@ -772,5 +772,9 @@
   "ai.gatewayToken": "Token local",
   "ai.gatewayInvalid": "Introduzca el puerto y el token local de 64 caracteres que muestra Kombos.",
   "ai.noGateway": "Active la pasarela local en los ajustes de Kombos, genere un token, péguelo arriba y pulse «Conectar».",
+  "ai.gatewayCheck": "Comprobar conexión",
+  "ai.gatewayChecking": "Comprobando la pasarela local…",
+  "ai.gatewayCheckOk": "La pasarela local anuncia la ruta seleccionada. No se verifica la disponibilidad del proveedor.",
+  "ai.gatewayCheckFail": "Pasarela local o ruta seleccionada no disponible.",
   "ai.gatewayRouteNotice": "kombos-auto puede usar proveedores de pago. kombos-local requiere un modelo local y no debe recurrir a un proveedor externo."
 }

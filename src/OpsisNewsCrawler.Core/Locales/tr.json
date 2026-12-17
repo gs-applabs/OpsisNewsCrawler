@@ -772,5 +772,9 @@
   "ai.gatewayToken": "Yerel belirteç",
   "ai.gatewayInvalid": "Bağlantı noktasını ve Kombos'ta gösterilen 64 karakterlik yerel belirteci girin.",
   "ai.noGateway": "Kombos ayarlarında yerel ağ geçidini açın, bir belirteç oluşturun, yukarıya yapıştırın ve \"Bağlan\"a basın.",
+  "ai.gatewayCheck": "Bağlantıyı denetle",
+  "ai.gatewayChecking": "Yerel ağ geçidi denetleniyor…",
+  "ai.gatewayCheckOk": "Yerel ağ geçidi seçili rotayı bildiriyor. Sağlayıcının kullanılabilirliği doğrulanmadı.",
+  "ai.gatewayCheckFail": "Yerel ağ geçidi veya seçili rota kullanılamıyor.",
   "ai.gatewayRouteNotice": "kombos-auto ücretli sağlayıcıları kullanabilir. kombos-local yerel bir model gerektirir ve harici sağlayıcıya geçmemelidir."
 }

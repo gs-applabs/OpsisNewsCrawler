@@ -18,6 +18,30 @@ public static class KombosAssistant
         UseCookies = false
     }) { Timeout = TimeSpan.FromSeconds(110), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
 
+    /// <summary>Explicit metadata-only probe. No prompts, portfolio data or provider completion requests.</summary>
+    public static async Task<bool> IsAvailableAsync(string token, string model, int port, CancellationToken ct)
+    {
+        if (!IsRoute(model) || !ValidToken(token) || port is < 1024 or > 65535) return false;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(3));
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{port}/v1/models");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        try
+        {
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return false;
+            var bytes = await DownloadPolicy.ReadLimitedBytesAsync(response.Content, 64 * 1024, limit.Token).ConfigureAwait(false);
+            if (bytes is null) return false;
+            using var doc = JsonDocument.Parse(bytes);
+            return doc.RootElement.GetProperty("data").EnumerateArray().Any(item =>
+                item.ValueKind == JsonValueKind.Object && item.TryGetProperty("id", out var id) &&
+                id.ValueKind == JsonValueKind.String && id.GetString() == model);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or
+            JsonException or KeyNotFoundException or InvalidOperationException) { return false; }
+    }
+
     public static async Task<string> AskAsync(string token, string model, string system,
         IReadOnlyList<AiMessage> history, CancellationToken ct, int port = 8420)
     {
