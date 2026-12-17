@@ -787,4 +787,9 @@
   "p2.presets.focus": "Εστίαση",
   "p2.presets.broadcast": "Μετάδοση",
   "p2.presets.accessible": "Υψηλή αντίθεση"
+,
+  "p2.ui.level": "Επίπεδο ρυθμίσεων",
+  "p2.ui.simple": "Απλό",
+  "p2.ui.advanced": "Για προχωρημένους",
+  "p2.ui.expert": "Εξειδικευμένο"
 }

@@ -182,6 +182,7 @@ public sealed class AppConfig
     /// <summary>"normal" = regular data plan; "metered" = prefer lower network usage.
     /// Explicit choice because legacy desktop Win32 APIs cannot reliably tell which plans are billed.</summary>
     public string NetworkCostMode { get; set; } = "normal";
+    public string UiComplexityMode { get; set; } = "expert";
 
     /// <summary>When the user was last asked about an older per-user copy that is still installed next to this machine-wide one (asked again after a week).</summary>
     public DateTimeOffset? DuplicateInstallAskedAt { get; set; }
@@ -634,6 +635,7 @@ public sealed class AppConfig
         if (UpdateLogicVersion < 1) UpdateLogicVersion = 1;
         NewsRefreshSeconds = RefreshIntervalSeconds;
         PerformanceMode = PerformanceClassifier.ModeText(PerformanceClassifier.ParseMode(PerformanceMode));
+        UiComplexityMode = UiComplexity.ToText(UiComplexity.Parse(UiComplexityMode));
         NetworkCostMode = NetworkCostMode == "metered" ? "metered" : "normal";   // "auto" | "low" | "balanced" | "high"
         MaxItemsPerFeed = Math.Clamp(MaxItemsPerFeed, 1, 50);
         NewsMaxAgeHours = Math.Clamp(NewsMaxAgeHours, 1, 720);

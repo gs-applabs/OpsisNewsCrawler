@@ -787,4 +787,9 @@
   "p2.presets.focus": "Concentration",
   "p2.presets.broadcast": "Diffusion",
   "p2.presets.accessible": "Contraste élevé"
+,
+  "p2.ui.level": "Niveau des réglages",
+  "p2.ui.simple": "Simple",
+  "p2.ui.advanced": "Avancé",
+  "p2.ui.expert": "Expert"
 }

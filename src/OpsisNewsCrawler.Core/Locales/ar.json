@@ -787,4 +787,9 @@
   "p2.presets.focus": "التركيز",
   "p2.presets.broadcast": "البث",
   "p2.presets.accessible": "تباين عالٍ"
+,
+  "p2.ui.level": "مستوى الإعدادات",
+  "p2.ui.simple": "بسيط",
+  "p2.ui.advanced": "متقدم",
+  "p2.ui.expert": "خبير"
 }

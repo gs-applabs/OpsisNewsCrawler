@@ -32,6 +32,9 @@ public sealed partial class SettingsPanel : UserControl
     private FlatComboBox language = null!;
     private FlatComboBox perfMode = null!;
     private FlatComboBox networkCost = null!;
+    private FlatComboBox uiComplexity = null!;
+    private Control performanceAdvancedCard = null!, networkAdvancedRow = null!;
+    private readonly List<Control> speedAdvancedRows = new();
     private Label overviewStatus = null!;
     private readonly System.Windows.Forms.Timer overviewTimer = new() { Interval = 5000 };
     private Label perfInfo = null!;
@@ -607,6 +610,10 @@ public sealed partial class SettingsPanel : UserControl
     private Control BuildGeneral()
     {
         var page = NewPage(out var flow);
+        uiComplexity = new FlatComboBox { Width = 260 };
+        uiComplexity.SetItems(new[] { L("p2.ui.simple"), L("p2.ui.advanced"), L("p2.ui.expert") }, 2);
+        uiComplexity.SelectedIndexChanged += (_, _) => { if (!loading) ApplyUiComplexity(); };
+        flow.Controls.Add(Row(L("p2.ui.level"), uiComplexity));
 
         language = new FlatComboBox { Width = 260 };
         var langs = Loc.Available();
@@ -644,12 +651,14 @@ public sealed partial class SettingsPanel : UserControl
         perfInfo = new Label { AutoSize = true, MaximumSize = new Size(700, 0), Tag = "muted", Margin = new Padding(0, 2, 0, 6), UseMnemonic = false };
         perfFlow.Controls.Add(perfInfo);
         perfCard.Controls.Add(perfFlow);
+        performanceAdvancedCard = perfCard;
         flow.Controls.Add(perfCard);
 
         // P1 energy budget: explicit metered mode; no unreliable automatic billing inference.
         networkCost = new FlatComboBox { Width = 260 };
         networkCost.SetItems(new[] { L("energy.normal"), L("energy.metered") }, 0);
-        flow.Controls.Add(Row(L("energy.label"), networkCost, 300));
+        networkAdvancedRow = Row(L("energy.label"), networkCost, 300);
+        flow.Controls.Add(networkAdvancedRow);
 
         // Shared Opsis.UI FlatCard styling; does not replace existing navigation or introduce new UI conventions.
         var dashboardCard = new FlatCard(L("dash.title"));
@@ -833,6 +842,7 @@ public sealed partial class SettingsPanel : UserControl
     /// <summary>All bar scroll speeds in one place.</summary>
     private Control BuildSpeedCard()
     {
+        speedAdvancedRows.Clear();
         // Each bar, and each half of a split bar, has its own speed; 0 = the same as the main speed.
         var speedCard = new FlatCard(L("speed.card"));
         var speedFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -847,16 +857,27 @@ public sealed partial class SettingsPanel : UserControl
             return box;
         }
         speedMainB = SpeedBox(); speedSecond = SpeedBox(); speedSecondB = SpeedBox(); speedMini = SpeedBox(); speedMiniB = SpeedBox(); speedMonitor = SpeedBox(); speedMonitorB = SpeedBox();
-        speedFlow.Controls.Add(Row(L("speed.mainB"), speedMainB, 340));
-        speedFlow.Controls.Add(Row(L("speed.second"), speedSecond, 340));
-        speedFlow.Controls.Add(Row(L("speed.secondB"), speedSecondB, 340));
-        speedFlow.Controls.Add(Row(L("speed.mini"), speedMini, 340));
-        speedFlow.Controls.Add(Row(L("speed.miniB"), speedMiniB, 340));
-        speedFlow.Controls.Add(Row(L("speed.monitors"), speedMonitor, 340));
-        speedFlow.Controls.Add(Row(L("speed.monitorsB"), speedMonitorB, 340));
+        speedAdvancedRows.Add(Row(L("speed.mainB"), speedMainB, 340));
+        speedAdvancedRows.Add(Row(L("speed.second"), speedSecond, 340));
+        speedAdvancedRows.Add(Row(L("speed.secondB"), speedSecondB, 340));
+        speedAdvancedRows.Add(Row(L("speed.mini"), speedMini, 340));
+        speedAdvancedRows.Add(Row(L("speed.miniB"), speedMiniB, 340));
+        speedAdvancedRows.Add(Row(L("speed.monitors"), speedMonitor, 340));
+        speedAdvancedRows.Add(Row(L("speed.monitorsB"), speedMonitorB, 340));
+        foreach (var row in speedAdvancedRows) speedFlow.Controls.Add(row);
         speedCard.Controls.Add(speedFlow);
         return speedCard;
 
+    }
+
+    // Disclosure only: hidden controls retain their original values and are still persisted.
+    private void ApplyUiComplexity()
+    {
+        if (uiComplexity is null || uiComplexity.IsDisposed) return;
+        var level = UiComplexity.Parse(UiComplexity.ToText(uiComplexity.SelectedIndex));
+        if (performanceAdvancedCard is { IsDisposed: false }) performanceAdvancedCard.Visible = level >= 1;
+        if (networkAdvancedRow is { IsDisposed: false }) networkAdvancedRow.Visible = level >= 2;
+        foreach (var row in speedAdvancedRows) if (!row.IsDisposed) row.Visible = level >= 1;
     }
 
     private Control BuildMonitors()
@@ -1444,6 +1465,8 @@ public sealed partial class SettingsPanel : UserControl
             language.SelectSilently(Math.Max(0, langs.ToList().FindIndex(l => l.Code == Loc.Language)));
             perfMode.SelectSilently((int)PerformanceClassifier.ParseMode(c.PerformanceMode));
             networkCost.SelectSilently(c.NetworkCostMode == "metered" ? 1 : 0);
+            uiComplexity.SelectSilently(UiComplexity.Parse(c.UiComplexityMode));
+            ApplyUiComplexity();
             UpdatePerformanceInfo();
             refresh.SetValueSilently(c.RefreshIntervalSeconds);
             speed.SetValueSilently(c.ScrollSpeed);
@@ -1957,6 +1980,7 @@ public sealed partial class SettingsPanel : UserControl
         c.Language = Loc.Available().ElementAtOrDefault(Math.Max(0, language.SelectedIndex)).Code ?? c.Language;
         c.PerformanceMode = PerformanceClassifier.ModeText((PerformanceMode)Math.Clamp(perfMode.SelectedIndex, 0, 3));
         c.NetworkCostMode = networkCost.SelectedIndex == 1 ? "metered" : "normal";
+        c.UiComplexityMode = UiComplexity.ToText(uiComplexity.SelectedIndex);
         c.NewsRefreshSeconds = refresh.Value;
         c.ScrollSpeed = speed.Value;
         c.MainSpeedB = AppConfig.CleanSpeed(speedMainB.Value); c.SecondSpeed = AppConfig.CleanSpeed(speedSecond.Value); c.SecondSpeedB = AppConfig.CleanSpeed(speedSecondB.Value);

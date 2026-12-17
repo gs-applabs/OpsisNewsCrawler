@@ -787,4 +787,9 @@
   "p2.presets.focus": "Фокус",
   "p2.presets.broadcast": "Трансляция",
   "p2.presets.accessible": "Высокая контрастность"
+,
+  "p2.ui.level": "Уровень настроек",
+  "p2.ui.simple": "Простой",
+  "p2.ui.advanced": "Расширенный",
+  "p2.ui.expert": "Эксперт"
 }

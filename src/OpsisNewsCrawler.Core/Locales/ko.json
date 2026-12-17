@@ -787,4 +787,9 @@
   "p2.presets.focus": "집중",
   "p2.presets.broadcast": "방송",
   "p2.presets.accessible": "고대비"
+,
+  "p2.ui.level": "설정 수준",
+  "p2.ui.simple": "기본",
+  "p2.ui.advanced": "고급",
+  "p2.ui.expert": "전문가"
 }

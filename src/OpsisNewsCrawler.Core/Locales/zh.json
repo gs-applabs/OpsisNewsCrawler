@@ -787,4 +787,9 @@
   "p2.presets.focus": "专注",
   "p2.presets.broadcast": "广播",
   "p2.presets.accessible": "高对比度"
+,
+  "p2.ui.level": "设置级别",
+  "p2.ui.simple": "简单",
+  "p2.ui.advanced": "高级",
+  "p2.ui.expert": "专家"
 }

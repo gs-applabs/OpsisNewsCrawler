@@ -787,4 +787,9 @@
   "p2.presets.focus": "集中",
   "p2.presets.broadcast": "放送",
   "p2.presets.accessible": "ハイコントラスト"
+,
+  "p2.ui.level": "設定レベル",
+  "p2.ui.simple": "シンプル",
+  "p2.ui.advanced": "詳細",
+  "p2.ui.expert": "エキスパート"
 }

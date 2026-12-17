@@ -787,4 +787,9 @@
   "p2.presets.focus": "Fokus",
   "p2.presets.broadcast": "Übertragung",
   "p2.presets.accessible": "Hoher Kontrast"
+,
+  "p2.ui.level": "Einstellungsumfang",
+  "p2.ui.simple": "Einfach",
+  "p2.ui.advanced": "Erweitert",
+  "p2.ui.expert": "Experte"
 }

@@ -787,4 +787,9 @@
   "p2.presets.focus": "Odak",
   "p2.presets.broadcast": "Yayın",
   "p2.presets.accessible": "Yüksek kontrast"
+,
+  "p2.ui.level": "Ayar düzeyi",
+  "p2.ui.simple": "Basit",
+  "p2.ui.advanced": "Gelişmiş",
+  "p2.ui.expert": "Uzman"
 }

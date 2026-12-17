@@ -787,4 +787,9 @@
   "p2.presets.focus": "फ़ोकस",
   "p2.presets.broadcast": "प्रसारण",
   "p2.presets.accessible": "उच्च कंट्रास्ट"
+,
+  "p2.ui.level": "सेटिंग्स का स्तर",
+  "p2.ui.simple": "सरल",
+  "p2.ui.advanced": "उन्नत",
+  "p2.ui.expert": "विशेषज्ञ"
 }
