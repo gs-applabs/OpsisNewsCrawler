@@ -4,6 +4,24 @@ namespace OpsisNewsCrawler.Core.Tests;
 
 public class ScrollStepperTests
 {
+    [Theory]
+    [InlineData(95, 10, 100, 5)]
+    [InlineData(1200, 25, 100, 25)]
+    [InlineData(999, 300, 100, 99)]
+    [InlineData(90, 10, 100, 0)]
+    [InlineData(15, 20, 100, 35)]
+    [InlineData(50, 20, 0, 0)]
+    public void OffsetStaysInCurrentLoopAfterContentOrViewportChanges(double offset, double distance, double loop, double expected)
+        => Assert.Equal(expected, ScrollStepper.AdvanceOffset(offset, distance, loop), 6);
+
+    [Fact]
+    public void InvalidRememberedOffsetCannotPoisonScroll()
+    {
+        Assert.Equal(20, ScrollStepper.AdvanceOffset(double.NaN, 20, 100));
+        Assert.Equal(50, ScrollStepper.AdvanceOffset(50, double.PositiveInfinity, 100));
+        Assert.Equal(0, ScrollStepper.AdvanceOffset(50, 20, double.NaN));
+    }
+
     private const double Speed = 60;   // pixels per second
 
     private static double Distance(IEnumerable<double> times)

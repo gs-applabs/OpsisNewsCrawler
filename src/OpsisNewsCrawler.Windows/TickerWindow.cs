@@ -897,9 +897,7 @@ public sealed class TickerWindow : Form
             return;
         }
 
-        var next = getOffset() + speed * dt;
-        var loop = c.GetLoopLength();
-        if (next >= loop) next -= loop; // seamless: the strip is drawn twice
+        var next = ScrollStepper.AdvanceOffset(getOffset(), speed * dt, c.GetLoopLength());
         setOffset(next);
         c.SetOffset(next);
 

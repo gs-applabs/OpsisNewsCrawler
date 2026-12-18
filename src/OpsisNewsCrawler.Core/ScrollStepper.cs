@@ -9,6 +9,19 @@ public sealed class ScrollStepper
 {
     public const double MaxStepSeconds = 0.75;
 
+    // The content loop may become much shorter after a refresh, resize or
+    // filter. Subtracting the loop once leaves the remembered offset invalid.
+    public static double AdvanceOffset(double offset, double distance, double loopLength)
+    {
+        if (!double.IsFinite(loopLength) || loopLength <= 0) return 0;
+        if (!double.IsFinite(offset) || offset < 0) offset = 0;
+        if (!double.IsFinite(distance) || distance < 0) distance = 0;
+        // Reduce both operands before adding to avoid overflow on stale values.
+        var left = offset % loopLength;
+        var right = distance % loopLength;
+        return left >= loopLength - right ? left - (loopLength - right) : left + right;
+    }
+
     private double last;
     private bool started;
 
