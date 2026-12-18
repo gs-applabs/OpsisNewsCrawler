@@ -13,9 +13,9 @@ public sealed class FocusReaderForm : Form
     private readonly IReadOnlyList<NewsItem> items;
     private int index;
     private readonly Label meta = new() { Dock = DockStyle.Top, Height = 34, AutoEllipsis = true };
-    private readonly Label title = new() { AutoSize = true, UseMnemonic = false };
-    private readonly Label body = new() { AutoSize = true, UseMnemonic = false };
-    private readonly Panel reading = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Label title = new() { Name = "StoryTitle", AutoSize = true, UseMnemonic = false };
+    private readonly Label body = new() { Name = "StorySummary", AutoSize = true, UseMnemonic = false };
+    private readonly Panel reading = new() { Name = "StoryScroll", Dock = DockStyle.Fill, AutoScroll = true };
     private readonly FlowLayoutPanel textColumn = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = Padding.Empty };
     private readonly Label hint = new() { Dock = DockStyle.Bottom, Height = 30, AutoEllipsis = true };
 
@@ -38,7 +38,7 @@ public sealed class FocusReaderForm : Form
         title.Margin = new Padding(0, 0, 0, 16);
         body.Margin = new Padding(0, 0, 0, 12);
         reading.AccessibleName = Loc.IsGreek ? "Κείμενο είδησης" : "Story text";
-        hint.Text = Loc.IsGreek ? "← →: προηγούμενο/επόμενο · Enter: άνοιγμα άρθρου · Esc: κλείσιμο" : "← →: previous/next · Enter: open article · Esc: close";
+        hint.Text = Loc.IsGreek ? "← →: προηγούμενο/επόμενο · ↑ ↓: κύλιση · Enter: άνοιγμα · Esc: κλείσιμο" : "← →: previous/next · ↑ ↓: scroll · Enter: open · Esc: close";
         textColumn.Controls.Add(title); textColumn.Controls.Add(body); reading.Controls.Add(textColumn);
         Controls.Add(reading); Controls.Add(meta); Controls.Add(hint);
         reading.ClientSizeChanged += (_, _) => FitText();

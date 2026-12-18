@@ -27,7 +27,18 @@ public sealed class Forms029Tests
             new NewsItem("First headline of the story", "https://a.example/1", "A", now, new string('x', 3000)),
             new NewsItem("Second headline of the story", "https://b.example/2", "B", now.AddHours(-1))
         };
-        using (var reader = new FocusReaderForm(items, 99)) { reader.CreateControl(); Assert.True(reader.Controls.Count >= 4); }
+        using (var reader = new FocusReaderForm(items, 99))
+        {
+            reader.CreateControl();
+            var scroll = Assert.IsType<Panel>(Assert.Single(reader.Controls.Find("StoryScroll", true)));
+            var title = Assert.IsType<Label>(Assert.Single(reader.Controls.Find("StoryTitle", true)));
+            var summary = Assert.IsType<Label>(Assert.Single(reader.Controls.Find("StorySummary", true)));
+            Assert.True(scroll.AutoScroll); Assert.True(title.AutoSize); Assert.True(summary.AutoSize);
+            Assert.Equal(items[1].Title, title.Text);
+            typeof(Control).GetMethod("OnKeyDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(reader, new object[] { new KeyEventArgs(Keys.Left) });
+            Assert.Equal(items[0].Title, title.Text);
+            Assert.Equal(new string('x', 1500) + "…", summary.Text);
+        }
         using (var empty = new FocusReaderForm(Array.Empty<NewsItem>())) empty.CreateControl();
         var cluster = new StoryCluster(items[0].Url, items[0].Title, now, items, 2);
         using var compare = new P3EvidenceForm(cluster);
