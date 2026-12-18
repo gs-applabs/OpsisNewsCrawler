@@ -33,7 +33,7 @@ internal sealed class FlatNumber : Panel
         Controls.Add(box);
         box.TextChanged += (_, _) => ParseBox();
         box.Leave += (_, _) => ShowValue();
-        box.MouseWheel += (_, e) => Step(Math.Sign(e.Delta));
+        box.MouseWheel += (_, e) => { if (Native.IsPointerOver(box)) Step(Math.Sign(e.Delta)); };
         MouseEnter += (_, _) => { hot = true; Invalidate(); };
         MouseLeave += (_, _) => { hot = false; Invalidate(); };
         MouseDown += OnArrowClick;
@@ -93,7 +93,7 @@ internal sealed class FlatNumber : Panel
 
     private void OnArrowClick(object? sender, MouseEventArgs e)
     {
-        if (e.X < Width - 26) return;
+        if (e.Button != MouseButtons.Left || e.X < Width - 26) return;
         Step(e.Y < Height / 2 ? 1 : -1);
     }
 

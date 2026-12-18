@@ -171,7 +171,6 @@ internal sealed class TickerCanvas : Control
     private double offset;
     private int hoverIndex = -1;
     private int hoverCopy;
-    private bool mouseInside;
     private bool showIcons = true;
 
     /// <summary>Raised when the item under the mouse changes. The rectangle is in screen coordinates.</summary>
@@ -365,7 +364,7 @@ internal sealed class TickerCanvas : Control
         base.WndProc(ref m);
     }
 
-    public bool IsMouseInside() => mouseInside;
+    public bool IsMouseInside() => !passThrough && Native.IsPointerOver(this);
     public double GetOffset() => offset;
     public int GetLoopLength() => loop;
     public bool IsScrollable() => loop > ClientSize.Width;
@@ -574,7 +573,7 @@ internal sealed class TickerCanvas : Control
     /// <summary>Call after scrolling: the item under a stationary mouse changes while the strip moves.</summary>
     public void RefreshHoverFromCursor()
     {
-        if (!mouseInside) return;
+        if (!IsMouseInside()) { SetHover(-1, 0); return; }
         var (index, copy) = HitTest(PointToClient(Cursor.Position));
         SetHover(index, copy);
     }
@@ -596,20 +595,18 @@ internal sealed class TickerCanvas : Control
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);
-        mouseInside = true;
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
-        mouseInside = false;
         SetHover(-1, 0);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        mouseInside = true;
+        if (!IsMouseInside()) { SetHover(-1, 0); return; }
         var (index, copy) = HitTest(e.Location);
         SetHover(index, copy);
         if (liveVisible && LiveRect().Contains(e.Location)) Cursor = Cursors.Hand;

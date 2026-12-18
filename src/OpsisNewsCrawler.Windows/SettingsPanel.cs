@@ -18,6 +18,7 @@ public sealed partial class SettingsPanel : UserControl
     private bool applying;
     private bool applyingTheme;
     private bool hasUnsavedChanges;
+    private readonly HashSet<FlatNumber> speedEdits = new();
     private bool dirtyTrackingAttached;
     private readonly HashSet<Control> transientControls = new();
     private Action? performanceInfoHandler;
@@ -1470,6 +1471,7 @@ public sealed partial class SettingsPanel : UserControl
             ApplyUiComplexity();
             UpdatePerformanceInfo();
             refresh.SetValueSilently(c.RefreshIntervalSeconds);
+            speedEdits.Clear();
             speed.SetValueSilently(c.ScrollSpeed);
             speedMainB.SetValueSilently(c.MainSpeedB); speedSecond.SetValueSilently(c.SecondSpeed); speedSecondB.SetValueSilently(c.SecondSpeedB);
             speedMini.SetValueSilently(c.MiniSpeed); speedMiniB.SetValueSilently(c.MiniSpeedB); speedMonitor.SetValueSilently(c.MonitorSpeed); speedMonitorB.SetValueSilently(c.MonitorSpeedB);
@@ -1614,7 +1616,11 @@ public sealed partial class SettingsPanel : UserControl
                     combo.SelectedIndexChanged += (_, _) => MarkDirty();
                     break;
                 case FlatNumber number:
-                    number.ValueChanged += (_, _) => MarkDirty();
+                    number.ValueChanged += (_, _) =>
+                    {
+                        if (!loading && built && !applying && IsSpeedControl(number)) speedEdits.Add(number);
+                        MarkDirty();
+                    };
                     break;
                 case FlatText text:
                     text.TextValueChanged += (_, _) => MarkDirty();
@@ -1970,6 +1976,19 @@ public sealed partial class SettingsPanel : UserControl
         finally { applying = false; }
     }
 
+    private bool IsSpeedControl(FlatNumber number) =>
+        ReferenceEquals(number, speed) ||
+        ReferenceEquals(number, speedMainB) ||
+        ReferenceEquals(number, speedSecond) ||
+        ReferenceEquals(number, speedSecondB) ||
+        ReferenceEquals(number, speedMini) ||
+        ReferenceEquals(number, speedMiniB) ||
+        ReferenceEquals(number, speedMonitor) ||
+        ReferenceEquals(number, speedMonitorB);
+
+    private int ReadSpeed(FlatNumber number, int current, bool allowInheritance) =>
+        TickerSpeedInput.ResolveSetting(current, number.Value, speedEdits.Contains(number), allowInheritance);
+
     private void ApplySettingsCore()
     {
         var c = host.Config;
@@ -1984,10 +2003,19 @@ public sealed partial class SettingsPanel : UserControl
         c.NetworkCostMode = networkCost.SelectedIndex == 1 ? "metered" : "normal";
         c.UiComplexityMode = UiComplexity.ToText(uiComplexity.SelectedIndex);
         c.NewsRefreshSeconds = refresh.Value;
-        c.ScrollSpeed = speed.Value;
-        c.MainSpeedB = AppConfig.CleanSpeed(speedMainB.Value); c.SecondSpeed = AppConfig.CleanSpeed(speedSecond.Value); c.SecondSpeedB = AppConfig.CleanSpeed(speedSecondB.Value);
-        c.MiniSpeed = AppConfig.CleanSpeed(speedMini.Value); c.MiniSpeedB = AppConfig.CleanSpeed(speedMiniB.Value);
-        c.MonitorSpeed = AppConfig.CleanSpeed(speedMonitor.Value); c.MonitorSpeedB = AppConfig.CleanSpeed(speedMonitorB.Value);
+        c.ScrollSpeed = ReadSpeed(speed, c.ScrollSpeed, false);
+        c.MainSpeedB = ReadSpeed(speedMainB, c.MainSpeedB, true); c.SecondSpeed = ReadSpeed(speedSecond, c.SecondSpeed, true); c.SecondSpeedB = ReadSpeed(speedSecondB, c.SecondSpeedB, true);
+        c.MiniSpeed = ReadSpeed(speedMini, c.MiniSpeed, true); c.MiniSpeedB = ReadSpeed(speedMiniB, c.MiniSpeedB, true);
+        c.MonitorSpeed = ReadSpeed(speedMonitor, c.MonitorSpeed, true); c.MonitorSpeedB = ReadSpeed(speedMonitorB, c.MonitorSpeedB, true);
+        speedEdits.Clear();
+        speed.SetValueSilently(c.ScrollSpeed);
+        speedMainB.SetValueSilently(c.MainSpeedB);
+        speedSecond.SetValueSilently(c.SecondSpeed);
+        speedSecondB.SetValueSilently(c.SecondSpeedB);
+        speedMini.SetValueSilently(c.MiniSpeed);
+        speedMiniB.SetValueSilently(c.MiniSpeedB);
+        speedMonitor.SetValueSilently(c.MonitorSpeed);
+        speedMonitorB.SetValueSilently(c.MonitorSpeedB);
         c.PauseOnHover = hoverPause.Checked;
         c.ShowIcons = icons.Checked;
         c.ShowPreview = preview.Checked;
