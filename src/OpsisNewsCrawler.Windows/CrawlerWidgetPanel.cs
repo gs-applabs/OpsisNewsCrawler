@@ -57,7 +57,11 @@ public sealed class CrawlerWidgetPanel : UserControl
             items.AccessibleDescription = selected >= 0 && selected < visible.Count
                 ? SafeAccessibilityText($"{visible[selected].Title}. {visible[selected].Summary}") : heading.Text;
         };
-        items.DoubleClick += (_, _) => OpenSelected();
+        items.MouseDoubleClick += (_, e) =>
+        {
+            var hit = items.IndexFromPoint(e.Location);
+            if (hit != ListBox.NoMatches && hit == items.SelectedIndex) OpenSelected();
+        };
         items.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { OpenSelected(); e.Handled = true; } };
         Controls.Add(items);
         Controls.Add(gallery);
@@ -193,19 +197,33 @@ public sealed class CrawlerWidgetPanel : UserControl
         gallery.Visible = galleryMode;
         var selectedIndex = items.SelectedIndex;
         var selected = selectedIndex >= 0 && selectedIndex < visible.Count ? visible[selectedIndex] : null;
+        var topIndex = items.Items.Count > 0 ? items.TopIndex : -1;
+        var top = topIndex >= 0 && topIndex < visible.Count ? visible[topIndex] : null;
+        var next = host.WidgetSnapshot(kind).Take(profile.MaxItems).ToArray();
+        var lines = next.Select(line => WidgetStudio.FormatLine(line.Title, HistoryFeedPresentation.IsHistory(line)?"":line.Source, line.PublishedAt,
+            profile, allowTime: kind != "history")).ToArray();
+        static bool SameStory(NewsItem a, NewsItem b) => a.Title == b.Title && a.Url == b.Url && a.Source == b.Source;
+        var unchanged = visible.Count == next.Length && items.Items.Count == lines.Length &&
+            next.Select((story, i) => SameStory(story, visible[i]) && Equals(items.Items[i], lines[i])).All(x => x);
         visible.Clear();
-        visible.AddRange(host.WidgetSnapshot(kind).Take(profile.MaxItems));
+        visible.AddRange(next);
         items.BeginUpdate();
         try
         {
-            items.Items.Clear();
-            foreach (var line in visible)
-                items.Items.Add(WidgetStudio.FormatLine(line.Title, HistoryFeedPresentation.IsHistory(line)?"":line.Source, line.PublishedAt,
-                    profile, allowTime: kind != "history"));
-            if (selected is not null)
+            if (!unchanged)
             {
-                var index = visible.FindIndex(x => x.Title == selected.Title && x.Url == selected.Url && x.Source == selected.Source);
-                if (index >= 0) items.SelectedIndex = index;
+                items.Items.Clear();
+                items.Items.AddRange(lines);
+                if (selected is not null)
+                {
+                    var index = visible.FindIndex(x => SameStory(x, selected));
+                    if (index >= 0) items.SelectedIndex = index;
+                }
+                if (top is not null && visible.Count > 0)
+                {
+                    var index = visible.FindIndex(x => SameStory(x, top));
+                    items.TopIndex = index >= 0 ? index : Math.Clamp(topIndex, 0, visible.Count - 1);
+                }
             }
             items.ItemHeight = Math.Max(profile.Layout == "context" ? 26 : 23,
                 items.Font.Height + 6);
@@ -222,7 +240,10 @@ public sealed class CrawlerWidgetPanel : UserControl
                 ClearGallery();
                 gallerySignature = "";
             }
-            items.AccessibleDescription = visible.Count == 0
+            var currentSelection = items.SelectedIndex;
+            items.AccessibleDescription = currentSelection >= 0 && currentSelection < visible.Count
+                ? SafeAccessibilityText($"{visible[currentSelection].Title}. {visible[currentSelection].Summary}")
+                : visible.Count == 0
                 ? (Loc.IsGreek ? "Δεν υπάρχουν διαθέσιμα δεδομένα" : "No data available")
                 : SafeAccessibilityText(string.Join(". ", visible.Take(3).Select(x => x.Title)));
         }
