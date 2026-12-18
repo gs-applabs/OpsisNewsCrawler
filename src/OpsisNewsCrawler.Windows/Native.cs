@@ -6,6 +6,14 @@ namespace OpsisNewsCrawler.Windows;
 internal static class Native
 {
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(System.Drawing.Point point);
+    internal static bool IsPointerOver(System.Windows.Forms.Control control)
+    {
+        if (control.IsDisposed || !control.Visible || !control.Enabled || !control.IsHandleCreated) return false;
+        var point = System.Windows.Forms.Cursor.Position;
+        return control.RectangleToScreen(control.ClientRectangle).Contains(point)
+            && WindowFromPoint(point) == control.Handle;
+    }
     [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);

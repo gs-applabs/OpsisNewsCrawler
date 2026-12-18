@@ -848,15 +848,22 @@ public sealed class TickerWindow : Form
 
     private void OnCanvasMouseWheel(object? sender, MouseEventArgs e)
     {
-        if (e.Delta == 0) return;
+        if (sender is not TickerCanvas target || !running || editMode || !Visible ||
+            !(ReferenceEquals(target, canvas) || (split && ReferenceEquals(target, canvasB))) ||
+            !target.IsMouseInside() || !target.ClientRectangle.Contains(e.Location) || e.Delta == 0) return;
         // Over the second half of a split bar only that half changes; everywhere else the first half (or the whole bar) does.
         if (split && ReferenceEquals(sender, canvasB))
         {
-            ScrollSpeedB = (scrollSpeedB > 0 ? scrollSpeedB : scrollSpeed) + Math.Sign(e.Delta) * SpeedWheelStep;
+            var current = scrollSpeedB > 0 ? scrollSpeedB : scrollSpeed;
+            var next = TickerSpeedInput.WheelSpeed(current, e.Delta, true, SpeedWheelStep);
+            if (next == current) return;
+            ScrollSpeedB = next;
             ScrollSpeedBChanged?.Invoke(scrollSpeedB);
             return;
         }
-        ScrollSpeed += Math.Sign(e.Delta) * SpeedWheelStep;
+        var nextSpeed = TickerSpeedInput.WheelSpeed(scrollSpeed, e.Delta, true, SpeedWheelStep);
+        if (nextSpeed == scrollSpeed) return;
+        ScrollSpeed = nextSpeed;
         ScrollSpeedChanged?.Invoke(scrollSpeed);
     }
 
@@ -875,8 +882,8 @@ public sealed class TickerWindow : Form
         }
         canvas.TickAnimation();
 
-        if (pausedByForeground || manuallyPaused) return;
-        if (PauseOnHover && (canvas.IsMouseInside() || canvasB.IsMouseInside())) return;
+        if (!Visible || hiddenByFullscreen || hiddenByTaskbar || pausedByForeground || manuallyPaused) return;
+        if (PauseOnHover && (canvas.IsMouseInside() || (split && canvasB.IsMouseInside()))) return;
 
         Advance(canvas, dt, scrollSpeed, () => state.ScrollOffset, state.SetScrollOffset);
         if (split) Advance(canvasB, dt, scrollSpeedB > 0 ? scrollSpeedB : scrollSpeed, () => state.ScrollOffsetB, state.SetScrollOffsetB);
@@ -896,11 +903,12 @@ public sealed class TickerWindow : Form
         setOffset(next);
         c.SetOffset(next);
 
-        if (!PauseOnHover) c.RefreshHoverFromCursor();
+        c.RefreshHoverFromCursor();
     }
 
     private void SyncPauseState()
     {
+        stepper.Restart(clock.Elapsed.TotalSeconds);
         if (pausedByForeground || manuallyPaused) state.Pause();
         else state.Resume();
     }
@@ -1359,7 +1367,7 @@ public sealed class TickerWindow : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (!IsDisposed && running) RequestSample();
+        if (!IsDisposed && running) { stepper.Restart(clock.Elapsed.TotalSeconds); RequestSample(); }
     }
 
     private const int WM_NCHITTEST = 0x84, WM_EXITSIZEMOVE = 0x232, WM_SETCURSOR = 0x20;
