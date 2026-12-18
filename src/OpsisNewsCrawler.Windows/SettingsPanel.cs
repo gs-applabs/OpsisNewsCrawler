@@ -33,6 +33,9 @@ public sealed partial class SettingsPanel : UserControl
     private FlatComboBox language = null!;
     private FlatComboBox perfMode = null!;
     private FlatComboBox networkCost = null!;
+    private FlatComboBox uiComplexity = null!;
+    private Control performanceAdvancedCard = null!, networkAdvancedRow = null!;
+    private readonly List<Control> speedAdvancedRows = new();
     private Label overviewStatus = null!;
     private readonly System.Windows.Forms.Timer overviewTimer = new() { Interval = 5000 };
     private Label perfInfo = null!;
@@ -608,6 +611,10 @@ public sealed partial class SettingsPanel : UserControl
     private Control BuildGeneral()
     {
         var page = NewPage(out var flow);
+        uiComplexity = new FlatComboBox { Width = 260 };
+        uiComplexity.SetItems(new[] { L("p2.ui.simple"), L("p2.ui.advanced"), L("p2.ui.expert") }, 2);
+        uiComplexity.SelectedIndexChanged += (_, _) => { if (!loading) ApplyUiComplexity(); };
+        flow.Controls.Add(Row(L("p2.ui.level"), uiComplexity));
 
         language = new FlatComboBox { Width = 260 };
         var langs = Loc.Available();
@@ -645,12 +652,14 @@ public sealed partial class SettingsPanel : UserControl
         perfInfo = new Label { AutoSize = true, MaximumSize = new Size(700, 0), Tag = "muted", Margin = new Padding(0, 2, 0, 6), UseMnemonic = false };
         perfFlow.Controls.Add(perfInfo);
         perfCard.Controls.Add(perfFlow);
+        performanceAdvancedCard = perfCard;
         flow.Controls.Add(perfCard);
 
         // P1 energy budget: explicit metered mode; no unreliable automatic billing inference.
         networkCost = new FlatComboBox { Width = 260 };
         networkCost.SetItems(new[] { L("energy.normal"), L("energy.metered") }, 0);
-        flow.Controls.Add(Row(L("energy.label"), networkCost, 300));
+        networkAdvancedRow = Row(L("energy.label"), networkCost, 300);
+        flow.Controls.Add(networkAdvancedRow);
 
         // Shared Opsis.UI FlatCard styling; does not replace existing navigation or introduce new UI conventions.
         var dashboardCard = new FlatCard(L("dash.title"));
@@ -808,7 +817,7 @@ public sealed partial class SettingsPanel : UserControl
 
         var main = new FlatCard(L("card.mainBar"));
         var mainFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        mainPicker = new SlotPicker();
+        mainPicker = new SlotPicker(MarkDirty);
         mainFlow.Controls.Add(mainPicker.Build());
         mainFlow.Controls.Add(Note(SplitNote(), 600));
         main.Controls.Add(mainFlow);
@@ -819,7 +828,7 @@ public sealed partial class SettingsPanel : UserControl
         var secondFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         secondEnabled = new FlatToggle { RowWidth = 600, Text = L("chk.secondEnabled") };
         secondFlow.Controls.Add(secondEnabled);
-        secondPicker = new SlotPicker();
+        secondPicker = new SlotPicker(MarkDirty);
         secondFlow.Controls.Add(secondPicker.Build());
         secondNote = Note(L("note.secondBar"), 560);
         secondFlow.Controls.Add(secondNote);
@@ -834,6 +843,7 @@ public sealed partial class SettingsPanel : UserControl
     /// <summary>All bar scroll speeds in one place.</summary>
     private Control BuildSpeedCard()
     {
+        speedAdvancedRows.Clear();
         // Each bar, and each half of a split bar, has its own speed; 0 = the same as the main speed.
         var speedCard = new FlatCard(L("speed.card"));
         var speedFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
@@ -848,16 +858,27 @@ public sealed partial class SettingsPanel : UserControl
             return box;
         }
         speedMainB = SpeedBox(); speedSecond = SpeedBox(); speedSecondB = SpeedBox(); speedMini = SpeedBox(); speedMiniB = SpeedBox(); speedMonitor = SpeedBox(); speedMonitorB = SpeedBox();
-        speedFlow.Controls.Add(Row(L("speed.mainB"), speedMainB, 340));
-        speedFlow.Controls.Add(Row(L("speed.second"), speedSecond, 340));
-        speedFlow.Controls.Add(Row(L("speed.secondB"), speedSecondB, 340));
-        speedFlow.Controls.Add(Row(L("speed.mini"), speedMini, 340));
-        speedFlow.Controls.Add(Row(L("speed.miniB"), speedMiniB, 340));
-        speedFlow.Controls.Add(Row(L("speed.monitors"), speedMonitor, 340));
-        speedFlow.Controls.Add(Row(L("speed.monitorsB"), speedMonitorB, 340));
+        speedAdvancedRows.Add(Row(L("speed.mainB"), speedMainB, 340));
+        speedAdvancedRows.Add(Row(L("speed.second"), speedSecond, 340));
+        speedAdvancedRows.Add(Row(L("speed.secondB"), speedSecondB, 340));
+        speedAdvancedRows.Add(Row(L("speed.mini"), speedMini, 340));
+        speedAdvancedRows.Add(Row(L("speed.miniB"), speedMiniB, 340));
+        speedAdvancedRows.Add(Row(L("speed.monitors"), speedMonitor, 340));
+        speedAdvancedRows.Add(Row(L("speed.monitorsB"), speedMonitorB, 340));
+        foreach (var row in speedAdvancedRows) speedFlow.Controls.Add(row);
         speedCard.Controls.Add(speedFlow);
         return speedCard;
 
+    }
+
+    // Disclosure only: hidden controls retain their original values and are still persisted.
+    private void ApplyUiComplexity()
+    {
+        if (uiComplexity is null || uiComplexity.IsDisposed) return;
+        var level = UiComplexity.Parse(UiComplexity.ToText(uiComplexity.SelectedIndex));
+        if (performanceAdvancedCard is { IsDisposed: false }) performanceAdvancedCard.Visible = level >= 1;
+        if (networkAdvancedRow is { IsDisposed: false }) networkAdvancedRow.Visible = level >= 2;
+        foreach (var row in speedAdvancedRows) if (!row.IsDisposed) row.Visible = level >= 1;
     }
 
     private Control BuildMonitors()
@@ -872,7 +893,7 @@ public sealed partial class SettingsPanel : UserControl
         {
             var s = others[i];
             var check = new FlatCheckBox { Text = Loc.T("fmt.monitor", Array.IndexOf(Screen.AllScreens, s) + 1, s.Bounds.Width, s.Bounds.Height) };
-            var picker = new SlotPicker();
+            var picker = new SlotPicker(MarkDirty);
             monitorFlow.Controls.Add(check);
             monitorFlow.Controls.Add(picker.Build());
             monitorRows.Add((s, check, picker));
@@ -1016,7 +1037,7 @@ public sealed partial class SettingsPanel : UserControl
         var miniFlow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         miniWeather = new FlatToggle { RowWidth = 600, Text = Loc.T("pk.show.a.bar.on") };
         miniFlow.Controls.Add(miniWeather);
-        miniPicker = new SlotPicker();
+        miniPicker = new SlotPicker(MarkDirty);
         miniFlow.Controls.Add(miniPicker.Build());
         miniW = new FlatNumber();
         miniW.Configure(200, 4000, 10);
@@ -1438,6 +1459,7 @@ public sealed partial class SettingsPanel : UserControl
         try
         {
             var c = host.Config;
+            archiveSuiteActivity.Checked = c.ArchiveSuiteActivity;
             workTopics = (c.TopicWatches ?? new()).Select(t => t.Clone()).ToList();
             RebuildTopics();
             LoadWidgetStudio();
@@ -1445,6 +1467,8 @@ public sealed partial class SettingsPanel : UserControl
             language.SelectSilently(Math.Max(0, langs.ToList().FindIndex(l => l.Code == Loc.Language)));
             perfMode.SelectSilently((int)PerformanceClassifier.ParseMode(c.PerformanceMode));
             networkCost.SelectSilently(c.NetworkCostMode == "metered" ? 1 : 0);
+            uiComplexity.SelectSilently(UiComplexity.Parse(c.UiComplexityMode));
+            ApplyUiComplexity();
             UpdatePerformanceInfo();
             refresh.SetValueSilently(c.RefreshIntervalSeconds);
             speedEdits.Clear();
@@ -1969,6 +1993,7 @@ public sealed partial class SettingsPanel : UserControl
     {
         var c = host.Config;
         c.WidgetProfiles = ReadWidgetStudio();
+        c.ArchiveSuiteActivity = archiveSuiteActivity.Checked;
         c.TopicWatches = workTopics.Select(t => t.Clone()).ToList();
         TopicWatch.EnsureStableIds(c.TopicWatches);
         var mutedKeywords = mutedNewsKeywords.Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
@@ -1976,6 +2001,7 @@ public sealed partial class SettingsPanel : UserControl
         c.Language = Loc.Available().ElementAtOrDefault(Math.Max(0, language.SelectedIndex)).Code ?? c.Language;
         c.PerformanceMode = PerformanceClassifier.ModeText((PerformanceMode)Math.Clamp(perfMode.SelectedIndex, 0, 3));
         c.NetworkCostMode = networkCost.SelectedIndex == 1 ? "metered" : "normal";
+        c.UiComplexityMode = UiComplexity.ToText(uiComplexity.SelectedIndex);
         c.NewsRefreshSeconds = refresh.Value;
         c.ScrollSpeed = ReadSpeed(speed, c.ScrollSpeed, false);
         c.MainSpeedB = ReadSpeed(speedMainB, c.MainSpeedB, true); c.SecondSpeed = ReadSpeed(speedSecond, c.SecondSpeed, true); c.SecondSpeedB = ReadSpeed(speedSecondB, c.SecondSpeedB, true);
@@ -2201,11 +2227,19 @@ public sealed partial class SettingsPanel : UserControl
         private List<BarSlot> choices = new();
         private BarSlots current = new(new BarSlot(SlotKind.News), null);
         private bool suppress;
+        private bool enabled = true;
+        private readonly Action changed;
+        private const string SwapDragFormat = "OpsisNewsCrawler.BarSlotSwap";
+        private bool? activeDrag;
+        private readonly FlatButton swap = new() { Text = Loc.T("pk.swap.halves") };
 
-        public SlotPicker()
+        public SlotPicker(Action changed)
         {
+            this.changed = changed;
             a.SelectedIndexChanged += (_, _) => Read();
             b.SelectedIndexChanged += (_, _) => Read();
+            swap.AccessibleName = swap.Text;
+            swap.Click += (_, _) => Swap();
         }
 
         public BarSlots Get() => current;
@@ -2216,13 +2250,66 @@ public sealed partial class SettingsPanel : UserControl
             Apply();
         }
 
-        public void SetEnabled(bool on) => a.Enabled = b.Enabled = on;
+        public void SetEnabled(bool on)
+        {
+            enabled = on;
+            a.Enabled = b.Enabled = on;
+            UpdateSwap();
+        }
+
+        private void UpdateSwap() => swap.Enabled = enabled && choices.Count > 0 && current.B is not null;
+
+        private void Swap()
+        {
+            if (!swap.Enabled) return;
+            var reordered = current.SwapHalves();
+            if (reordered == current) return;
+            Set(reordered);
+            changed();
+        }
+
+        // The labels act as drag handles; dropdown interactions remain untouched.
+        private void EnableDrag(Control row, bool first)
+        {
+            var label = row.Controls.OfType<Label>().FirstOrDefault();
+            if (label is null) return;
+            label.AllowDrop = true;
+            Point? start = null;
+            label.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left && swap.Enabled) start = e.Location; };
+            label.MouseUp += (_, _) => start = null;
+            label.MouseMove += (_, e) =>
+            {
+                if (start is not { } p || e.Button != MouseButtons.Left || !swap.Enabled) return;
+                var size = SystemInformation.DragSize;
+                if (new Rectangle(p.X - size.Width / 2, p.Y - size.Height / 2, size.Width, size.Height).Contains(e.Location)) return;
+                start = null;
+                activeDrag = first;
+                try
+                {
+                    var data = new DataObject();
+                    data.SetData(SwapDragFormat, false, "swap");
+                    label.DoDragDrop(data, DragDropEffects.Move);
+                }
+                finally { activeDrag = null; }
+            };
+            bool CanDrop(DragEventArgs e) => swap.Enabled && activeDrag is { } origin && origin != first &&
+                e.Data?.GetDataPresent(SwapDragFormat, false) == true;
+            label.DragEnter += (_, e) => e.Effect = CanDrop(e) ? DragDropEffects.Move : DragDropEffects.None;
+            label.DragOver += (_, e) => e.Effect = CanDrop(e) ? DragDropEffects.Move : DragDropEffects.None;
+            label.DragDrop += (_, e) => { if (CanDrop(e)) Swap(); };
+        }
 
         public Control Build()
         {
             var box = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-            box.Controls.Add(Row(Loc.T("pk.content.or.left.half"), a, 260));
-            box.Controls.Add(Row(Loc.T("pk.right.half.split.in"), b, 260));
+            var left = Row(Loc.T("pk.content.or.left.half"), a, 260);
+            var right = Row(Loc.T("pk.right.half.split.in"), b, 260);
+            EnableDrag(left, true);
+            EnableDrag(right, false);
+            box.Controls.Add(left);
+            box.Controls.Add(right);
+            box.Controls.Add(swap);
+            UpdateSwap();
             return box;
         }
 
@@ -2269,6 +2356,7 @@ public sealed partial class SettingsPanel : UserControl
                 b.SelectSilently(current.B is { } second ? IndexOf(second) + 1 : 0);
             }
             finally { suppress = false; }
+            UpdateSwap();
         }
 
         private void Read()
@@ -2278,6 +2366,7 @@ public sealed partial class SettingsPanel : UserControl
             BarSlot? second = b.SelectedIndex > 0 ? choices[Math.Clamp(b.SelectedIndex - 1, 0, choices.Count - 1)] : null;
             if (second is { } s && s == first) second = null;
             current = new BarSlots(first, second);
+            UpdateSwap();
         }
     }
 

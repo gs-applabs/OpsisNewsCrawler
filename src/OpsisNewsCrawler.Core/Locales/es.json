@@ -772,5 +772,40 @@
   "ai.gatewayToken": "Token local",
   "ai.gatewayInvalid": "Introduzca el puerto y el token local de 64 caracteres que muestra Kombos.",
   "ai.noGateway": "Active la pasarela local en los ajustes de Kombos, genere un token, péguelo arriba y pulse «Conectar».",
+  "ai.gatewayCheck": "Comprobar conexión",
+  "ai.gatewayChecking": "Comprobando la pasarela local…",
+  "ai.gatewayCheckOk": "La pasarela local anuncia la ruta seleccionada. No se verifica la disponibilidad del proveedor.",
+  "ai.gatewayCheckFail": "Pasarela local o ruta seleccionada no disponible.",
+  "ai.gatewaySave": "Conectar",
+  "ai.privacyGateway": "Solo Enviar transmite la pregunta; los precios y la cartera requieren consentimiento. La comprobación solicita solo metadatos de ruta locales. El token cifrado no se exporta.",
+  "ai.settingsWriteFailed": "El envío se desactiva hasta guardar correctamente los ajustes.",
   "ai.gatewayRouteNotice": "kombos-auto puede usar proveedores de pago. kombos-local requiere un modelo local y no debe recurrir a un proveedor externo."
+,
+  "pk.swap.halves": "Intercambiar mitades de la barra"
+,
+  "p2.presets.title": "Preajustes de apariencia",
+  "p2.presets.focus": "Enfoque",
+  "p2.presets.broadcast": "Emisión",
+  "p2.presets.accessible": "Alto contraste"
+,
+  "p2.ui.level": "Nivel de ajustes",
+  "p2.ui.simple": "Simple",
+  "p2.ui.advanced": "Avanzado",
+  "p2.ui.expert": "Experto"
+,
+  "p2.activity.archive": "Guardar historial local de actividad",
+  "p2.activity.archive.note": "Desactivado por defecto. Guarda localmente hasta 500 eventos sin resúmenes ni telemetría. Al desactivarlo se elimina este historial."
+,
+  "p2.activity.all": "Todos los tipos",
+  "p2.activity.news": "Noticias",
+  "p2.activity.breaking": "Última hora",
+  "p2.activity.market": "Mercados",
+  "p2.activity.weather": "Tiempo",
+  "p2.activity.hazard": "Riesgos",
+  "p2.activity.calendar": "Calendario",
+  "p2.activity.any": "Todas las fechas",
+  "p2.activity.today": "Hoy",
+  "p2.activity.week": "7 días",
+  "p2.activity.month": "30 días",
+  "p2.activity.export": "Exportar JSON"
 }

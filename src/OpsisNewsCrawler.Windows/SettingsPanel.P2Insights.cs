@@ -10,6 +10,7 @@ public sealed partial class SettingsPanel
     private FlatList topicList = null!;
     private FlatText topicName = null!, topicTerms = null!, topicRegion = null!;
     private Label topicStatus = null!;
+    private FlatToggle archiveSuiteActivity = null!;
 
     private Control BuildP2Insights()
     {
@@ -85,7 +86,11 @@ public sealed partial class SettingsPanel
         transientControls.Add(open);
         open.SetPrimary(true);
         open.Click += (_,_) => {FlushPendingChanges(); using var form=new P2InsightsForm(host);form.ShowDialog(this);};
-        insightFlow.Controls.Add(open); insights.Controls.Add(insightFlow); flow.Controls.Add(insights);
+        insightFlow.Controls.Add(open);
+        archiveSuiteActivity = new FlatToggle { RowWidth = 600, Text = L("p2.activity.archive") };
+        insightFlow.Controls.Add(archiveSuiteActivity);
+        insightFlow.Controls.Add(Note(L("p2.activity.archive.note"), 700));
+        insights.Controls.Add(insightFlow); flow.Controls.Add(insights);
         return page;
     }
 

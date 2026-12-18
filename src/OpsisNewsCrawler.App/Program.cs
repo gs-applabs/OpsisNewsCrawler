@@ -5,6 +5,13 @@ namespace OpsisNewsCrawler.App;
 
 internal static class Program
 {
+    private const string IntroGateName = @"Local\OpsisNewsCrawler.InstallerIntro";
+    private static bool AcquireIntroGate(Mutex gate, TimeSpan wait)
+    {
+        try { return gate.WaitOne(wait); }
+        catch (AbandonedMutexException) { return true; }
+    }
+
     // WinForms, the clipboard, drag and drop and WebView2 (live preview) all need a single-threaded apartment.
     [STAThread]
     private static int Main(string[] args)
@@ -15,9 +22,17 @@ internal static class Program
         // Started by the installer's last page only: plays the family intro and ends. Before any settings, registry or single-instance work.
         if (args.Length > 0 && args[0] == "--installer-intro")
         {
-            ApplicationConfiguration.Initialize();
-            Application.Run(new InstallerIntro(args.Length > 1 ? args[1] : "english"));
-            return 0;
+            using var introGate = new Mutex(false, IntroGateName);
+            if (!AcquireIntroGate(introGate, TimeSpan.Zero)) return 0;
+            try
+            {
+                if (Mutex.TryOpenExisting("OpsisNewsCrawler.SingleInstance", out var running))
+                { running.Dispose(); return 0; }
+                ApplicationConfiguration.Initialize();
+                Application.Run(new InstallerIntro(args.Length > 1 ? args[1] : "english"));
+                return 0;
+            }
+            finally { introGate.ReleaseMutex(); }
         }
         if (Array.IndexOf(args, "--make-icon") is >= 0 and var iconAt && iconAt + 1 < args.Length)
         {
@@ -205,7 +220,15 @@ internal static class Program
         var mutexName = configArgAt >= 0 && configArgAt + 1 < args.Length
             ? "OpsisNewsCrawler.SingleInstance." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(args[configArgAt + 1]).ToLowerInvariant())))[..16]
             : "OpsisNewsCrawler.SingleInstance";
-        using var singleInstance = new Mutex(true, mutexName, out var createdNew);
+        // Serialize the default launch with setup playback; separate diagnostic profiles stay independent.
+        using var introGateForStartup = new Mutex(false, IntroGateName);
+        bool introGateHeld = configArgAt < 0 && AcquireIntroGate(introGateForStartup, TimeSpan.FromSeconds(30));
+        if (configArgAt < 0 && !introGateHeld) return 1;
+        Mutex singleInstance;
+        bool createdNew;
+        try { singleInstance = new Mutex(true, mutexName, out createdNew); }
+        finally { if (introGateHeld) introGateForStartup.ReleaseMutex(); }
+        using var instanceLease = singleInstance;
         if (!createdNew)
         {
             // The default instance may be the plugin inside Opsis or an earlier start: say so instead of doing nothing.

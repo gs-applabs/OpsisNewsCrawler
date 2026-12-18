@@ -41,13 +41,18 @@ jobs:
           if ([Reflection.AssemblyName]::GetAssemblyName($contract).Version.ToString() -ne '1.0.0.0') {
             throw 'P3 shared plugin contract must be 1.0.0.0'
           }
-      - name: Verify shared Opsis.UI 0.6.1 identity
+      - name: Verify exact shared Opsis.UI candidate identity (no release promotion)
         shell: pwsh
         run: |
           $ui = (Resolve-Path 'publish-plugin/Opsis.UI.dll').Path
           $assembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
           $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
-          if ($assembly -ne '0.1.0.0' -or $file -ne '0.6.1.0') { throw "UI6 mismatch $assembly / $file" }
+          if ($assembly -ne '0.1.0.0' -or $file -ne '0.7.0.0') { throw "UI candidate mismatch $assembly / $file" }
+          $expected = '84fa9cb89627af87c28f467403c48f24ec43db8c8d0aca319652470b4f914737'
+          foreach ($candidate in @($ui, (Resolve-Path 'libs/Opsis.UI.dll').Path)) {
+            if ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Exact OPSIS.UI candidate hash mismatch' }
+          }
+          Write-Host 'Candidate ABI 0.1.0.0 / UI 0.7.0.0 verified; not production approval.'
       - name: Package exact host-owned plugin ZIP
         shell: powershell
         run: ./tools/package-plugin.ps1 -PluginFolder publish-plugin -OutputZip plugin-package/NewsCrawler-Plugin.zip

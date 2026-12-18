@@ -89,6 +89,8 @@ internal sealed class ArticlePreviewForm : Form
         body = newItem.Summary is { Length: > 0 } s && !s.StartsWith(newItem.Title, StringComparison.OrdinalIgnoreCase) ? s : "";
         // why the program thinks this is urgent ("3 sources in 4 min · official warning")
         if (newItem.Why is { Length: > 0 } why) body = Loc.T("why.prefix", why) + (body.Length > 0 ? "\n" + body : "");
+        var evidence = ArticleEvidenceFormatter.Summary(newItem, Loc.IsGreek);
+        if (evidence.Length > 0) body = evidence + (body.Length > 0 ? "\n" + body : "");
 
         if (!string.IsNullOrEmpty(newItem.ImageUrl))
         {

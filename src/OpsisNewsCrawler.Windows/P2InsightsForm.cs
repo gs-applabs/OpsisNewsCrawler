@@ -51,6 +51,10 @@ public sealed class P2InsightsForm : Form
     private readonly FlatButton mediaPlaylist = new();
     private readonly FlatButton refresh = new();
     private readonly FlatComboBox clusterFilter = new() { Width=250 };
+    private readonly FlatComboBox activityKind = new() { Width=180 }, activityRange = new() { Width=180 };
+    private readonly FlatButton exportActivity = new();
+    private IReadOnlyList<TimelineLine> displayedActivity = Array.Empty<TimelineLine>();
+    private static readonly string[] ActivityKinds = { "", "News", "Breaking", "Market", "Weather", "Hazard", "Calendar" };
     private readonly List<StoryCluster> displayedClusters = new();
     private readonly FlatText searchBox = new() { Width=220 };
     private readonly FlatButton storyTimeline = new();
@@ -141,6 +145,15 @@ public sealed class P2InsightsForm : Form
         bar.WrapContents=true;
         bar.Height=105;
         bar.Controls.Add(clusterFilter);bar.Controls.Add(refresh);bar.Controls.Add(export);
+        activityKind.SetItems(new[]{"all","news","breaking","market","weather","hazard","calendar"}.Select(k=>Loc.T("p2.activity."+k)),0);
+        activityRange.SetItems(new[]{"any","today","week","month"}.Select(k=>Loc.T("p2.activity."+k)),0);
+        activityKind.AccessibleName=Loc.T("p2.activity.all");
+        activityRange.AccessibleName=Loc.T("p2.activity.any");
+        activityKind.SelectedIndexChanged+=(_,_)=>Reload();
+        activityRange.SelectedIndexChanged+=(_,_)=>Reload();
+        exportActivity.Text=Loc.T("p2.activity.export");
+        exportActivity.Click+=(_,_)=>ExportActivity();
+        bar.Controls.Add(activityKind);bar.Controls.Add(activityRange);bar.Controls.Add(exportActivity);
         evidence.Text=Loc.IsGreek?"Σύγκριση πηγών":"Compare sources";
         evidence.Click+=(_,_)=>CompareSelectedStory();
         newTransaction.Text=Loc.IsGreek?"Νέα συναλλαγή":"Add trade";
@@ -199,6 +212,8 @@ public sealed class P2InsightsForm : Form
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
+        displayedActivity=Array.Empty<TimelineLine>();
+        activityKind.Visible=activityRange.Visible=exportActivity.Visible=views.SelectedIndex==0;
         foreach(var control in new Control[]{calendarRange,calendarImpact,calendarCountry,calendarCategory,relatedCalendarNews,onlineCalendar,eurostatCalendar,corporateCalendar,officialAnnouncements,calendarAuto,backupCalendar})
             control.Visible=views.SelectedIndex==4;
         importCalendar.Visible=exportCalendar.Visible=views.SelectedIndex==4;
@@ -265,9 +280,15 @@ public sealed class P2InsightsForm : Form
                 }
                 break;
             default:
-                var events=SuiteEventHub.Snapshot().Select(e=>
-                    new TimelineEvent(e.Key,e.Title,e.Kind.ToString(),e.At,e.HistoricalYear,e.Origin,e.Url));
-                foreach(var line in SuiteTimeline.Build(news,events,200))
+                var events=host.ActivitySnapshot();
+                var now=DateTimeOffset.Now;
+                DateTimeOffset? since=activityRange.SelectedIndex switch
+                {
+                    1 => new DateTimeOffset(now.Date), 2 => now.AddDays(-7), 3 => now.AddDays(-30), _ => null
+                };
+                displayedActivity=SuiteTimeline.Build(news,events,500,
+                    ActivityKinds[Math.Clamp(activityKind.SelectedIndex,0,ActivityKinds.Length-1)],since);
+                foreach(var line in displayedActivity)
                     visible.Add((line.Title,
                         $"{(line.HistoricalYear is { } y ? y.ToString()+" · " : "")}{line.Category} · {line.Source} · {line.At:dd/MM HH:mm}",line.Url));
                 break;
@@ -383,6 +404,20 @@ public sealed class P2InsightsForm : Form
         var title=weekly?(Loc.IsGreek?"Εβδομαδιαία σύνοψη":"Weekly digest")
             :(Loc.IsGreek?"Ημερήσια σύνοψη":"Daily digest");
         return title+(digestScope.SelectedIndex==1?(Loc.IsGreek?" · Θέματα παρακολούθησης":" · Watched topics"):"");
+    }
+
+    private void ExportActivity()
+    {
+        if(views.SelectedIndex!=0)return;
+        using var save=new SaveFileDialog { Title=Loc.T("p2.activity.export"), Filter="JSON (*.json)|*.json", DefaultExt="json", FileName="OpsisCrawler-activity.json" };
+        if(save.ShowDialog(this)!=DialogResult.OK)return;
+        try
+        {
+            SafeFile.WriteAllText(save.FileName,System.Text.Json.JsonSerializer.Serialize(displayedActivity,new System.Text.Json.JsonSerializerOptions { WriteIndented=true }));
+            summary.Text=save.FileName;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Error); }
     }
 
     private void ExportDigest()

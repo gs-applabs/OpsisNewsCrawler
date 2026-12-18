@@ -772,5 +772,40 @@
   "ai.gatewayToken": "Local token",
   "ai.gatewayInvalid": "Enter the port and the 64-character local token shown in Kombos.",
   "ai.noGateway": "Turn on the local gateway in Kombos settings, generate a token, paste it above and press \"Connect\".",
+  "ai.gatewayCheck": "Check connection",
+  "ai.gatewayChecking": "Checking local gateway…",
+  "ai.gatewayCheckOk": "Local gateway advertises the selected route. This does not verify provider availability.",
+  "ai.gatewayCheckFail": "Local gateway or selected route unavailable.",
+  "ai.gatewaySave": "Connect",
+  "ai.privacyGateway": "Only Send transmits the question; prices and portfolio require consent. Check connection requests local route metadata only. The encrypted token is not exported.",
+  "ai.settingsWriteFailed": "Sending is disabled until settings are saved successfully.",
   "ai.gatewayRouteNotice": "kombos-auto may use paid providers. kombos-local requires a local model and must not fall back to a provider."
+,
+  "pk.swap.halves": "Swap bar halves"
+,
+  "p2.presets.title": "Appearance presets",
+  "p2.presets.focus": "Focus",
+  "p2.presets.broadcast": "Broadcast",
+  "p2.presets.accessible": "High contrast"
+,
+  "p2.ui.level": "Settings complexity",
+  "p2.ui.simple": "Simple",
+  "p2.ui.advanced": "Advanced",
+  "p2.ui.expert": "Expert"
+,
+  "p2.activity.archive": "Keep local activity history",
+  "p2.activity.archive.note": "Off by default. Stores up to 500 suite events locally, without summaries or telemetry. Turning it off removes this generated history."
+,
+  "p2.activity.all": "All types",
+  "p2.activity.news": "News",
+  "p2.activity.breaking": "Breaking",
+  "p2.activity.market": "Markets",
+  "p2.activity.weather": "Weather",
+  "p2.activity.hazard": "Hazards",
+  "p2.activity.calendar": "Calendar",
+  "p2.activity.any": "All dates",
+  "p2.activity.today": "Today",
+  "p2.activity.week": "7 days",
+  "p2.activity.month": "30 days",
+  "p2.activity.export": "Export JSON"
 }

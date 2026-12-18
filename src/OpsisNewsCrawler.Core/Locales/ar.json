@@ -772,5 +772,40 @@
   "ai.gatewayToken": "الرمز المحلي",
   "ai.gatewayInvalid": "أدخل المنفذ والرمز المحلي المكوّن من 64 حرفًا الظاهر في Kombos.",
   "ai.noGateway": "شغّل البوابة المحلية من إعدادات Kombos وأنشئ رمزًا ثم ألصقه أعلاه واضغط «ربط».",
+  "ai.gatewayCheck": "تحقق من الاتصال",
+  "ai.gatewayChecking": "جارٍ التحقق من البوابة المحلية…",
+  "ai.gatewayCheckOk": "تعلن البوابة المحلية المسار المحدد. لم يُتحقق من توفر المزود.",
+  "ai.gatewayCheckFail": "البوابة المحلية أو المسار المحدد غير متاح.",
+  "ai.gatewaySave": "ربط",
+  "ai.privacyGateway": "زر الإرسال وحده يرسل السؤال؛ تتطلب الأسعار والمحفظة موافقة. يطلب فحص الاتصال بيانات المسار المحلية فقط. لا يُصدَّر الرمز المشفّر.",
+  "ai.settingsWriteFailed": "الإرسال معطّل حتى حفظ الإعدادات بنجاح.",
   "ai.gatewayRouteNotice": "قد يستخدم kombos-auto مزودين مدفوعي الأجر. يتطلب kombos-local نموذجًا محليًا ولا يجوز له الرجوع إلى مزود خارجي."
+,
+  "pk.swap.halves": "تبديل نصفي الشريط"
+,
+  "p2.presets.title": "إعدادات المظهر المسبقة",
+  "p2.presets.focus": "التركيز",
+  "p2.presets.broadcast": "البث",
+  "p2.presets.accessible": "تباين عالٍ"
+,
+  "p2.ui.level": "مستوى الإعدادات",
+  "p2.ui.simple": "بسيط",
+  "p2.ui.advanced": "متقدم",
+  "p2.ui.expert": "خبير"
+,
+  "p2.activity.archive": "حفظ سجل النشاط المحلي",
+  "p2.activity.archive.note": "معطّل افتراضيًا. يحفظ محليًا حتى 500 حدث دون ملخصات أو قياس عن بُعد. يؤدي إيقافه إلى إزالة هذا السجل."
+,
+  "p2.activity.all": "كل الأنواع",
+  "p2.activity.news": "الأخبار",
+  "p2.activity.breaking": "عاجل",
+  "p2.activity.market": "الأسواق",
+  "p2.activity.weather": "الطقس",
+  "p2.activity.hazard": "المخاطر",
+  "p2.activity.calendar": "التقويم",
+  "p2.activity.any": "كل التواريخ",
+  "p2.activity.today": "اليوم",
+  "p2.activity.week": "7 أيام",
+  "p2.activity.month": "30 يومًا",
+  "p2.activity.export": "تصدير JSON"
 }

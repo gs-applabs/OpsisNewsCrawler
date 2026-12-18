@@ -772,5 +772,40 @@
   "ai.gatewayToken": "Token locale",
   "ai.gatewayInvalid": "Inserisci la porta e il token locale di 64 caratteri mostrato in Kombos.",
   "ai.noGateway": "Attiva il gateway locale nelle impostazioni di Kombos, genera un token, incollalo sopra e premi «Collega».",
+  "ai.gatewayCheck": "Verifica connessione",
+  "ai.gatewayChecking": "Verifica del gateway locale…",
+  "ai.gatewayCheckOk": "Il gateway locale annuncia il percorso selezionato. La disponibilità del fornitore non è verificata.",
+  "ai.gatewayCheckFail": "Gateway locale o percorso selezionato non disponibile.",
+  "ai.gatewaySave": "Connetti",
+  "ai.privacyGateway": "Solo Invia trasmette la domanda; prezzi e portafoglio richiedono il consenso. La verifica richiede solo metadati locali del percorso. Il token cifrato non viene esportato.",
+  "ai.settingsWriteFailed": "L’invio è disattivato finché le impostazioni non vengono salvate.",
   "ai.gatewayRouteNotice": "kombos-auto può usare fornitori a pagamento. kombos-local richiede un modello locale e non deve ricorrere a un fornitore esterno."
+,
+  "pk.swap.halves": "Scambia le due metà della barra"
+,
+  "p2.presets.title": "Preimpostazioni aspetto",
+  "p2.presets.focus": "Concentrazione",
+  "p2.presets.broadcast": "Trasmissione",
+  "p2.presets.accessible": "Contrasto elevato"
+,
+  "p2.ui.level": "Livello delle impostazioni",
+  "p2.ui.simple": "Semplice",
+  "p2.ui.advanced": "Avanzato",
+  "p2.ui.expert": "Esperto"
+,
+  "p2.activity.archive": "Conserva la cronologia locale delle attività",
+  "p2.activity.archive.note": "Disattivato per impostazione predefinita. Conserva localmente fino a 500 eventi, senza riepiloghi o telemetria. Disattivandolo si elimina questa cronologia."
+,
+  "p2.activity.all": "Tutti i tipi",
+  "p2.activity.news": "Notizie",
+  "p2.activity.breaking": "Ultim’ora",
+  "p2.activity.market": "Mercati",
+  "p2.activity.weather": "Meteo",
+  "p2.activity.hazard": "Rischi",
+  "p2.activity.calendar": "Calendario",
+  "p2.activity.any": "Tutte le date",
+  "p2.activity.today": "Oggi",
+  "p2.activity.week": "7 giorni",
+  "p2.activity.month": "30 giorni",
+  "p2.activity.export": "Esporta JSON"
 }

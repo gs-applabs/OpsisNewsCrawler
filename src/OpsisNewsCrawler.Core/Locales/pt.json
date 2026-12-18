@@ -772,5 +772,40 @@
   "ai.gatewayToken": "Token local",
   "ai.gatewayInvalid": "Introduza a porta e o token local de 64 caracteres mostrado no Kombos.",
   "ai.noGateway": "Ative o gateway local nas definições do Kombos, gere um token, cole-o acima e prima «Ligar».",
+  "ai.gatewayCheck": "Verificar ligação",
+  "ai.gatewayChecking": "A verificar a passagem local…",
+  "ai.gatewayCheckOk": "A passagem local anuncia a rota selecionada. A disponibilidade do fornecedor não foi verificada.",
+  "ai.gatewayCheckFail": "Passagem local ou rota selecionada indisponível.",
+  "ai.gatewaySave": "Ligar",
+  "ai.privacyGateway": "Só Enviar transmite a pergunta; preços e carteira exigem consentimento. A verificação solicita apenas metadados locais da rota. O token cifrado não é exportado.",
+  "ai.settingsWriteFailed": "O envio fica desativado até as definições serem guardadas com sucesso.",
   "ai.gatewayRouteNotice": "kombos-auto pode usar fornecedores pagos. kombos-local exige um modelo local, sem recorrer a um fornecedor externo."
+,
+  "pk.swap.halves": "Trocar as metades da barra"
+,
+  "p2.presets.title": "Predefinições de aparência",
+  "p2.presets.focus": "Foco",
+  "p2.presets.broadcast": "Transmissão",
+  "p2.presets.accessible": "Alto contraste"
+,
+  "p2.ui.level": "Nível das definições",
+  "p2.ui.simple": "Simples",
+  "p2.ui.advanced": "Avançado",
+  "p2.ui.expert": "Especialista"
+,
+  "p2.activity.archive": "Guardar histórico local de atividade",
+  "p2.activity.archive.note": "Desativado por predefinição. Guarda localmente até 500 eventos, sem resumos ou telemetria. A desativação remove este histórico."
+,
+  "p2.activity.all": "Todos os tipos",
+  "p2.activity.news": "Notícias",
+  "p2.activity.breaking": "Última hora",
+  "p2.activity.market": "Mercados",
+  "p2.activity.weather": "Tempo",
+  "p2.activity.hazard": "Riscos",
+  "p2.activity.calendar": "Calendário",
+  "p2.activity.any": "Todas as datas",
+  "p2.activity.today": "Hoje",
+  "p2.activity.week": "7 dias",
+  "p2.activity.month": "30 dias",
+  "p2.activity.export": "Exportar JSON"
 }

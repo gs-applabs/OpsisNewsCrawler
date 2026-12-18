@@ -772,5 +772,40 @@
   "ai.gatewayToken": "Lokales Token",
   "ai.gatewayInvalid": "Geben Sie den Port und das in Kombos angezeigte lokale Token mit 64 Zeichen ein.",
   "ai.noGateway": "Aktivieren Sie das lokale Gateway in den Kombos-Einstellungen, erzeugen Sie ein Token, fügen Sie es oben ein und klicken Sie auf „Verbinden“.",
+  "ai.gatewayCheck": "Verbindung prüfen",
+  "ai.gatewayChecking": "Lokales Gateway wird geprüft…",
+  "ai.gatewayCheckOk": "Das lokale Gateway meldet die gewählte Route. Die Verfügbarkeit des Anbieters ist nicht geprüft.",
+  "ai.gatewayCheckFail": "Lokales Gateway oder gewählte Route nicht verfügbar.",
+  "ai.gatewaySave": "Verbinden",
+  "ai.privacyGateway": "Nur Senden überträgt die Frage; Kurse und Portfolio erfordern Zustimmung. Die Verbindungsprüfung fragt nur lokale Routenmetadaten ab. Das verschlüsselte Token wird nicht exportiert.",
+  "ai.settingsWriteFailed": "Senden ist bis zum erfolgreichen Speichern der Einstellungen deaktiviert.",
   "ai.gatewayRouteNotice": "kombos-auto kann kostenpflichtige Anbieter verwenden. kombos-local erfordert ein lokales Modell und darf nicht auf einen Anbieter ausweichen."
+,
+  "pk.swap.halves": "Leistenhälften tauschen"
+,
+  "p2.presets.title": "Darstellungsvorgaben",
+  "p2.presets.focus": "Fokus",
+  "p2.presets.broadcast": "Übertragung",
+  "p2.presets.accessible": "Hoher Kontrast"
+,
+  "p2.ui.level": "Einstellungsumfang",
+  "p2.ui.simple": "Einfach",
+  "p2.ui.advanced": "Erweitert",
+  "p2.ui.expert": "Experte"
+,
+  "p2.activity.archive": "Lokalen Aktivitätsverlauf speichern",
+  "p2.activity.archive.note": "Standardmäßig aus. Speichert lokal bis zu 500 Suite-Ereignisse ohne Zusammenfassungen oder Telemetrie. Beim Ausschalten wird dieser Verlauf entfernt."
+,
+  "p2.activity.all": "Alle Typen",
+  "p2.activity.news": "Nachrichten",
+  "p2.activity.breaking": "Eilmeldungen",
+  "p2.activity.market": "Märkte",
+  "p2.activity.weather": "Wetter",
+  "p2.activity.hazard": "Gefahren",
+  "p2.activity.calendar": "Kalender",
+  "p2.activity.any": "Alle Daten",
+  "p2.activity.today": "Heute",
+  "p2.activity.week": "7 Tage",
+  "p2.activity.month": "30 Tage",
+  "p2.activity.export": "JSON exportieren"
 }

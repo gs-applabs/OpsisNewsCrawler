@@ -81,7 +81,35 @@ public sealed partial class SettingsPanel
         themeNote = Note("", 640);
         flow.Controls.Add(themeNote);
         flow.Controls.Add(BuildTextAndSize());
+
+        var presetsCard = new FlatCard(L("p2.presets.title"));
+        var presetsRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
+        foreach (var preset in VisualPresetPolicy.All)
+        {
+            var button = new FlatButton { Text = L("p2.presets." + preset.Key) };
+            button.AccessibleName = button.Text;
+            button.Click += (_, _) => ApplyVisualPreset(preset);
+            transientControls.Add(button);
+            presetsRow.Controls.Add(button);
+        }
+        presetsCard.Controls.Add(presetsRow);
+        flow.Controls.Add(presetsCard);
         return page;
+    }
+
+    private void ApplyVisualPreset(VisualPreset selected)
+    {
+        if (loading) return;
+        // Hosted mode must never replace the parent application's theme.
+        if (!HostThemeLocked && !host.HostedByOpsis) themeMode.SelectSilently(ThemeIndex(selected.ThemeName));
+        barBackdrop.SelectSilently(selected.Backdrop == "blur" ? 1 : selected.Backdrop == "gradient" ? 2 : 0);
+        opacity.Value = selected.Opacity;
+        opacityLabel.Text = $"{selected.Opacity} %";
+        edgeFade.Checked = selected.EdgeFade;
+        textShadow.Checked = selected.Shadow;
+        textColorMode.SelectSilently(selected.AutoText ? 0 : 1);
+        UpdatePreview();
+        MarkDirty();
     }
 
     // ---- "History flow": the text feeds that plugins register (for example "On this day") ----------------------------------------------------

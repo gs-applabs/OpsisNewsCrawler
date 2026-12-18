@@ -772,5 +772,40 @@
   "ai.gatewayToken": "本地令牌",
   "ai.gatewayInvalid": "请输入端口和 Kombos 中显示的 64 个字符的本地令牌。",
   "ai.noGateway": "在 Kombos 设置中开启本地网关，生成令牌，粘贴到上方并点击“连接”。",
+  "ai.gatewayCheck": "检查连接",
+  "ai.gatewayChecking": "正在检查本地网关…",
+  "ai.gatewayCheckOk": "本地网关公布了所选路由。尚未验证提供商是否可用。",
+  "ai.gatewayCheckFail": "本地网关或所选路由不可用。",
+  "ai.gatewaySave": "连接",
+  "ai.privacyGateway": "只有点击发送才会传送问题；价格和持仓需要同意。连接检查仅请求本地路由元数据。加密令牌不会被导出。",
+  "ai.settingsWriteFailed": "设置成功保存之前，发送功能已停用。",
   "ai.gatewayRouteNotice": "kombos-auto 可能使用付费服务商。kombos-local 要求使用本地模型，不得回退到外部服务商。"
+,
+  "pk.swap.halves": "交换栏的左右两部分"
+,
+  "p2.presets.title": "外观预设",
+  "p2.presets.focus": "专注",
+  "p2.presets.broadcast": "广播",
+  "p2.presets.accessible": "高对比度"
+,
+  "p2.ui.level": "设置级别",
+  "p2.ui.simple": "简单",
+  "p2.ui.advanced": "高级",
+  "p2.ui.expert": "专家"
+,
+  "p2.activity.archive": "保留本地活动历史记录",
+  "p2.activity.archive.note": "默认关闭。在本地保存最多 500 条套件事件，不含摘要或遥测数据。关闭后会删除此历史记录。"
+,
+  "p2.activity.all": "所有类型",
+  "p2.activity.news": "新闻",
+  "p2.activity.breaking": "突发新闻",
+  "p2.activity.market": "市场",
+  "p2.activity.weather": "天气",
+  "p2.activity.hazard": "灾害",
+  "p2.activity.calendar": "日历",
+  "p2.activity.any": "所有日期",
+  "p2.activity.today": "今天",
+  "p2.activity.week": "7 天",
+  "p2.activity.month": "30 天",
+  "p2.activity.export": "导出 JSON"
 }

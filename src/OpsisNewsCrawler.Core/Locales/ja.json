@@ -772,5 +772,40 @@
   "ai.gatewayToken": "ローカルトークン",
   "ai.gatewayInvalid": "ポートと、Kombos に表示される 64 文字のローカルトークンを入力してください。",
   "ai.noGateway": "Kombos の設定でローカルゲートウェイを有効にし、トークンを作成して上に貼り付け、「接続」を押してください。",
+  "ai.gatewayCheck": "接続を確認",
+  "ai.gatewayChecking": "ローカルゲートウェイを確認中…",
+  "ai.gatewayCheckOk": "ローカルゲートウェイは選択したルートを提示しています。プロバイダーの可用性は未確認です。",
+  "ai.gatewayCheckFail": "ローカルゲートウェイまたは選択したルートを利用できません。",
+  "ai.gatewaySave": "接続",
+  "ai.privacyGateway": "質問は送信ボタンでのみ送信され、価格とポートフォリオには同意が必要です。接続確認はローカルルートのメタデータのみ取得します。暗号化トークンはエクスポートされません。",
+  "ai.settingsWriteFailed": "設定が正常に保存されるまで送信できません。",
   "ai.gatewayRouteNotice": "kombos-auto は有料プロバイダーを利用する場合があります。kombos-local はローカルモデルが必要で、外部プロバイダーへ切り替えてはいけません。"
+,
+  "pk.swap.halves": "バーの左右を入れ替える"
+,
+  "p2.presets.title": "外観プリセット",
+  "p2.presets.focus": "集中",
+  "p2.presets.broadcast": "放送",
+  "p2.presets.accessible": "ハイコントラスト"
+,
+  "p2.ui.level": "設定レベル",
+  "p2.ui.simple": "シンプル",
+  "p2.ui.advanced": "詳細",
+  "p2.ui.expert": "エキスパート"
+,
+  "p2.activity.archive": "ローカルのアクティビティ履歴を保存",
+  "p2.activity.archive.note": "既定では無効です。要約やテレメトリなしで最大500件のイベントをローカルに保存します。無効にするとこの履歴が削除されます。"
+,
+  "p2.activity.all": "すべての種類",
+  "p2.activity.news": "ニュース",
+  "p2.activity.breaking": "速報",
+  "p2.activity.market": "市場",
+  "p2.activity.weather": "天気",
+  "p2.activity.hazard": "災害",
+  "p2.activity.calendar": "カレンダー",
+  "p2.activity.any": "すべての日付",
+  "p2.activity.today": "今日",
+  "p2.activity.week": "7日間",
+  "p2.activity.month": "30日間",
+  "p2.activity.export": "JSONをエクスポート"
 }

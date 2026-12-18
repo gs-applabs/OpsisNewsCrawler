@@ -47,7 +47,10 @@ internal sealed class AnalysisForm : Form
     private FlatCheckBox shareData = null!;
     private FlatComboBox modelBox = null!;
     private FlatText gatewayPortBox = null!;
-    private Label gatewayNotice = null!, aiPrivacy = null!, aiIntro = null!;
+    private Label gatewayNotice = null!, gatewayStatus = null!, aiPrivacy = null!, aiIntro = null!;
+    private FlatButton gatewayProbe = null!;
+    private readonly UiRequestSlot probeRequest = new();
+    private bool aiSettingsSync, aiSettingsWriteFailed;
     private Control gatewayBar = null!, credentialRow = null!;
     private static readonly string[] AssistantRoutes = AiAssistant.Models.Concat(new[] { KombosAssistant.Auto, KombosAssistant.Local }).ToArray();
     private string ActiveProtectedKey => KombosAssistant.IsRoute(host.Config.AiModel) ? host.Config.KombosTokenProtected : host.Config.AiKeyProtected;
@@ -101,6 +104,7 @@ internal sealed class AnalysisForm : Form
         if (analysisReleased) return;
         analysisReleased = true;
         host.QuotesUpdated -= OnQuotes;
+        probeRequest.Cancel();
         askRequest.Cancel();
         conversation.Clear();
         conversationContainsSharedData = false;
@@ -387,11 +391,17 @@ internal sealed class AnalysisForm : Form
         modelBox.SetItems(AssistantRoutes, Math.Max(0, Array.IndexOf(AssistantRoutes, host.Config.AiModel)));
         gatewayPortBox = new FlatText { Width = 90, Value = host.Config.KombosGatewayPort.ToString() };
         gatewayNotice = Muted(Loc.T("ai.gatewayRouteNotice"));
+        gatewayStatus = Muted("");
+        gatewayProbe = new FlatButton { Text = Loc.T("ai.gatewayCheck") };
+        gatewayProbe.Click += async (_, _) => await ProbeGatewayAsync();
         shareData = new FlatCheckBox { Text = Loc.T("ai.share"), Checked = host.Config.AiShareData };
         keyPanel = new Panel { Dock = DockStyle.Top, AutoSize = true };
         credentialRow = Labelled(Loc.T("ai.keyLabel"), keyBox);
         keyPanel.Controls.Add(Bar(credentialRow, saveKey, removeKey, Labelled(Loc.T("ai.model"), modelBox)));
-        gatewayBar = Bar(Labelled(Loc.T("ai.gatewayPort"), gatewayPortBox), gatewayNotice);
+        var gatewayPanel = new Panel { Dock = DockStyle.Top, AutoSize = true };
+        gatewayPanel.Controls.Add(Bar(gatewayNotice));
+        gatewayPanel.Controls.Add(Bar(Labelled(Loc.T("ai.gatewayPort"), gatewayPortBox), gatewayProbe, gatewayStatus));
+        gatewayBar = gatewayPanel;
         gatewayBar.Dock = DockStyle.Top;
         keyPanel.Controls.Add(gatewayBar);
         var privacy = aiPrivacy = Muted(Loc.T("ai.privacy"));
@@ -408,54 +418,51 @@ internal sealed class AnalysisForm : Form
         saveKey.Click += (_, _) =>
         {
             var key = keyBox.Value.Trim();
-            if (KombosAssistant.IsRoute(host.Config.AiModel))
+            bool gateway = KombosAssistant.IsRoute(host.Config.AiModel);
+            if (gateway ? !KombosAssistant.ValidToken(key) : key.Length < 10)
+            { if (gateway) transcript.Text = Loc.T("ai.gatewayInvalid"); return; }
+            string encrypted;
+            try { encrypted = SecretStore.Protect(key); }
+            catch (System.Security.Cryptography.CryptographicException)
+            { ShowAiSettingsFailure(); return; }
+            if (CommitAiRoute(() =>
             {
-                if (!KombosAssistant.ValidToken(key)) { transcript.Text = Loc.T("ai.gatewayInvalid"); return; }
-                host.Config.KombosTokenProtected = SecretStore.Protect(key);
-            }
-            else
-            {
-                if (key.Length < 10) return;
-                host.Config.AiKeyProtected = SecretStore.Protect(key);
-            }
-            ForgetShareConsent();
-            host.SaveConfig();
-            keyBox.Value = "";
-            UpdateAiState();
+                if (gateway) host.Config.KombosTokenProtected = encrypted;
+                else host.Config.AiKeyProtected = encrypted;
+            })) keyBox.Value = "";
         };
         removeKey.Click += (_, _) =>
         {
-            if (KombosAssistant.IsRoute(host.Config.AiModel)) host.Config.KombosTokenProtected = "";
-            else host.Config.AiKeyProtected = "";
-            ForgetShareConsent();
-            host.SaveConfig();
-            UpdateAiState();
+            CommitAiRoute(() =>
+            {
+                if (KombosAssistant.IsRoute(host.Config.AiModel)) host.Config.KombosTokenProtected = "";
+                else host.Config.AiKeyProtected = "";
+            });
         };
         modelBox.SelectedIndexChanged += (_, _) =>
         {
-            host.Config.AiModel = AssistantRoutes[Math.Clamp(modelBox.SelectedIndex, 0, AssistantRoutes.Length - 1)];
-            ForgetShareConsent();
-            keyBox.Value = "";
-            host.SaveConfig();
-            UpdateAiState();
+            if (aiSettingsSync) return;
+            var model = AssistantRoutes[Math.Clamp(modelBox.SelectedIndex, 0, AssistantRoutes.Length - 1)];
+            if (CommitAiRoute(() => host.Config.AiModel = model)) keyBox.Value = "";
         };
         gatewayPortBox.LostFocus += (_, _) =>
         {
+            if (aiSettingsSync) return;
             if (!int.TryParse(gatewayPortBox.Value, out int port) || port is < 1024 or > 65535)
             { gatewayPortBox.Value = host.Config.KombosGatewayPort.ToString(); return; }
-            if (port == host.Config.KombosGatewayPort) return;
-            ForgetShareConsent();
-            host.Config.KombosGatewayPort = port;
-            host.SaveConfig();
-            UpdateAiState();
+            if (port == host.Config.KombosGatewayPort && !aiSettingsWriteFailed) return;
+            CommitAiRoute(() => host.Config.KombosGatewayPort = port);
         };
         shareData.CheckedChanged += (_, _) =>
         {
+            if (aiSettingsSync) return;
             host.Config.AiShareData = shareData.Checked;
-            // Responses may repeat earlier portfolio details. Revoking sharing must remove
-            // the entire previous transcript from subsequent requests, not just the system prompt.
             if (!shareData.Checked) ResetConversation();
-            host.SaveConfig();
+            if (!host.TrySaveConfig())
+            {
+                ForgetShareConsent();
+                ShowAiSettingsFailure();
+            }
         };
         sendButton.Click += async (_, _) => await SendAsync();
         page.Controls.Add(transcript);
@@ -477,10 +484,10 @@ internal sealed class AnalysisForm : Form
         credentialLabel.Width = TextRenderer.MeasureText(credentialLabel.Text, credentialLabel.Font).Width + 12;
         var secret = SecretStore.Unprotect(ActiveProtectedKey);
         var hasKey = gateway ? KombosAssistant.ValidToken(secret) && host.Config.KombosGatewayPort is >= 1024 and <= 65535 : secret.Length > 0;
-        aiPrivacy.Text = !gateway ? Loc.T("ai.privacy") : Loc.Pick(
-            "Η ερώτηση αποστέλλεται στον Κόμβο μόνο με Αποστολή. Η επιλογή kombos-auto μπορεί να χρησιμοποιήσει χρεώσιμους παρόχους· η kombos-local απαιτεί τοπικό μοντέλο χωρίς εναλλακτική αποστολή σε πάροχο. Οι τιμές και το χαρτοφυλάκιο κοινοποιούνται μόνο με άδεια.",
-            "Questions go to Kombos only when you press Send. kombos-auto may use paid providers; kombos-local requires a local model with no provider fallback. Prices and portfolio are shared only with permission.");
-        askPanel.Visible = hasKey;
+        saveKey.Text = Loc.T(gateway ? "ai.gatewaySave" : "ai.saveKey");
+        aiPrivacy.Text = Loc.T(gateway ? "ai.privacyGateway" : "ai.privacy");
+        gatewayProbe.Enabled = gateway && hasKey && !probeRequest.Busy && !aiSettingsWriteFailed;
+        askPanel.Visible = hasKey && !aiSettingsWriteFailed;
         saveKey.Visible = !hasKey;
         removeKey.Visible = hasKey;
         keyBox.Visible = !hasKey;
@@ -593,9 +600,72 @@ internal sealed class AnalysisForm : Form
 
     private void ForgetShareConsent()
     {
-        shareData.Checked = false;
-        host.Config.AiShareData = false;
+        probeRequest.Cancel();
+        gatewayStatus.Text = "";
+        aiSettingsSync = true;
+        try { shareData.Checked = false; host.Config.AiShareData = false; }
+        finally { aiSettingsSync = false; }
         ResetConversation();
+    }
+
+    private void ShowAiSettingsFailure()
+    {
+        aiSettingsWriteFailed = true;
+        ForgetShareConsent();
+        UpdateAiState();
+        transcript.Text = Loc.T("settings.unsavedChanges") + " — " + Loc.T("ai.settingsWriteFailed");
+    }
+
+    private bool CommitAiRoute(Action change)
+    {
+        var c = host.Config;
+        var previous = (c.AiModel, c.KombosGatewayPort, c.KombosTokenProtected, c.AiKeyProtected);
+        ForgetShareConsent();
+        change();
+        if (host.TrySaveConfig())
+        {
+            aiSettingsWriteFailed = false;
+            UpdateAiState();
+            return true;
+        }
+        // Keep the durable route; never restore consent or permit a send on failed storage.
+        (c.AiModel, c.KombosGatewayPort, c.KombosTokenProtected, c.AiKeyProtected) = previous;
+        aiSettingsSync = true;
+        try
+        {
+            modelBox.SetItems(AssistantRoutes, Math.Max(0, Array.IndexOf(AssistantRoutes, c.AiModel)));
+            gatewayPortBox.Value = c.KombosGatewayPort.ToString();
+        }
+        finally { aiSettingsSync = false; }
+        ShowAiSettingsFailure();
+        return false;
+    }
+
+    private async Task ProbeGatewayAsync()
+    {
+        if (analysisReleased || IsDisposed || Disposing || probeRequest.Busy || aiSettingsWriteFailed) return;
+        var model = host.Config.AiModel;
+        var port = host.Config.KombosGatewayPort;
+        var protectedKey = ActiveProtectedKey;
+        var token = SecretStore.Unprotect(protectedKey);
+        if (!KombosAssistant.IsRoute(model) || !KombosAssistant.ValidToken(token) || port is < 1024 or > 65535) return;
+        using var lease = probeRequest.Start();
+        gatewayProbe.Enabled = false;
+        gatewayStatus.Text = Loc.T("ai.gatewayChecking");
+        try
+        {
+            var available = await KombosAssistant.IsAvailableAsync(token, model, port, lease.Token);
+            if (probeRequest.IsCurrent(lease) && !analysisReleased && !IsDisposed && !Disposing &&
+                model == host.Config.AiModel && port == host.Config.KombosGatewayPort &&
+                string.Equals(protectedKey, ActiveProtectedKey, StringComparison.Ordinal))
+                gatewayStatus.Text = Loc.T(available ? "ai.gatewayCheckOk" : "ai.gatewayCheckFail");
+        }
+        catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
+        finally
+        {
+            if (probeRequest.Complete(lease) && !analysisReleased && !IsDisposed && !Disposing)
+                UpdateAiState();
+        }
     }
 
     private void ResetConversation()
@@ -609,7 +679,7 @@ internal sealed class AnalysisForm : Form
 
     internal async Task SendAsync(Func<string, string, string, IReadOnlyList<AiMessage>, CancellationToken, Task<string>>? ask = null)
     {
-        if (analysisReleased || IsDisposed || Disposing || askRequest.Busy) return;
+        if (analysisReleased || IsDisposed || Disposing || askRequest.Busy || aiSettingsWriteFailed) return;
         var text = question.Value.Trim();
         if (!host.Config.AiShareData && conversationContainsSharedData) ResetConversation();
         var model = host.Config.AiModel;

@@ -772,5 +772,40 @@
   "ai.gatewayToken": "로컬 토큰",
   "ai.gatewayInvalid": "포트와 Kombos에 표시되는 64자 로컬 토큰을 입력하세요.",
   "ai.noGateway": "Kombos 설정에서 로컬 게이트웨이를 켜고 토큰을 만든 뒤 위에 붙여 넣고 \"연결\"을 누르세요.",
+  "ai.gatewayCheck": "연결 확인",
+  "ai.gatewayChecking": "로컬 게이트웨이 확인 중…",
+  "ai.gatewayCheckOk": "로컬 게이트웨이에 선택한 경로가 표시됩니다. 제공자 가용성은 확인되지 않았습니다.",
+  "ai.gatewayCheckFail": "로컬 게이트웨이 또는 선택한 경로를 사용할 수 없습니다.",
+  "ai.gatewaySave": "연결",
+  "ai.privacyGateway": "보내기를 눌러야 질문이 전송되며 가격과 포트폴리오에는 동의가 필요합니다. 연결 확인은 로컬 경로 메타데이터만 요청합니다. 암호화된 토큰은 내보내지 않습니다.",
+  "ai.settingsWriteFailed": "설정이 정상적으로 저장될 때까지 전송이 비활성화됩니다.",
   "ai.gatewayRouteNotice": "kombos-auto는 유료 제공자를 사용할 수 있습니다. kombos-local은 로컬 모델이 필요하며 외부 제공자로 전환하면 안 됩니다."
+,
+  "pk.swap.halves": "막대의 양쪽 바꾸기"
+,
+  "p2.presets.title": "모양 사전 설정",
+  "p2.presets.focus": "집중",
+  "p2.presets.broadcast": "방송",
+  "p2.presets.accessible": "고대비"
+,
+  "p2.ui.level": "설정 수준",
+  "p2.ui.simple": "기본",
+  "p2.ui.advanced": "고급",
+  "p2.ui.expert": "전문가"
+,
+  "p2.activity.archive": "로컬 활동 기록 저장",
+  "p2.activity.archive.note": "기본적으로 꺼져 있습니다. 요약이나 원격 측정 없이 최대 500개의 이벤트를 로컬에 저장합니다. 끄면 이 기록이 삭제됩니다."
+,
+  "p2.activity.all": "모든 유형",
+  "p2.activity.news": "뉴스",
+  "p2.activity.breaking": "속보",
+  "p2.activity.market": "시장",
+  "p2.activity.weather": "날씨",
+  "p2.activity.hazard": "위험",
+  "p2.activity.calendar": "달력",
+  "p2.activity.any": "모든 날짜",
+  "p2.activity.today": "오늘",
+  "p2.activity.week": "7일",
+  "p2.activity.month": "30일",
+  "p2.activity.export": "JSON 내보내기"
 }

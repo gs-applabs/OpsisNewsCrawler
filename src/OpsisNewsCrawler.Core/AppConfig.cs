@@ -123,6 +123,8 @@ public sealed class AppConfig
     public List<TopicWatch> TopicWatches { get; set; } = new();
     /// <summary>N39: keep a local archive of headlines for offline search (off unless the user turns it on).</summary>
     public bool ArchiveNews { get; set; }
+    /// <summary>Opt-in local bounded suite event history; independent of headline archive.</summary>
+    public bool ArchiveSuiteActivity { get; set; }
 
     /// <summary>Cities (ids of <see cref="GreekCities"/>) shown by a bar whose content is "Weather", in this order.</summary>
     public List<string> WeatherCities { get; set; } = GreekCities.DefaultSelection.ToList();
@@ -182,6 +184,7 @@ public sealed class AppConfig
     /// <summary>"normal" = regular data plan; "metered" = prefer lower network usage.
     /// Explicit choice because legacy desktop Win32 APIs cannot reliably tell which plans are billed.</summary>
     public string NetworkCostMode { get; set; } = "normal";
+    public string UiComplexityMode { get; set; } = "expert";
 
     /// <summary>When the user was last asked about an older per-user copy that is still installed next to this machine-wide one (asked again after a week).</summary>
     public DateTimeOffset? DuplicateInstallAskedAt { get; set; }
@@ -634,6 +637,7 @@ public sealed class AppConfig
         if (UpdateLogicVersion < 1) UpdateLogicVersion = 1;
         NewsRefreshSeconds = RefreshIntervalSeconds;
         PerformanceMode = PerformanceClassifier.ModeText(PerformanceClassifier.ParseMode(PerformanceMode));
+        UiComplexityMode = UiComplexity.ToText(UiComplexity.Parse(UiComplexityMode));
         NetworkCostMode = NetworkCostMode == "metered" ? "metered" : "normal";   // "auto" | "low" | "balanced" | "high"
         MaxItemsPerFeed = Math.Clamp(MaxItemsPerFeed, 1, 50);
         NewsMaxAgeHours = Math.Clamp(NewsMaxAgeHours, 1, 720);

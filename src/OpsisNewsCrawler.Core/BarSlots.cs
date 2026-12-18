@@ -41,6 +41,9 @@ public sealed record BarSlots(BarSlot A, BarSlot? B)
 
     public bool Has(SlotKind kind) => All().Any(s => s.Kind == kind);
 
+    /// <summary>Reverse a split bar without changing either feed identity or an unsplit bar.</summary>
+    public BarSlots SwapHalves() => B is { } second ? new BarSlots(second, A) : this;
+
     /// <summary>The closest of the old four-value setting (for code that only needs to know "does this bar show news").</summary>
     public BarContent ToLegacy()
     {

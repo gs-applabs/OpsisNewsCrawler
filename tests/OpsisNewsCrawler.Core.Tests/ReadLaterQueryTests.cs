@@ -97,10 +97,19 @@ public class ReadLaterQueryTests
             var store=new ReadLaterStore(path);
             store.MergeBackup(new[]{A("first","source",1,"https://example.org/a"),A("second","source",2,"https://example.org/b")});
             int events=0; store.Changed+=()=>events++;
-            File.Delete(path);Directory.CreateDirectory(path);
+            // A transient competing writer must not mutate memory or notify observers.
+            using (var lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.False(store.TryRemove(new[]{"https://example.org/a"}));
+                Assert.Equal(2,store.Items.Count);Assert.Equal(0,events);
+            }
+            // External deletion is a different conflict; never recreate a stale store silently.
+            var original = File.ReadAllBytes(path);
+            File.Delete(path);
             Assert.False(store.TryRemove(new[]{"https://example.org/a"}));
             Assert.Equal(2,store.Items.Count);Assert.Equal(0,events);
-            Directory.Delete(path);
+            Assert.False(File.Exists(path));
+            File.WriteAllBytes(path, original);
             Assert.True(store.TryRemove(new[]{"https://example.org/a"}));
             Assert.Single(store.Items);Assert.Equal(1,events);
             Assert.Equal("second",Assert.Single(new ReadLaterStore(path).Items).Title);

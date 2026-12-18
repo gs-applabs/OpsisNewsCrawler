@@ -772,5 +772,40 @@
   "ai.gatewayToken": "स्थानीय टोकन",
   "ai.gatewayInvalid": "पोर्ट और Kombos में दिखाया गया 64 अक्षरों का स्थानीय टोकन दर्ज करें।",
   "ai.noGateway": "Kombos की सेटिंग्स में स्थानीय गेटवे चालू करें, टोकन बनाएँ, उसे ऊपर चिपकाएँ और \"जोड़ें\" दबाएँ।",
+  "ai.gatewayCheck": "कनेक्शन जाँचें",
+  "ai.gatewayChecking": "स्थानीय गेटवे की जाँच…",
+  "ai.gatewayCheckOk": "स्थानीय गेटवे चयनित मार्ग दिखाता है। प्रदाता की उपलब्धता की पुष्टि नहीं हुई है।",
+  "ai.gatewayCheckFail": "स्थानीय गेटवे या चयनित मार्ग उपलब्ध नहीं है।",
+  "ai.gatewaySave": "जोड़ें",
+  "ai.privacyGateway": "केवल भेजें बटन सवाल भेजता है; भाव और पोर्टफ़ोलियो के लिए सहमति चाहिए। कनेक्शन जाँच केवल स्थानीय रूट की जानकारी माँगती है। एन्क्रिप्टेड टोकन निर्यात नहीं होता।",
+  "ai.settingsWriteFailed": "सेटिंग्स सफलतापूर्वक सहेजे जाने तक भेजना बंद है।",
   "ai.gatewayRouteNotice": "kombos-auto सशुल्क प्रदाताओं का उपयोग कर सकता है। kombos-local के लिए स्थानीय मॉडल आवश्यक है और यह किसी बाहरी प्रदाता पर नहीं जाना चाहिए।"
+,
+  "pk.swap.halves": "बार के दोनों हिस्से बदलें"
+,
+  "p2.presets.title": "दिखावट के प्रीसेट",
+  "p2.presets.focus": "फ़ोकस",
+  "p2.presets.broadcast": "प्रसारण",
+  "p2.presets.accessible": "उच्च कंट्रास्ट"
+,
+  "p2.ui.level": "सेटिंग्स का स्तर",
+  "p2.ui.simple": "सरल",
+  "p2.ui.advanced": "उन्नत",
+  "p2.ui.expert": "विशेषज्ञ"
+,
+  "p2.activity.archive": "स्थानीय गतिविधि इतिहास रखें",
+  "p2.activity.archive.note": "डिफ़ॉल्ट रूप से बंद। बिना सारांश या टेलीमेट्री के 500 तक ईवेंट स्थानीय रूप से रखता है। बंद करने पर यह इतिहास हट जाता है।"
+,
+  "p2.activity.all": "सभी प्रकार",
+  "p2.activity.news": "समाचार",
+  "p2.activity.breaking": "ताज़ा खबर",
+  "p2.activity.market": "बाज़ार",
+  "p2.activity.weather": "मौसम",
+  "p2.activity.hazard": "खतरे",
+  "p2.activity.calendar": "कैलेंडर",
+  "p2.activity.any": "सभी तारीखें",
+  "p2.activity.today": "आज",
+  "p2.activity.week": "7 दिन",
+  "p2.activity.month": "30 दिन",
+  "p2.activity.export": "JSON निर्यात"
 }

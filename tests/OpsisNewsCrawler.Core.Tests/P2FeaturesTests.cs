@@ -37,6 +37,17 @@ public sealed class P2FeaturesTests
         Assert.Equal(-490,line.HistoricalYear);
         Assert.Equal(Day,line.At);
     }
+    [Fact] public void TimelineFiltersBeforeLimitingAndPreservesDistinctSources()
+    {
+        var events = new[] { new TimelineEvent("x","Same","Calendar",Day,-490,"A",null),
+            new TimelineEvent("x","Same","Calendar",Day,-490,"B",null),
+            new TimelineEvent("y","Weather","Weather",Day.AddHours(1),null,"C",null),
+            new TimelineEvent("old","Old","Calendar",Day.AddDays(-2),null,"A",null) };
+        var rows=SuiteTimeline.Build(Array.Empty<NewsItem>(),events,500,"Calendar",Day.AddDays(-1));
+        Assert.Equal(2,rows.Count);
+        Assert.All(rows,row=>Assert.Equal(-490,row.HistoricalYear));
+        Assert.Single(SuiteTimeline.Build(Array.Empty<NewsItem>(),events,1,"Calendar",Day.AddDays(-1)));
+    }
     [Fact] public void LedgerComputesFeesAndRealizedWeightedCostAndSplit()
     {
         var entries=new[] {
