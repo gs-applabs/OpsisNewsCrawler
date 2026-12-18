@@ -12,6 +12,7 @@ public static class HeadlineDedup
     private const int MinWordLength = 3;
     private const int MinWords = 4;
     private const double Threshold = 0.7;
+    private const string NumberPrefix = "#number:";
 
     /// <summary>The set of significant lower-case words of a title (accents removed, punctuation ignored).</summary>
     public static HashSet<string> Words(string? title)
@@ -19,6 +20,10 @@ public static class HeadlineDedup
         var set = new HashSet<string>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(title)) return set;
         var text = StripAccents(WebUtility.HtmlDecode(title)).ToLowerInvariant().Replace('ς', 'σ');
+        // Keep exact numeric evidence (including short numbers, decimal/grouping
+        // separators, signs and percentages) separately from lexical similarity.
+        foreach (Match m in Regex.Matches(text, @"(?<![\p{L}\p{N}])[-+−]?\p{Nd}+(?:[.,]\p{Nd}+)*(?:\s*%)?(?![\p{L}\p{N}])"))
+            set.Add(NumberPrefix + m.Value.Replace(" ", "").Replace('−', '-'));
         foreach (Match m in Regex.Matches(text, @"[\p{L}\p{N}]+"))
             if (m.Length >= MinWordLength) set.Add(m.Value);
         return set;
@@ -35,8 +40,15 @@ public static class HeadlineDedup
     /// <summary>True when the overlap of the two word sets is at least 70 % of the smaller one (and both have at least four words).</summary>
     public static bool AreSameStory(HashSet<string> a, HashSet<string> b)
     {
-        if (a.Count < MinWords || b.Count < MinWords) return false;
-        var common = a.Count <= b.Count ? a.Count(b.Contains) : b.Count(a.Contains);
-        return common >= Math.Min(a.Count, b.Count) * Threshold;
+        var numbersA = a.Where(w => w.StartsWith(NumberPrefix, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        var numbersB = b.Where(w => w.StartsWith(NumberPrefix, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        // Prefer retaining a possibly related headline over hiding a different
+        // episode, date, percentage or quantity. Exact-title dedup is separate.
+        if (!numbersA.SetEquals(numbersB)) return false;
+        int countA = a.Count - numbersA.Count, countB = b.Count - numbersB.Count;
+        if (countA < MinWords || countB < MinWords) return false;
+        var common = (countA <= countB ? a.Where(b.Contains) : b.Where(a.Contains))
+            .Count(w => !w.StartsWith(NumberPrefix, StringComparison.Ordinal));
+        return common >= Math.Min(countA, countB) * Threshold;
     }
 }

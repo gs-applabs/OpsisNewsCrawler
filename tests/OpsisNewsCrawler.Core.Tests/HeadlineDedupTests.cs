@@ -29,4 +29,17 @@ public sealed class HeadlineDedupTests
 
     [Fact]
     public void EmptyTitleGivesNoWords() => Assert.Empty(HeadlineDedup.Words(null));
+    [Theory]
+    [InlineData("The Simpsons announces season 36 episode 2", "The Simpsons announces season 36 episode 3")]
+    [InlineData("Inflation rises across the region to 2.5%", "Inflation rises across the region to 2.6%")]
+    [InlineData("Market index changes across the region by -5%", "Market index changes across the region by +5%")]
+    [InlineData("Bank announces new growth forecast for 2027", "Bank announces new growth forecast for 2028")]
+    [InlineData("Bank announces new growth forecast for 2027", "Bank announces new growth forecast")]
+    public void DifferingNumericEvidenceIsNotFuzzyMerged(string first, string second) =>
+        Assert.False(Same(first, second));
+
+    [Fact]
+    public void SameNumbersWithReorderedWordsStillMerge() =>
+        Assert.True(Same("The Simpsons announces season 36 episode 2", "Season 36 episode 2 announced by The Simpsons"));
+
 }
