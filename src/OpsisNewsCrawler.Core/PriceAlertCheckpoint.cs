@@ -61,6 +61,13 @@ public static class PriceAlertCheckpoint
     {
         try
         {
+            // A newer or unreadable checkpoint is not ours to overwrite. Live
+            // evaluation stays available; keep its bytes for recovery/downgrade.
+            if (File.Exists(path))
+            {
+                var previous = BoundedLocalFile.ReadJson<Snapshot>(path, MaxBytes);
+                if (previous?.Schema != 1 || previous.Entries == null || previous.Entries.Length > MaxRules) return;
+            }
             var entries = Unique(rules).Where(x => x.Alert.LastObservationAt.HasValue && x.Alert.LastObservationValue.HasValue)
                 .Select(x => new Entry(x.Key, x.Alert.Fired, x.Alert.LastObservationAt!.Value, x.Alert.LastObservationValue!.Value))
                 .OrderBy(x => x.Key, StringComparer.Ordinal).ToArray();
@@ -69,7 +76,7 @@ public static class PriceAlertCheckpoint
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             SafeFile.WriteAllTextIfChanged(path, text);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or JsonException or NotSupportedException)
         { /* Keep live alerts usable even if checkpoint persistence is unavailable. */ }
     }
 }

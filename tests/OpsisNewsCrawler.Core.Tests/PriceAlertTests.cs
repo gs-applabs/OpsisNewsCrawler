@@ -48,4 +48,42 @@ public sealed class PriceAlertTests
         config.Normalize();
         Assert.Single(config.PriceAlerts);
     }
+    [Theory]
+    [InlineData("{\"Schema\":2,\"Entries\":[]}")]
+    [InlineData("{\"Schema\":1,\"Entries\":null}")]
+    [InlineData("not json")]
+    public void CheckpointSavePreservesUnknownOrUnreadableExistingBytes(string original)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(path, original);
+            var rule = Alert(true, 90m);
+            Assert.Single(PriceAlertCheck.Evaluate(new[] { rule }, Prices(91m)));
+            PriceAlertCheckpoint.Save(path, new[] { rule });
+            Assert.Equal(original, File.ReadAllText(path));
+            Assert.True(rule.Fired);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void CheckpointSaveAndRestoreStillWorkForKnownSchema()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var rule = Alert(true, 90m);
+            Assert.Single(PriceAlertCheck.Evaluate(new[] { rule }, Prices(91m)));
+            PriceAlertCheckpoint.Save(path, new[] { rule });
+            Assert.True(File.Exists(path));
+            var restored = Alert(true, 90m);
+            PriceAlertCheckpoint.Restore(path, new[] { restored }, DateTimeOffset.UtcNow);
+            Assert.True(restored.Fired);
+            PriceAlertCheckpoint.Save(path, new[] { restored });
+            Assert.True(File.Exists(path));
+        }
+        finally { File.Delete(path); }
+    }
+
 }
