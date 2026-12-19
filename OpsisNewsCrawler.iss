@@ -60,9 +60,9 @@ OutputBaseFilename=OpsisNewsCrawler-Setup
 Compression=lzma2
 SolidCompression=yes
 ; Machine-wide: the program lives in Program Files (writable by administrators only), the settings stay per user in %AppData%\OpsisNewsCrawler.
-; An earlier per-user installation (%LocalAppData%\Programs) is removed first, see RemovePerUserInstall.
+; An earlier per-user installation requires manual removal under the original user.
 PrivilegesRequired=admin
-; The script reads and cleans the per-user (HKCU) entries of an older per-user installation on purpose (RemovePerUserInstall).
+; Legacy per-user admission is read-only.
 UsedUserAreasWarning=no
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Entry in Windows "Apps / Installed apps" with an Uninstall button
@@ -97,7 +97,7 @@ Name: "hindi"; MessagesFile: "installer\Hindi.isl"
 
 [CustomMessages]
 english.DeleteSettings=Also delete the Opsis News Crawler settings (config.json)?
-english.OldInstallRemains=An earlier per-user copy of Opsis News Crawler could not be removed (is it running?). Close it and run setup again.
+english.OldInstallRemains=An older per-user Crawler installation was detected. Uninstall it in Windows Settings under the original user account, retain your settings, then rerun Setup.
 english.StartWithWindows=Start with Windows
 english.DesktopShortcut=Desktop shortcut
 english.UninstallShortcut=Uninstall {#MyAppName}
@@ -118,7 +118,7 @@ english.BarInside=The bar built into the taskbar (in the empty space after the a
 english.BarHelp=You can change this later in the settings, and you can show both bars at the same time (Bars tab).
 english.RestartOpsis=Restart Opsis - Desktop Customization: the "News Crawler" page appears in its sidebar.
 greek.DeleteSettings=Να διαγραφούν και οι ρυθμίσεις του Opsis News Crawler (config.json);
-greek.OldInstallRemains=Δεν ήταν δυνατή η αφαίρεση προηγούμενου αντιγράφου του Opsis News Crawler (ανά χρήστη). Κλείστε το (τρέχει;) και ξαναεκτελέστε την εγκατάσταση.
+greek.OldInstallRemains=Εντοπίστηκε παλαιότερη εγκατάσταση Crawler ανά χρήστη. Απεγκαταστήστε την από τις Ρυθμίσεις Windows με τον αρχικό λογαριασμό, διατηρήστε τις ρυθμίσεις και εκτελέστε ξανά το Setup.
 greek.StartWithWindows=Εκκίνηση με τα Windows
 greek.DesktopShortcut=Συντόμευση στην επιφάνεια εργασίας
 greek.UninstallShortcut=Απεγκατάσταση {#MyAppName}
@@ -139,7 +139,7 @@ greek.BarInside=Η μπάρα ενσωματωμένη στη γραμμή ερ�
 greek.BarHelp=Μπορείτε να το αλλάξετε αργότερα στις ρυθμίσεις και να εμφανίζονται και οι δύο μπάρες μαζί (καρτέλα Μπάρες).
 greek.RestartOpsis=Επανεκκινήστε το Opsis - Desktop Customization: η σελίδα «News Crawler» θα εμφανιστεί στο πλευρικό του μενού.
 german.DeleteSettings=Auch die Einstellungen von Opsis News Crawler (config.json) löschen?
-german.OldInstallRemains=Eine frühere benutzerbezogene Kopie von Opsis News Crawler konnte nicht entfernt werden (läuft sie noch?). Beenden Sie sie und starten Sie das Setup erneut.
+german.OldInstallRemains=Eine ältere benutzerspezifische Crawler-Installation wurde erkannt. Deinstallieren Sie sie in den Windows-Einstellungen unter dem ursprünglichen Konto, behalten Sie die Einstellungen und starten Sie Setup erneut.
 german.StartWithWindows=Mit Windows starten
 german.DesktopShortcut=Desktopverknüpfung
 german.UninstallShortcut={#MyAppName} deinstallieren
@@ -160,7 +160,7 @@ german.BarInside=Die in die Taskleiste eingebaute Leiste (im freien Platz nach d
 german.BarHelp=Sie können dies später in den Einstellungen ändern und beide Leisten gleichzeitig anzeigen (Tab Leisten).
 german.RestartOpsis=Starten Sie Opsis - Desktop Customization neu: Die Seite „News Crawler“ erscheint in der Seitenleiste.
 french.DeleteSettings=Supprimer aussi les paramètres d'Opsis News Crawler (config.json) ?
-french.OldInstallRemains=Une copie précédente d’Opsis News Crawler installée pour l’utilisateur n’a pas pu être supprimée (est-elle en cours d’exécution ?). Fermez-la et relancez l’installation.
+french.OldInstallRemains=Une ancienne installation de Crawler par utilisateur a été détectée. Désinstallez-la dans les paramètres Windows avec le compte d’origine, conservez vos paramètres et relancez Setup.
 french.StartWithWindows=Démarrer avec Windows
 french.DesktopShortcut=Raccourci sur le Bureau
 french.UninstallShortcut=Désinstaller {#MyAppName}
@@ -181,7 +181,7 @@ french.BarInside=La barre intégrée à la barre des tâches (dans l'espace libr
 french.BarHelp=Vous pourrez le modifier plus tard dans les paramètres et afficher les deux barres en même temps (onglet Barres).
 french.RestartOpsis=Redémarrez Opsis - Desktop Customization : la page « News Crawler » apparaît dans sa barre latérale.
 spanish.DeleteSettings=¿Eliminar también la configuración de Opsis News Crawler (config.json)?
-spanish.OldInstallRemains=No se pudo eliminar una copia anterior de Opsis News Crawler instalada por usuario (¿se está ejecutando?). Ciérrela y vuelva a ejecutar la instalación.
+spanish.OldInstallRemains=Se detectó una instalación anterior de Crawler por usuario. Desinstálela en Configuración de Windows con la cuenta original, conserve los ajustes y vuelva a ejecutar Setup.
 spanish.StartWithWindows=Iniciar con Windows
 spanish.DesktopShortcut=Acceso directo en el escritorio
 spanish.UninstallShortcut=Desinstalar {#MyAppName}
@@ -202,7 +202,7 @@ spanish.BarInside=La barra integrada en la barra de tareas (en el espacio libre 
 spanish.BarHelp=Puede cambiarlo más tarde en la configuración y mostrar ambas barras a la vez (pestaña Barras).
 spanish.RestartOpsis=Reinicie Opsis - Desktop Customization: la página «News Crawler» aparecerá en su barra lateral.
 korean.DeleteSettings=Opsis News Crawler 설정(config.json)도 삭제하시겠습니까?
-korean.OldInstallRemains=이전의 사용자별 Opsis News Crawler를 제거하지 못했습니다(실행 중인가요?). 종료한 후 설치를 다시 실행하세요.
+korean.OldInstallRemains=이전 사용자별 Crawler 설치가 발견되었습니다. 원래 사용자 계정의 Windows 설정에서 제거하고 설정을 유지한 다음 설치 프로그램을 다시 실행하세요.
 korean.StartWithWindows=Windows와 함께 시작
 korean.DesktopShortcut=바탕 화면 바로 가기
 korean.UninstallShortcut={#MyAppName} 제거
@@ -223,7 +223,7 @@ korean.BarInside=작업 표시줄에 내장된 바 (앱 뒤의 빈 공간)
 korean.BarHelp=나중에 설정에서 변경할 수 있으며 두 바를 동시에 표시할 수도 있습니다(바 탭).
 korean.RestartOpsis=Opsis - Desktop Customization을(를) 다시 시작하세요. 사이드바에 "News Crawler" 페이지가 나타납니다.
 chinese.DeleteSettings=是否同时删除 Opsis News Crawler 的设置 (config.json)？
-chinese.OldInstallRemains=无法删除之前按用户安装的 Opsis News Crawler（它是否正在运行？）。请先关闭它，然后重新运行安装程序。
+chinese.OldInstallRemains=检测到旧的按用户安装的 Crawler。请使用原用户帐户在 Windows 设置中卸载，保留设置，然后重新运行安装程序。
 chinese.StartWithWindows=随 Windows 启动
 chinese.DesktopShortcut=桌面快捷方式
 chinese.UninstallShortcut=卸载 {#MyAppName}
@@ -244,7 +244,7 @@ chinese.BarInside=嵌入任务栏的栏（位于应用之后的空白区域）
 chinese.BarHelp=以后可在设置中更改，也可以同时显示两栏（“栏”选项卡）。
 chinese.RestartOpsis=请重新启动 Opsis - Desktop Customization：侧边栏中会出现“News Crawler”页面。
 italian.DeleteSettings=Eliminare anche le impostazioni di Opsis News Crawler (config.json)?
-italian.OldInstallRemains=Non è stato possibile rimuovere una copia precedente di Opsis News Crawler installata per utente (è in esecuzione?). Chiudetela e riavviate l’installazione.
+italian.OldInstallRemains=È stata rilevata una precedente installazione di Crawler per utente. Disinstallarla dalle Impostazioni di Windows con l’account originale, conservare le impostazioni e riavviare Setup.
 italian.StartWithWindows=Avvia con Windows
 italian.DesktopShortcut=Collegamento sul desktop
 italian.UninstallShortcut=Disinstalla {#MyAppName}
@@ -265,7 +265,7 @@ italian.BarInside=La barra integrata nella barra delle applicazioni (nello spazi
 italian.BarHelp=Puoi cambiarlo più tardi nelle impostazioni e mostrare entrambe le barre insieme (scheda Barre).
 italian.RestartOpsis=Riavvia Opsis - Desktop Customization: la pagina «News Crawler» comparirà nella barra laterale.
 russian.DeleteSettings=Удалить также настройки Opsis News Crawler (config.json)?
-russian.OldInstallRemains=Не удалось удалить прежнюю копию Opsis News Crawler, установленную для пользователя (она запущена?). Закройте её и запустите установку снова.
+russian.OldInstallRemains=Обнаружена прежняя установка Crawler для пользователя. Удалите её в параметрах Windows из исходной учётной записи, сохраните настройки и повторно запустите установку.
 russian.StartWithWindows=Запускать вместе с Windows
 russian.DesktopShortcut=Ярлык на рабочем столе
 russian.UninstallShortcut=Удалить {#MyAppName}
@@ -286,7 +286,7 @@ russian.BarInside=Панель, встроенная в панель задач 
 russian.BarHelp=Позже это можно изменить в настройках, а также показывать обе панели одновременно (вкладка «Панели»).
 russian.RestartOpsis=Перезапустите Opsis - Desktop Customization: страница «News Crawler» появится в его боковой панели.
 japanese.DeleteSettings=Opsis News Crawler の設定 (config.json) も削除しますか?
-japanese.OldInstallRemains=以前にユーザー単位でインストールされた Opsis News Crawler を削除できませんでした（実行中ではありませんか？）。終了してからセットアップをもう一度実行してください。
+japanese.OldInstallRemains=以前のユーザー単位の Crawler が検出されました。元のアカウントで Windows の設定からアンインストールし、設定を保持してからセットアップを再実行してください。
 japanese.StartWithWindows=Windows と同時に起動
 japanese.DesktopShortcut=デスクトップにショートカットを作成
 japanese.UninstallShortcut={#MyAppName} をアンインストール
@@ -307,7 +307,7 @@ japanese.BarInside=タスクバーに組み込まれたバー (アプリの後�
 japanese.BarHelp=後から設定で変更でき、両方のバーを同時に表示することもできます ([バー] タブ)。
 japanese.RestartOpsis=Opsis - Desktop Customization を再起動してください。サイドバーに「News Crawler」ページが表示されます。
 portuguese.DeleteSettings=Eliminar também as definições do Opsis News Crawler (config.json)?
-portuguese.OldInstallRemains=Não foi possível remover uma cópia anterior do Opsis News Crawler instalada por utilizador (está em execução?). Feche-a e execute a instalação novamente.
+portuguese.OldInstallRemains=Foi detetada uma instalação anterior do Crawler por utilizador. Desinstale-a nas Definições do Windows com a conta original, mantenha as definições e execute novamente o Setup.
 portuguese.StartWithWindows=Iniciar com o Windows
 portuguese.DesktopShortcut=Atalho no ambiente de trabalho
 portuguese.UninstallShortcut=Desinstalar {#MyAppName}
@@ -328,7 +328,7 @@ portuguese.BarInside=A barra integrada na barra de tarefas (no espaço livre dep
 portuguese.BarHelp=Pode alterá-lo mais tarde nas definições e mostrar ambas as barras em simultâneo (separador Barras).
 portuguese.RestartOpsis=Reinicie o Opsis - Desktop Customization: a página «News Crawler» aparece na barra lateral.
 turkish.DeleteSettings=Opsis News Crawler ayarları (config.json) da silinsin mi?
-turkish.OldInstallRemains=Opsis News Crawler’ın önceki kullanıcı başına kopyası kaldırılamadı (çalışıyor olabilir mi?). Kapatın ve kurulumu yeniden çalıştırın.
+turkish.OldInstallRemains=Eski bir kullanıcı başına Crawler kurulumu bulundu. Özgün kullanıcı hesabıyla Windows Ayarları üzerinden kaldırın, ayarları koruyun ve kurulumu tekrar çalıştırın.
 turkish.StartWithWindows=Windows ile başlat
 turkish.DesktopShortcut=Masaüstü kısayolu
 turkish.UninstallShortcut={#MyAppName} programını kaldır
@@ -349,7 +349,7 @@ turkish.BarInside=Görev çubuğuna yerleşik çubuk (uygulamalardan sonraki bo�
 turkish.BarHelp=Bunu daha sonra ayarlardan değiştirebilir ve iki çubuğu aynı anda gösterebilirsiniz (Çubuklar sekmesi).
 turkish.RestartOpsis=Opsis - Desktop Customization'ı yeniden başlatın: “News Crawler” sayfası kenar çubuğunda görünür.
 arabic.DeleteSettings=هل تريد حذف إعدادات Opsis News Crawler (config.json) أيضًا؟
-arabic.OldInstallRemains=تعذّرت إزالة نسخة سابقة من Opsis News Crawler مثبّتة لكل مستخدم (هل هي قيد التشغيل؟). أغلقها ثم شغّل التثبيت مرة أخرى.
+arabic.OldInstallRemains=تم اكتشاف تثبيت سابق لـ Crawler لكل مستخدم. أزله من إعدادات Windows باستخدام الحساب الأصلي مع الاحتفاظ بالإعدادات، ثم شغّل برنامج التثبيت مجددًا.
 arabic.StartWithWindows=التشغيل مع Windows
 arabic.DesktopShortcut=اختصار على سطح المكتب
 arabic.UninstallShortcut=إلغاء تثبيت {#MyAppName}
@@ -370,7 +370,7 @@ arabic.BarInside=الشريط المدمج في شريط المهام (في ال
 arabic.BarHelp=يمكنك تغيير ذلك لاحقًا من الإعدادات وعرض الشريطين معًا (علامة التبويب الأشرطة).
 arabic.RestartOpsis=أعد تشغيل Opsis - Desktop Customization: ستظهر صفحة «News Crawler» في الشريط الجانبي.
 hindi.DeleteSettings=क्या Opsis News Crawler की सेटिंग्स (config.json) भी हटानी हैं?
-hindi.OldInstallRemains=Opsis News Crawler की पिछली प्रति-उपयोगकर्ता कॉपी हटाई नहीं जा सकी (क्या वह चल रही है?). उसे बंद करें और सेटअप फिर चलाएँ।
+hindi.OldInstallRemains=पुराना प्रति-उपयोगकर्ता Crawler इंस्टॉलेशन मिला। मूल खाते से Windows सेटिंग्स में उसे अनइंस्टॉल करें, सेटिंग्स बनाए रखें और Setup फिर चलाएँ।
 hindi.StartWithWindows=Windows के साथ शुरू करें
 hindi.DesktopShortcut=डेस्कटॉप शॉर्टकट
 hindi.UninstallShortcut={#MyAppName} अनइंस्टॉल करें
@@ -597,12 +597,8 @@ begin
 end;
 
 // Earlier builds were installed per user (%LocalAppData%\Programs\Opsis News Crawler, uninstall entry and start-up entry in HKCU).
-// Setup installs machine-wide, so the per-user copy is removed FIRST and the result is checked:
-//   1. its running program is ended (only an image inside that exact folder, never anything else),
-//   2. its own uninstaller runs silently (the settings in %AppData%\OpsisNewsCrawler are kept),
-//   3. the uninstall entry and the folder must be gone (a few retries); what is left of OUR OWN old copy is cleaned by hand,
-//   4. its start-up value (HKCU Run) is removed; the wish "start with Windows" is carried over to the new installation.
-// If something is still there, setup stops with a message instead of leaving two copies.
+// Legacy per-user installations must be removed manually under the original user.
+// Machine-wide setup never executes a registry-controlled uninstaller or deletes a user-selected path.
 const
   OldUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B7E3C9A2-5D41-4F68-9A0E-3C1D7F52A8B4}_is1';   // one brace: a Pascal string is not a [Setup] value, "{{" would stay two braces and never match
   RunKeyPath = 'Software\Microsoft\Windows\CurrentVersion\Run';
@@ -618,9 +614,10 @@ begin
     (RegQueryStringValue(HKLM, RunKeyPath, '{#MyAppName}', Value) and (Value <> ''));
 end;
 
-function PerUserCopyThere(Dir: String): Boolean;
+function LegacyPerUserPresent: Boolean;
 begin
-  Result := RegKeyExists(HKCU, OldUninstallKey) or ((Dir <> '') and DirExists(Dir));
+  Result := RegKeyExists(HKCU, OldUninstallKey) or
+    FileExists(ExpandConstant('{localappdata}\Programs\{#MyAppName}\{#MyAppExe}'));
 end;
 
 function RunValueIsMine(Root: Integer; Name: String): Boolean;
@@ -785,7 +782,14 @@ var
   Dir: String;
 begin
   Result := True;
-  // Capture before the legacy application or uninstaller can change Run.
+  // Refuse the legacy migration before closing applications or making changes.
+  if LegacyPerUserPresent then
+  begin
+    Log('CRAWLER_LEGACY_PER_USER_MANUAL_MIGRATION_REQUIRED');
+    SuppressibleMsgBox(CustomMessage('OldInstallRemains'), mbError, MB_OK, IDOK);
+    Result := False;
+    Exit;
+  end;
   HadAutostart := CaptureAutostart();
   // Do not touch the running Opsis host, or close anything merely by opening
   // the interactive wizard. This path is requested by the update command.
@@ -798,67 +802,6 @@ begin
   if not Result then
     SuppressibleMsgBox('Close Opsis News Crawler completely before updating. No program files were replaced.' + #13#10 +
       'Κλείστε πλήρως τον Crawler πριν την αναβάθμιση. Δεν αντικαταστάθηκαν αρχεία.', mbError, MB_OK, IDOK);
-end;
-
-// Returns '' when the per-user copy is gone, otherwise the reason.
-function RemovePerUserInstall: String;
-var
-  Cmd, Uninstaller, Dir, Programs: String;
-  ResultCode, Attempt: Integer;
-begin
-  Result := '';
-  HadAutostart := HadAutostart or CaptureAutostart();
-  Dir := '';
-  Uninstaller := '';
-  if RegQueryStringValue(HKCU, OldUninstallKey, 'InstallLocation', Dir) then Dir := RemoveBackslashUnlessRoot(Dir);
-  if RegQueryStringValue(HKCU, OldUninstallKey, 'UninstallString', Cmd) then
-  begin
-    Uninstaller := RemoveQuotes(Cmd);
-    if Dir = '' then Dir := ExtractFileDir(Uninstaller);
-  end;
-
-  Programs := Lowercase(ExpandConstant('{localappdata}\Programs\'));
-  if (Dir <> '') and (Pos(Programs, Lowercase(AddBackslash(Dir))) = 1) then
-  begin
-    if not EndProgramsIn(Dir, HasSetupSwitch('/FORCECLOSEAPPLICATIONS')) then
-    begin
-      Result := Dir;
-      Exit;
-    end;
-    // the uninstaller must lie in that folder: a value of the registry is never run from anywhere else
-    if (Uninstaller <> '') and FileExists(Uninstaller) and (Pos(Lowercase(AddBackslash(Dir)), Lowercase(Uninstaller)) = 1) then
-    begin
-      if Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-        Log('Old per-user uninstaller finished with exit code ' + IntToStr(ResultCode))
-      else
-        Log('Old per-user uninstaller could not be started');
-    end;
-    Attempt := 0;
-    while PerUserCopyThere(Dir) and (Attempt < 5) do
-    begin
-      Sleep(1000);
-      Attempt := Attempt + 1;
-    end;
-    if PerUserCopyThere(Dir) then
-    begin
-      Log('Old per-user copy is still there after the uninstaller: removing its entry and folder');
-      // what is left of our own old copy: the uninstall entry and the folder (settings in %AppData% are not touched)
-      RegDeleteKeyIncludingSubkeys(HKCU, OldUninstallKey);
-      if DirExists(Dir) then DelTree(Dir, True, True, True);
-    end;
-    if PerUserCopyThere(Dir) then
-    begin
-      Log('Old per-user copy could not be removed (registry entry: ' + IntToStr(Ord(RegKeyExists(HKCU, OldUninstallKey))) + ', folder: ' + IntToStr(Ord(DirExists(Dir))) + ')');
-      Result := Dir;
-    end;
-  end
-  else if RegKeyExists(HKCU, OldUninstallKey) then
-  begin
-    // an uninstall entry of ours outside %LocalAppData%\Programs: not touched, but reported (never leave two copies silently)
-    Result := OldUninstallKey;
-  end;
-  RegDeleteValue(HKCU, RunKeyPath, '{#MyAppName}');
-  RegDeleteValue(HKCU, RunKeyPath, 'DeskTicker');
 end;
 
 // ABI safety: an integrated Crawler plugin cannot bind to an Opsis host still loading
@@ -1039,10 +982,14 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Left: String;
 begin
   Result := '';
+  // Recheck immediately before the rollback snapshot and payload copy.
+  if LegacyPerUserPresent then
+  begin
+    Result := CustomMessage('OldInstallRemains');
+    Exit;
+  end;
   // Fail before backing up/removing/copying anything if Inno's selected
   // directory (including an explicit /DIR) is not the selected plugin root.
   if IsIntegrated() and
@@ -1105,9 +1052,7 @@ begin
   // A failure aborts setup before any Crawler files are replaced.
   Result := PrepareP0Rollback();
   if Result <> '' then Exit;
-  Left := RemovePerUserInstall;
-  if Left <> '' then
-    Result := CustomMessage('OldInstallRemains') + #13#10 + Left;
+  HadAutostart := HadAutostart or CaptureAutostart();
 end;
 
 procedure CurPageChanged_StartupDefault(CurPageID: Integer);
