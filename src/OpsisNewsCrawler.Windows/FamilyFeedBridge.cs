@@ -23,6 +23,7 @@ public static class FamilyFeedBridge
     private static string lastStamp = "";
     private static bool lastHadData;
     private static DateOnly? lastDay;
+    private static string? lastPath;
 
     private static string Stamp(string path, DateOnly day)
     {
@@ -49,16 +50,16 @@ public static class FamilyFeedBridge
             var current = PluginFeeds.Find(FeedKey);
             if (current is not null && !ReferenceEquals(current, ours))
             {
-                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null;   // a plugin in this process provides the flow: leave it alone
+                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null; lastPath = null;   // a plugin in this process provides the flow: leave it alone
                 return false;
             }
             // The registry may have been cleared independently of this bridge.
             if (current is null && ours is not null)
             {
-                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null;
+                ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null; lastPath = null;
             }
             var day = today ?? DateOnly.FromDateTime(DateTime.Now);
-            var path = Path.Combine(folder ?? DefaultFolder, FileName);
+            var path = Path.GetFullPath(Path.Combine(folder ?? DefaultFolder, FileName));
             // Unchanged file on the same day and nothing to change in the registry: no read at all.
             var stamp = Stamp(path, day);
             if (stamp == lastStamp && (ours is not null) == lastHadData) return false;
@@ -69,13 +70,14 @@ public static class FamilyFeedBridge
                 // A writer may be atomically replacing the file or a scanner may briefly lock it.
                 // Retry on the existing timer, but never display yesterday's cached lines.
                 lastStamp = "";
-                if (ours is null || lastDay == day) return false;
+                if (ours is null || (lastDay == day && string.Equals(lastPath, path, StringComparison.OrdinalIgnoreCase))) return false;
                 if (PluginFeeds.FindRich(FeedKey) is null && ReferenceEquals(PluginFeeds.Find(FeedKey), ours))
                     PluginFeeds.Unregister(FeedKey);
                 ours = null; lastSignature = ""; lastHadData = false;
                 return true;
             }
             lastDay = day;
+            lastPath = path;
             lastStamp = stamp; lastHadData = data is not null;
             if (data is null)
             {
@@ -100,7 +102,7 @@ public static class FamilyFeedBridge
         lock (Gate)
         {
             if (ours is not null && PluginFeeds.FindRich(FeedKey) is null && ReferenceEquals(PluginFeeds.Find(FeedKey), ours)) PluginFeeds.Unregister(FeedKey);
-            ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null;
+            ours = null; lastSignature = ""; lastStamp = ""; lastHadData = false; lastDay = null; lastPath = null;
         }
     }
 
@@ -162,13 +164,22 @@ public static class FamilyFeedBridge
     }
 
     private static string Title(JsonElement root, string name, string fallback) =>
-        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && Clean(v.GetString()) is { Length: > 0 } t ? t[..Math.Min(t.Length, 60)] : fallback;
+        root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && Clean(v.GetString()) is { Length: > 0 } t ? SafePrefix(t, 60) : fallback;
+
+    // Do not split supplementary Unicode characters when fitting ticker/title limits.
+    private static string SafePrefix(string text, int limit)
+    {
+        if (text.Length <= limit) return text;
+        var end = limit;
+        if (end > 0 && char.IsHighSurrogate(text[end - 1])) end--;
+        return text[..end];
+    }
 
     private static string Clean(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
         var chars = text.Select(c => char.IsControl(c) ? ' ' : c).ToArray();
         var clean = string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        return clean.Length > MaxLineLength ? clean[..MaxLineLength].TrimEnd() + "…" : clean;
+        return clean.Length > MaxLineLength ? SafePrefix(clean, MaxLineLength).TrimEnd() + "…" : clean;
     }
 }

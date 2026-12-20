@@ -178,6 +178,38 @@ public sealed class FamilyFeedBridgeTests : IDisposable
     }
 
     [Fact]
+    public void TruncationPreservesValidUnicodeInTitlesAndLines()
+    {
+        var title = new string('a', 59) + "😀rest";
+        var line = new string('b', 299) + "😀rest";
+        Write(Json("2026-11-26", line).Replace("On this day", title));
+        Assert.True(FamilyFeedBridge.Sync(Today, dir));
+        var feed = PluginFeeds.Find(FamilyFeedBridge.FeedKey)!;
+        Assert.Equal(new string('b', 299) + "…", feed.GetItems()[0].Text);
+        // Serializing the title must not be required to repair an unpaired surrogate.
+        Assert.DoesNotContain('\uD83D', feed.TitleEn);
+        Assert.Equal(new string('a', 59), feed.TitleEn);
+    }
+
+    [Fact]
+    public void LockedDifferentFolderDoesNotRetainOldProfilesFeed()
+    {
+        Write(Json("2026-11-26", "old profile"));
+        Assert.True(FamilyFeedBridge.Sync(Today, dir));
+        var other = Path.Combine(dir, "other");
+        Directory.CreateDirectory(other);
+        var path = Path.Combine(other, FamilyFeedBridge.FileName);
+        File.WriteAllText(path, Json("2026-11-26", "new profile"));
+        using (var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(FamilyFeedBridge.Sync(Today, other));
+            Assert.Null(PluginFeeds.Find(FamilyFeedBridge.FeedKey));
+        }
+        Assert.True(FamilyFeedBridge.Sync(Today, other));
+        Assert.Equal("new profile", PluginFeeds.Find(FamilyFeedBridge.FeedKey)!.GetItems()[0].Text);
+    }
+
+    [Fact]
     public void TextIsBoundedAndControlCharactersRemoved()
     {
         Write(Json("2026-11-26", "a\r\nb\u0007c", new string('x', 1000)));
