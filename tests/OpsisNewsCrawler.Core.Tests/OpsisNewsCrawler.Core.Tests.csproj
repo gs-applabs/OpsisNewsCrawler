@@ -17,4 +17,5 @@
   <ItemGroup>
     <ProjectReference Include="../../src/OpsisNewsCrawler.Core/OpsisNewsCrawler.Core.csproj" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../TestDataIsolation.cs" /></ItemGroup>
 </Project>

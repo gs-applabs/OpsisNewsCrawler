@@ -367,8 +367,7 @@ public sealed class AppConfig
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpsisNewsCrawler", "config.json");
+    public static string DefaultPath => Path.Combine(CrawlerDataPaths.Root, "config.json");
 
     public static Dictionary<string, List<FeedSource>> DefaultFeeds() => new()
     {
@@ -475,7 +474,7 @@ public sealed class AppConfig
         try
         {
             // Settings from the first versions (folder "DeskTicker") are copied once.
-            if (path == DefaultPath && !File.Exists(path))
+            if (!CrawlerDataPaths.IsRedirected && path == DefaultPath && !File.Exists(path))
             {
                 var legacy = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DeskTicker", "config.json");

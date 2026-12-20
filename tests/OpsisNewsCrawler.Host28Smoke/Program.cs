@@ -3,6 +3,9 @@ using System.Reflection;
 using System.Runtime.Loader;
 using OpsisNewsCrawler.Plugin.Abstractions;
 
+// The smoke run must not write to the user's real log, settings or caches.
+Environment.SetEnvironmentVariable("OPSISNEWSCRAWLER_DATA", Path.Combine(Path.GetTempPath(), "opsis-smoke-data-" + Environment.ProcessId));
+
 // Tests the actual nested Opsis 2.8 PluginLoadContext, not a substitute mock loader.
 if (args.Length is < 2 or > 3)
 {
