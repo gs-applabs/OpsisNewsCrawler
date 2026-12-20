@@ -114,7 +114,7 @@ internal abstract class MapDetailForm : Form
         try
         {
             if (closing || IsDisposed) return;
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpsisNewsCrawler", "webview2");
+            var folder = Path.Combine(OpsisNewsCrawler.Core.CrawlerDataPaths.LocalRoot, "webview2");
             var env = await CoreWebView2Environment.CreateAsync(null, folder);
             if (closing || IsDisposed || web.IsDisposed) return;
             await web.EnsureCoreWebView2Async(env);

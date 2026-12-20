@@ -99,7 +99,7 @@ Fourteen UI languages like Opsis: `Core/Locales/<code>.json` (el, en generated b
 ## 0.13.0 additions
 - **Settings**: `Windows/FlatNav.cs` is the one navigation rail (groups + pages + search + page title); no more rows of pills. All bar settings (placement, what each bar shows, the desktop bar) are on the single Bars page, built with `Combine` and "Title|description" section headings.
 - **Market analysis window** (`Windows/AnalysisForm.cs`, `AnalysisCharts.cs`; tray and Sources > Markets flow): candlesticks, back-test, fear & greed, assistant. Logic in `Core/Analysis.cs` (`Backtest`, `FearGreed`), candles in `QuoteStore` (`Candle`, `Candles()`, `RecordCandle()`, file `quotes-cache-ohlc.json`; Athens gives exact OHLC from the trade file, other sources are sampled), `Core/AiAssistant.cs` (Anthropic Messages API with the user's own key; key encrypted with DPAPI in `Windows/SecretStore.cs`, never exported).
-- Test aids: `--snapshot-analysis <png> <page 0-3>`; the env variable `OPSISNEWSCRAWLER_DATA` redirects the price cache folder (screenshots with made-up data).
+- Test aids: `--snapshot-analysis <png> <page 0-3>`; the env variable `OPSISNEWSCRAWLER_DATA` redirects every data folder of the program (settings, log, caches, update files, WebView2 profile); the test projects set it, so tests never touch the real profile.
 - Tray: one Pause/Resume item (standalone and in the Opsis plugin menu), Close/Open in the plugin menu.
 
 ## 0.17.0 additions

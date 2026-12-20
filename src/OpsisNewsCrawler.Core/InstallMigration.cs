@@ -141,7 +141,7 @@ public static class InstallMigration
 /// <summary>The result of the last update attempt, written by the update helper (the program itself with --apply-update) that runs the setup after the program ended and read at the next start.</summary>
 public static class UpdateResultLog
 {
-    public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpsisNewsCrawler", "update", "last-update.log");
+    public static string DefaultPath => Path.Combine(CrawlerDataPaths.LocalRoot, "update", "last-update.log");
 
     public sealed record Entry(DateTimeOffset At, string Result, int ExitCode, string Version, string Message)
     {

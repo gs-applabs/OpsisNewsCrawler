@@ -165,7 +165,7 @@ internal sealed class LivePreviewForm : Form
     {
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpsisNewsCrawler", "webview2");
+            var folder = Path.Combine(CrawlerDataPaths.LocalRoot, "webview2");
             var env = await CoreWebView2Environment.CreateAsync(null, folder);
             if (IsDisposed || Disposing) return;
             await web.EnsureCoreWebView2Async(env);

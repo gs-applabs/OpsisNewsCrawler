@@ -15,7 +15,7 @@ internal static class UpdateInstaller
     private const long MaxSetupBytes = 120L * 1024 * 1024;
 
     /// <summary>Where the setup is kept until it runs (per user; the hash is checked again right before it starts).</summary>
-    public static string UpdateDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpsisNewsCrawler", "update");
+    public static string UpdateDir => Path.Combine(CrawlerDataPaths.LocalRoot, "update");
 
     /// <summary>Downloads and verifies. Returns the path and the SHA-256; throws <see cref="InvalidDataException"/> on a mismatch (the file is deleted),
     /// <see cref="InvalidOperationException"/> when there is nothing to verify against.</summary>

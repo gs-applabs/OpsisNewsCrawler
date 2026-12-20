@@ -32,8 +32,7 @@ public static class EuronextCatalog
 
     internal const string CsvUrl = "https://live.euronext.com/en/pd_es/data/stocks/download?mics={0}&display_datapoints=dp_stocks&display_filters=df_stocks&format=csv";
 
-    private static string CachePath(string mic) => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpsisNewsCrawler", $"catalog-{mic}.json");
+    private static string CachePath(string mic) => Path.Combine(CrawlerDataPaths.Root, $"catalog-{mic}.json");
 
     /// <summary>What was downloaded last time (empty when never).</summary>
     public static IReadOnlyList<QuoteInstrument> LoadCached(string mic)
