@@ -11,7 +11,7 @@ on:
     branches: [main, master]
     paths-ignore: ['docs/**', '**/*.md']
   push:
-    branches: [main, master, 'test/r3-installed-crawler-restart']
+    branches: [main, master, 'test/r3-installed-crawler-restart', 'integration/r41-unified']
     paths-ignore: ['docs/**', '**/*.md']
 
 concurrency:

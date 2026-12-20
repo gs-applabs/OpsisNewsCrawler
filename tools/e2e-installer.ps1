@@ -2,7 +2,7 @@
 # for real, so it REFUSES to run anywhere else (it would change the registry and Program Files of the machine it runs on).
 #
 #   -Scenario fresh          new setup on a clean machine
-#   -Scenario from-per-user  the old per-user release (v0.17.0), started and with "Start with Windows", then the new machine-wide setup
+#   -Scenario from-per-user  the running legacy per-user release must be preserved; candidate refuses automated migration
 #   -Scenario from-latest    the newest published release (machine-wide) RUNNING, then the new setup (an update; the installer closes the running program)
 #   -Scenario update-helper  the newest published release running, then the way the program updates itself: its own helper (--apply-update) waits for it to end, checks the
 #                            SHA-256, runs the setup elevated, writes last-update.log and opens the program again
@@ -250,7 +250,7 @@ if ($Scenario -in 'from-candidate','from-candidate-hidden') {
     if ($Scenario -eq 'from-per-user') {
         Check $oldIsPerUser "$tag installs per user (%LocalAppData%\Programs)"
         Check ($null -ne (Reg-Value 'HKCU' $RunKey 'Opsis News Crawler')) 'the old per-user copy has its start-up entry'
-        # the old program is RUNNING while the new setup removes it (the case that left two copies in 0.18.5)
+        # The old program is RUNNING: refusal must not close it or remove its files.
         $old = Start-Process -FilePath (Join-Path $UserDir 'OpsisNewsCrawler.exe') -ArgumentList '--config', (Join-Path $Out 'old-running.json') -PassThru
         Start-Sleep -Seconds 6
         Check (-not $old.HasExited) 'the old program is running before the upgrade'
@@ -266,7 +266,33 @@ if ($Scenario -in 'from-candidate','from-candidate-hidden') {
 
 # ---- 2. the new setup ------------------------------------------------------------------------------------------------------------------
 $newArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/MODE=separate', '/BAR=above', '/DEPS=none')
-if ($Scenario -eq 'from-per-user') { $newArgs += '/TASKS="startup"','/CLOSEAPPLICATIONS','/FORCECLOSEAPPLICATIONS' }
+if ($Scenario -eq 'from-per-user') {
+    if ($failures -ne 0) { Stop-OnFailure 'Legacy fixture was not installed as expected' }
+    $legacyExe = Join-Path $UserDir 'OpsisNewsCrawler.exe'
+    $legacyHash = (Get-FileHash -LiteralPath $legacyExe -Algorithm SHA256).Hash
+    $legacyRegistry = Reg-Value 'HKCU' $UninstallKey 'UninstallString'
+    $legacyRun = Reg-Value 'HKCU' $RunKey 'Opsis News Crawler'
+    $config = Join-Path $SettingsDir 'config.json'
+    $configHash = (Get-FileHash -LiteralPath $config -Algorithm SHA256).Hash
+    $newArgs += '/TASKS="startup"','/CLOSEAPPLICATIONS','/FORCECLOSEAPPLICATIONS'
+    $denied = Run-Setup $NewSetup $newArgs 'legacy-migration-refused.log'
+    Check ($denied -ne 0) 'legacy migration refused even with explicit forced-close switches'
+    $log = Get-Content (Join-Path $Out 'legacy-migration-refused.log') -Raw
+    Check ($log -match 'CRAWLER_LEGACY_PER_USER_MANUAL_MIGRATION_REQUIRED') 'explicit legacy refusal recorded'
+    $old.Refresh()
+    Check (-not $old.HasExited) 'the legacy process was not closed by the new installer'
+    Check ((Test-Path -LiteralPath $legacyExe) -and (Get-FileHash -LiteralPath $legacyExe -Algorithm SHA256).Hash -eq $legacyHash) 'legacy executable unchanged'
+    Check ((Reg-Key 'HKCU' $UninstallKey) -and (Reg-Value 'HKCU' $UninstallKey 'UninstallString') -eq $legacyRegistry) 'legacy uninstall registration unchanged'
+    Check ((Reg-Value 'HKCU' $RunKey 'Opsis News Crawler') -eq $legacyRun) 'legacy startup value unchanged'
+    Check ((Get-FileHash -LiteralPath $config -Algorithm SHA256).Hash -eq $configHash) 'user configuration unchanged'
+    Check (-not (Reg-Key 'HKLM' $UninstallKey) -and -not (Test-Path (Join-Path $MachineDir 'OpsisNewsCrawler.exe'))) 'no new machine-wide install after refusal'
+    # Only the disposable fixture process is stopped by this test, after evidence.
+    if (!$old.HasExited) { Stop-Process -Id $old.Id -Force -ErrorAction SilentlyContinue }
+    if ($failures -ne 0) { Stop-OnFailure 'Legacy migration refusal fixture failed' }
+    $report | Set-Content (Join-Path $Out 'report.md')
+    if ($env:GITHUB_STEP_SUMMARY) { $report | Add-Content $env:GITHUB_STEP_SUMMARY }
+    exit 0
+}
 # Explicit forced recovery is permitted for the legacy release only. Candidate
 # reinstalls MUST close gracefully, never hide a regression behind forced exit.
 if ($Scenario -eq 'from-latest') { $newArgs += '/CLOSEAPPLICATIONS','/FORCECLOSEAPPLICATIONS' }
@@ -353,21 +379,11 @@ if ($Scenario -eq 'fresh') {
 }
 
 # ---- 3. start it ------------------------------------------------------------------------------------------------------------------------
-if ($Scenario -eq 'from-per-user') {
-    $handoff = Join-Path $SettingsDir 'first-run.json'
-    $pending = if (Test-Path $handoff) { Get-Content $handoff -Raw | ConvertFrom-Json } else { $null }
-    Check ($null -ne $pending -and $pending.StartWithWindows -eq $true) 'installer persisted the explicit startup request before first launch'
-    if (Test-Path $handoff) { Copy-Item $handoff (Join-Path $Out 'startup-handoff-before.json') }
-}
 $exe = Join-Path $MachineDir 'OpsisNewsCrawler.exe'
 $smoke = Start-Process -FilePath $exe -PassThru        # a normal start: tray icon, bars, the welcome guide of a first run
 Start-Sleep -Seconds 12
 Check (-not $smoke.HasExited) 'the program starts and keeps running'
 Screenshot 'running.png'
-if ($Scenario -eq 'from-per-user') {
-    $run = Reg-Value 'HKCU' $RunKey 'Opsis News Crawler'
-    Check ($run -and $run -like "*Program Files*") "the wish 'start with Windows' was carried over: the per-user Run value now points into Program Files ($run)"
-}
 $runValue = Reg-Value 'HKCU' $RunKey 'Opsis News Crawler'
 if ($runValue) { Check ($runValue -like "*Program Files*") 'the start-up value points into Program Files' }
 $log = Join-Path $env:APPDATA 'OpsisNewsCrawler\crawler.log'
