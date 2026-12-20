@@ -55,16 +55,42 @@ public class InstallerScriptTests
 
 public class InstallerNoScriptEngineTests
 {
-    [Fact]
-    public void TheInstallerOfTheProgramStartsNoScriptEngineAndEndsTheOldProgramWithTaskkill()
+    private static string Iss()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !dir.GetFiles("*.sln").Any()) dir = dir.Parent;
-        var iss = System.IO.File.ReadAllText(Path.Combine(dir!.FullName, "OpsisNewsCrawler.iss"), System.Text.Encoding.UTF8);
-        // a 32-bit PowerShell cannot read the path of a 64-bit process, so the old per-user program was never ended and the removal failed (found by installer-e2e)
+        return File.ReadAllText(Path.Combine(dir!.FullName, "OpsisNewsCrawler.iss"));
+    }
+
+    [Fact]
+    public void TheInstallerUsesNoScriptEngineAndOnlyExplicitForceClose()
+    {
+        var iss = Iss();
         Assert.DoesNotContain("powershell.exe", iss, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("WindowsPowerShell", iss, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("taskkill.exe", iss);
-        Assert.Contains("Old per-user copy", iss);   // the Inno log says what happened
+        Assert.Contains("if AllowForce then", iss);
+        Assert.Contains("'/F /PID ' + Pids[I]", iss);
+        Assert.Contains("if SameText(Expected, ExpandFileName(Actual))", iss);
+    }
+
+    [Fact]
+    public void LegacyPerUserAdmissionIsReadOnlyAndPrecedesEveryMutation()
+    {
+        var iss = Iss();
+        var detector = iss.Split("function LegacyPerUserPresent: Boolean;", 2)[1]
+            .Split("function RunValueIsMine", 2)[0];
+        Assert.Contains("RegKeyExists(HKCU, OldUninstallKey)", detector);
+        Assert.DoesNotContain("Exec(", detector);
+        Assert.DoesNotContain("RegDelete", detector);
+        Assert.DoesNotContain("DelTree(", detector);
+        Assert.DoesNotContain("Exec(Uninstaller", iss);
+        Assert.DoesNotContain("DelTree(Dir, True, True, True)", iss);
+        var init = iss.Split("function InitializeSetup(): Boolean;", 2)[1]
+            .Split("// ABI safety:", 2)[0];
+        Assert.Matches(@"(?s)if LegacyPerUserPresent then\s*begin.*?Result := False;\s*Exit;.*?EndProgramsIn\(", init);
+        Assert.Contains("CRAWLER_LEGACY_PER_USER_MANUAL_MIGRATION_REQUIRED", init);
+        var prepare = iss.Split("function PrepareToInstall(var NeedsRestart: Boolean): String;", 2)[1]
+            .Split("procedure CurPageChanged_StartupDefault", 2)[0];
+        Assert.Matches(@"(?s)if LegacyPerUserPresent then\s*begin\s*Result := CustomMessage\('OldInstallRemains'\);\s*Exit;.*?PrepareP0Rollback\(", prepare);
     }
 }
