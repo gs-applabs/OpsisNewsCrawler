@@ -59,6 +59,9 @@ public static class Theme
 
     /// <summary>Window opacity 0.3 - 1.0 for the ticker strip.</summary>
     public static double Opacity { get; private set; } = .94;
+    internal static double NormalizeOpacity(double requested, double previous) =>
+        double.IsFinite(requested) ? Math.Clamp(requested, .3, 1.0) :
+        double.IsFinite(previous) ? Math.Clamp(previous, .3, 1.0) : .94;
 
     // The colours the host (Opsis) pushed. They are used ONLY when the user chose "host" (Follow Opsis): the crawler's own themes
     // (Windows / light / dark / Midnight / Forest / Dawn / Contrast) are independent of Opsis.
@@ -85,7 +88,7 @@ public static class Theme
     /// </summary>
     public static void SetMode(string mode, double opacity, bool? useWindowsAccent = null)
     {
-        Opacity = Math.Clamp(opacity, .3, 1.0);
+        Opacity = NormalizeOpacity(opacity, Opacity);
         if (useWindowsAccent is { } flag) followAccent = flag;
         currentMode = (mode ?? "system");
         if (currentMode == "host" && hostPalette is { } hp) { ApplyHost(hp); return; }
@@ -117,10 +120,17 @@ public static class Theme
     public static void SetColors(bool dark, Color background, Color surface, Color border, Color text, Color textMuted, Color accent, double opacity)
     {
         var previousAccent = hostPalette?.Accent;
+        var previousOpacity = Opacity;
         hostPalette = new Palette(dark, background, surface, border, text, textMuted, accent);
-        Opacity = Math.Clamp(opacity, .3, 1.0);
+        Opacity = NormalizeOpacity(opacity, Opacity);
         if (currentMode == "host") ApplyHost(hostPalette);
-        else if (previousAccent != accent) HostAccentChanged?.Invoke(); // no duplicate palette engine
+        else
+        {
+            // Hosted opacity still changes the rendered ticker even when the
+            // independent palette stays selected. Announce only a real change.
+            if (previousOpacity != Opacity) AnnouncePaletteChanged();
+            if (previousAccent != accent) HostAccentChanged?.Invoke();
+        }
     }
 
     private static void ApplyHost(Palette p)

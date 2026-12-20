@@ -19,6 +19,15 @@ public sealed class P1GalleryContrastTests
     }
 
     [Theory]
+    [InlineData(double.NaN, .82, .82)]
+    [InlineData(double.PositiveInfinity, .82, .82)]
+    [InlineData(double.NegativeInfinity, double.NaN, .94)]
+    [InlineData(.1, .82, .3)]
+    [InlineData(1.5, .82, 1.0)]
+    public void TickerOpacityRemainsFinite(double requested, double previous, double expected) =>
+        Assert.Equal(expected, Theme.NormalizeOpacity(requested, previous));
+
+    [Theory]
     [InlineData(96, 100)]
     [InlineData(144, 150)]
     [InlineData(192, 200)]
