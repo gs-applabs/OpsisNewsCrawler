@@ -1,5 +1,7 @@
 # Changelog
 
+- R4.1 Session 01B follow-up: measure newly created widget cards after they inherit the gallery font; keep subsequent resize measurement on the same inherited font. Exact candidate CI pending.
+
 ## Unreleased — R4.1 Session 01B, adaptive widget cards (2026-12-21)
 
 - Base `067a30dfc32ff17e9d02dccd54916d25e3befd1a`: Windows run 50738750123 passed 912 Core + 125 Plugin tests, 0 build errors and 1 warning, exact shared UI hash, rollback, four-language layout audit; screenshot steps skipped. Actual hygiene log: 300 tracked C# files, zero whole-file duplicate groups and zero repeated 12-significant-line windows. No semantic completeness inferred.

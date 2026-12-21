@@ -330,8 +330,9 @@ public sealed class CrawlerWidgetPanel : UserControl
                     };
                 }
                 StyleGalleryCard(card);
-                SizeGalleryCard(card);
                 gallery.Controls.Add(card);
+                // The card inherits the gallery's scaled font only after parenting.
+                SizeGalleryCard(card);
             }
         }
         finally { gallery.ResumeLayout(true); }
