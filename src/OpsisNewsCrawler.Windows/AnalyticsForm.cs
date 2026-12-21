@@ -34,6 +34,7 @@ public sealed class AnalyticsForm : Form
     private readonly ListView lines = new() { Dock = DockStyle.Fill, View = System.Windows.Forms.View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly Panel canvas = new() { Dock = DockStyle.Fill, Visible = false, AutoScroll = true };
     private readonly Label note = new() { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(8, 4, 8, 4) };
+    private bool fittingColumns, manualColumnWidths;
     private readonly List<string?> links = new();
     private readonly List<(string Title, string Detail, double? Value)> tiles = new();
 
@@ -94,6 +95,8 @@ public sealed class AnalyticsForm : Form
         bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators, indicatorSeries });
         lines.Columns.Add(T("Στοιχείο", "Item"), 520);
         lines.Columns.Add(T("Στοιχεία", "Figures"), 460);
+        lines.ClientSizeChanged += (_, _) => FitColumns();
+        lines.ColumnWidthChanged += (_, _) => { if (!fittingColumns && lines.IsHandleCreated) manualColumnWidths = true; };
         lines.AccessibleName = T("Αποτελέσματα ανάλυσης", "Analytics results");
         lines.OwnerDraw = true;   // the column headers follow the theme too
         lines.DrawColumnHeader += (_, e) =>
@@ -111,7 +114,23 @@ public sealed class AnalyticsForm : Form
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
         Theme.Changed += ApplyLook;
         FormClosed += (_, _) => { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; };
-        Shown += (_, _) => { ApplyLook(); Reload(); };
+        Shown += (_, _) => { ApplyLook(); Reload(); FitColumns(); };
+    }
+
+    internal static (int Name, int Detail) ColumnWidths(int available)
+    {
+        var width = Math.Max(0, available);
+        var name = (int)(width * 0.53);
+        return (name, width - name);
+    }
+
+    private void FitColumns()
+    {
+        if (manualColumnWidths || fittingColumns || lines.Columns.Count != 2 || lines.ClientSize.Width <= 0) return;
+        var (name, detail) = ColumnWidths(Math.Max(0, lines.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4));
+        fittingColumns = true;
+        try { lines.Columns[0].Width = name; lines.Columns[1].Width = detail; }
+        finally { fittingColumns = false; }
     }
 
     private void ApplyLook()

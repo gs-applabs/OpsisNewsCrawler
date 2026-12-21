@@ -16,7 +16,7 @@ public class VisualPresetPolicyTests
             Assert.Contains(p.ThemeName, new[] { "system", "dark", "Contrast" });
             Assert.Contains(p.Backdrop, new[] { "acrylic", "blur", "gradient" });
         });
-        var contrast = Assert.Single(VisualPresetPolicy.All.Where(p => p.Key == "accessible"));
+        var contrast = Assert.Single(VisualPresetPolicy.All, p => p.Key == "accessible");
         Assert.Equal(100, contrast.Opacity);
         Assert.False(contrast.EdgeFade);
     }

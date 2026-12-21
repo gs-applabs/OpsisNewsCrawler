@@ -104,6 +104,7 @@ internal sealed class FlatNav : Control
         {
             if (value < 0 || value >= pages.Count || value == selected) return;
             selected = value;
+            search.AccessibleDescription = SelectedTitle;
             for (var i = 0; i < pages.Count; i++) pages[i].Visible = i == value;
             LayoutPages();
             RevealSelection();
@@ -124,6 +125,7 @@ internal sealed class FlatNav : Control
         entries.Add(new Entry(title, page, leaf));
         Controls.Add(page);
         if (selected < 0) SelectedIndex = 0;
+        else LayoutPages();
         Invalidate();
         return leaf;
     }
@@ -236,8 +238,8 @@ internal sealed class FlatNav : Control
     {
         base.OnMouseMove(e);
         var h = -1;
-        if (e.Y < ListTop) return;
-        foreach (var (rect, entry) in hits) if (entries[entry].Page is not null && rect.Contains(e.Location)) h = entry;
+        if (e.Y >= ListTop && e.X >= RailLeft && e.X < RailLeft + RailWidth)
+            foreach (var (rect, entry) in hits) if (entries[entry].Page is not null && rect.Contains(e.Location)) h = entry;
         if (h == hover) return;
         hover = h;
         Cursor = h >= 0 ? Cursors.Hand : Cursors.Default;
@@ -264,13 +266,16 @@ internal sealed class FlatNav : Control
     {
         if (keyData == (Keys.Control | Keys.F)) { search.Focus(); search.SelectAll(); return true; }
         if (keyData == Keys.Escape && search.Focused && search.TextLength > 0) { search.Clear(); return true; }
-        if (search.Focused && keyData is Keys.Down or Keys.Up)
+        if (search.Focused && keyData is Keys.Down or Keys.Up or (Keys.Control | Keys.Home) or (Keys.Control | Keys.End))
         {
             var candidates = entries.Where(e => e.Page is not null && Matches(e)).Select(e => e.Leaf).ToList();
             if (candidates.Count > 0)
             {
                 var index = candidates.IndexOf(selected);
-                SelectedIndex = candidates[Math.Clamp(index < 0 ? 0 : index + (keyData == Keys.Down ? 1 : -1), 0, candidates.Count - 1)];
+                var next = keyData == (Keys.Control | Keys.Home) ? 0 :
+                    keyData == (Keys.Control | Keys.End) ? candidates.Count - 1 :
+                    Math.Clamp(index < 0 ? 0 : index + (keyData == Keys.Down ? 1 : -1), 0, candidates.Count - 1);
+                SelectedIndex = candidates[next];
             }
             return true;
         }

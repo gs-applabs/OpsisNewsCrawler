@@ -49,6 +49,7 @@ internal sealed class CandleChart : Control
             hover = -1;
         }
         Shown = count;
+        if (hover < Math.Max(0, candles.Count - Shown)) hover = -1;
         emptyText = empty;
         Invalidate();
     }
@@ -111,12 +112,17 @@ internal sealed class CandleChart : Control
         var count = Math.Min(Shown, candles.Count);
         if (count == 0) return;
         var plot = Plot;
-        var slot = plot.Width / (double)count;
-        var i = (int)((e.X - plot.Left) / slot);
-        var h = i >= 0 && i < count ? candles.Count - count + i : -1;
+        var h = HitCandle(plot, e.Location, candles.Count, count);
         if (h == hover) return;
         hover = h;
         Invalidate();
+    }
+
+    internal static int HitCandle(Rectangle plot, Point point, int total, int shown)
+    {
+        var count = Math.Min(total, shown);
+        if (count <= 0 || !plot.Contains(point) || plot.Width <= 0) return -1;
+        return total - count + (int)((long)(point.X - plot.Left) * count / plot.Width);
     }
 
     protected override void OnMouseLeave(EventArgs e)
@@ -262,10 +268,11 @@ internal sealed class CandleChart : Control
             var text = $"{DayText(c.Day, true)}   O {c.Open.ToString("N" + decimals, CultureInfo.CurrentCulture)}   H {c.High.ToString("N" + decimals, CultureInfo.CurrentCulture)}   L {c.Low.ToString("N" + decimals, CultureInfo.CurrentCulture)}   C {c.Close.ToString("N" + decimals, CultureInfo.CurrentCulture)}"
                        + (c.Exact ? "" : "   ~");
             var size = TextRenderer.MeasureText(text, Font);
-            var box = new Rectangle(plot.Left + 8, plot.Top + 6, size.Width + 14, size.Height + 8);
+            var box = new Rectangle(plot.Left + 4, plot.Top + 4,
+                Math.Max(1, Math.Min(size.Width + 14, plot.Width - 8)), size.Height + 8);
             using (var brush = new SolidBrush(Color.FromArgb(235, Theme.Background))) g.FillRectangle(brush, box);
             g.DrawRectangle(border, box);
-            TextRenderer.DrawText(g, text, Font, box, Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, text, Font, box, Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         }
     }
 
@@ -284,6 +291,19 @@ internal sealed class LineChart : Control
         Font = new Font("Segoe UI", 9f);
     }
 
+    internal static IEnumerable<(int Start, int Length)> FiniteRuns(IReadOnlyList<double> series)
+    {
+        var start = 0;
+        while (start < series.Count)
+        {
+            while (start < series.Count && !double.IsFinite(series[start])) start++;
+            var end = start;
+            while (end < series.Count && double.IsFinite(series[end])) end++;
+            if (end > start) yield return (start, end - start);
+            start = end;
+        }
+    }
+
     public string NameA { get; set; } = "";
     public string NameB { get; set; } = "";
 
@@ -300,9 +320,10 @@ internal sealed class LineChart : Control
         g.Clear(Theme.Surface);
         using var border = new Pen(Theme.Border);
         g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
-        if (a.Count < 2) return;
+        var finite = a.Concat(b).Where(double.IsFinite).ToArray();
+        if (finite.Length < 2) return;
         var plot = new Rectangle(56, 12, Math.Max(10, Width - 56 - 12), Math.Max(10, Height - 12 - 34));
-        var lo = Math.Min(a.Min(), b.Count > 0 ? b.Min() : a.Min()); var hi = Math.Max(a.Max(), b.Count > 0 ? b.Max() : a.Max());
+        var lo = finite.Min(); var hi = finite.Max();
         if (hi - lo < 1) { hi += 1; lo -= 1; }
         float Y(double v) => plot.Bottom - (float)((v - lo) / (hi - lo) * plot.Height);
         using (var grid = new Pen(Color.FromArgb(60, Theme.Border)) { DashStyle = DashStyle.Dot })
@@ -315,9 +336,13 @@ internal sealed class LineChart : Control
         void Draw(IReadOnlyList<double> s, Color c, float w)
         {
             if (s.Count < 2) return;
-            var pts = s.Select((v, i) => new PointF(plot.Left + (float)(i * (double)plot.Width / (s.Count - 1)), Y(v))).ToArray();
             using var pen = new Pen(c, w);
-            g.DrawLines(pen, pts);
+            foreach (var (start, length) in FiniteRuns(s))
+            {
+                var pts = Enumerable.Range(start, length).Select(i =>
+                    new PointF(plot.Left + (float)(i * (double)plot.Width / (s.Count - 1)), Y(s[i]))).ToArray();
+                if (pts.Length > 1) g.DrawLines(pen, pts);
+            }
         }
         Draw(b, Theme.TextMuted, 1.4f);
         Draw(a, Theme.Accent, 2.2f);
@@ -344,8 +369,12 @@ internal sealed class FearGreedGauge : Control
         Size = new Size(380, 300);
     }
 
+    internal static double? ValidScore(double? value) =>
+        value is { } v && double.IsFinite(v) && v >= 0 && v <= 100 ? v : null;
+
     public void SetValue(double? value, string text)
     {
+        value = ValidScore(value);
         if (score == value && label == text) return;
         score = value; label = text; Invalidate();
     }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — R4.1 Session 02, analysis surfaces (2026-12-21)
+
+- Previous exact commit d229d3749cb47b417678608ecc77cab6bddfe990: Windows run 50739585033 passed 912 Core + 133 Plugin tests; no build errors, one pre-existing xUnit2031 warning; source-overlap log again zero whole-file duplicates and zero repeated 12-line windows. Actual screenshot steps skipped.
+- Existing CandleChart now restricts hover to its price plot, clears stale selections on range change, and constrains tooltip width. Existing LineChart draws separate finite runs, never bridges missing/nonfinite values. Existing FearGreedGauge rejects invalid scores instead of painting a fabricated or nonfinite needle.
+- Existing AnalyticsForm proportions both result columns to available width, retaining manual resizing; FlatNav updates selected-page accessibility description, lays out newly added pages, clears stale mouse hover and supports Ctrl+Home/End in the existing search navigation. No new UI engine, data source, timer or dependency.
+- Added 16 regression cases; corrected the xUnit2031 assertion without changing test intent. Exact new CI and real screenshots pending; no full visual or release certification.
+
 - R4.1 Session 01B follow-up: measure newly created widget cards after they inherit the gallery font; keep subsequent resize measurement on the same inherited font. Exact candidate CI pending.
 
 ## Unreleased — R4.1 Session 01B, adaptive widget cards (2026-12-21)

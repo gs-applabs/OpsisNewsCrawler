@@ -7,6 +7,44 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 public sealed class P1GalleryContrastTests
 {
     [Theory]
+    [InlineData(9, 20, -1)]
+    [InlineData(10, 20, 80)]
+    [InlineData(109, 20, 99)]
+    [InlineData(110, 20, -1)]
+    [InlineData(50, 50, -1)]
+    public void CandleHitOnlyInsideVisiblePlot(int x, int y, int expected)
+        => Assert.Equal(expected, CandleChart.HitCandle(new Rectangle(10, 10, 100, 40), new Point(x, y), 100, 20));
+
+    [Fact]
+    public void LineChartDoesNotBridgeMissingObservations()
+        => Assert.Equal(new[] { (0, 2), (3, 1), (6, 2) },
+            LineChart.FiniteRuns(new[] { 1d, 2d, double.NaN, 4d, double.PositiveInfinity, double.NegativeInfinity, 7d, 8d }).ToArray());
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public void GaugeRejectsInvalidScores(double score) => Assert.Null(FearGreedGauge.ValidScore(score));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50)]
+    [InlineData(100)]
+    public void GaugePreservesValidScores(double score) => Assert.Equal(score, FearGreedGauge.ValidScore(score));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(680)]
+    [InlineData(1280)]
+    public void AnalyticsColumnsFitAvailableWidth(int width)
+    {
+        var (name, detail) = AnalyticsForm.ColumnWidths(width);
+        Assert.True(name >= 0 && detail >= 0);
+        Assert.Equal(width, name + detail);
+    }
+
+    [Theory]
     [InlineData(210, 12, 17, 4, 177)]
     [InlineData(120, 12, 17, 4, 87)]
     [InlineData(0, 12, 17, 4, 1)]
