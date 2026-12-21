@@ -266,7 +266,8 @@ internal sealed class FlatNav : Control
     {
         if (keyData == (Keys.Control | Keys.F)) { search.Focus(); search.SelectAll(); return true; }
         if (keyData == Keys.Escape && search.Focused && search.TextLength > 0) { search.Clear(); return true; }
-        if (search.Focused && keyData is Keys.Down or Keys.Up or (Keys.Control | Keys.Home) or (Keys.Control | Keys.End))
+        if (search.Focused && (keyData == Keys.Down || keyData == Keys.Up ||
+            keyData == (Keys.Control | Keys.Home) || keyData == (Keys.Control | Keys.End)))
         {
             var candidates = entries.Where(e => e.Page is not null && Matches(e)).Select(e => e.Leaf).ToList();
             if (candidates.Count > 0)

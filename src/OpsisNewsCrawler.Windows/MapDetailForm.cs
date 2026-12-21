@@ -13,7 +13,7 @@ internal abstract class MapDetailForm : Form
     private readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(30, 30, 30) };
     private readonly Panel toolbar = new() { Dock = DockStyle.Bottom, Height = ToolbarHeight };
     private readonly FlatButton maximize = new(), close = new();
-    private readonly Label title = new() { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label title = new() { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
     private readonly Label message = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
     private readonly Font bodyFont = new("Segoe UI", 9.5f);
     private readonly Font buttonFont = new("Segoe UI Symbol", 11f);
@@ -39,14 +39,13 @@ internal abstract class MapDetailForm : Form
         Font = bodyFont;
         KeyPreview = true;
         var height = contentHeight + ToolbarHeight;
-        var screen = Screen.FromRectangle(anchorBar).Bounds;
-        var x = screen.Right - width;
-        var y = anchorBar.Top - height;
-        if (y < screen.Top) y = Math.Min(screen.Bottom - height, anchorBar.Bottom);
-        normalBounds = new Rectangle(x, Math.Max(screen.Top, y), width, height);
+        var screen = Screen.FromRectangle(anchorBar).WorkingArea;
+        normalBounds = InitialBounds(screen, anchorBar, width, height);
         Bounds = normalBounds;
         maximize.Text = "⤢";
+        maximize.AccessibleName = OpsisNewsCrawler.Core.Loc.T("live.maximize");
         close.Text = "✕";
+        close.AccessibleName = OpsisNewsCrawler.Core.Loc.T("btn.close");
         foreach (var b in new[] { maximize, close })
         {
             b.Padding = new Padding(10, 3, 10, 3);
@@ -76,6 +75,23 @@ internal abstract class MapDetailForm : Form
             if (maximized) ToggleMaximize(); else Close();
         };
         Load += async (_, _) => await StartAsync();
+    }
+
+    internal static Rectangle InitialBounds(Rectangle area, Rectangle anchor, int width, int height)
+    {
+        width = Math.Clamp(width, 1, Math.Max(1, area.Width));
+        height = Math.Clamp(height, 1, Math.Max(1, area.Height));
+        var y = anchor.Top - height;
+        if (y < area.Top) y = anchor.Bottom;
+        return FitBounds(area, new Rectangle(area.Right - width, y, width, height));
+    }
+
+    internal static Rectangle FitBounds(Rectangle area, Rectangle requested)
+    {
+        var width = Math.Clamp(requested.Width, 1, Math.Max(1, area.Width));
+        var height = Math.Clamp(requested.Height, 1, Math.Max(1, area.Height));
+        return new Rectangle(Math.Clamp(requested.X, area.Left, Math.Max(area.Left, area.Right - width)),
+            Math.Clamp(requested.Y, area.Top, Math.Max(area.Top, area.Bottom - height)), width, height);
     }
 
     internal virtual bool AllowsExternalLink(string? url) => false;
@@ -192,12 +208,14 @@ internal abstract class MapDetailForm : Form
             maximized = true;
             Bounds = Screen.FromControl(this).Bounds;
             maximize.Text = "⤡";
+            maximize.AccessibleName = OpsisNewsCrawler.Core.Loc.T("live.restore");
         }
         else
         {
             maximized = false;
-            Bounds = normalBounds;
+            Bounds = FitBounds(Screen.FromRectangle(normalBounds).WorkingArea, normalBounds);
             maximize.Text = "⤢";
+            maximize.AccessibleName = OpsisNewsCrawler.Core.Loc.T("live.maximize");
         }
         Invalidate();
     }

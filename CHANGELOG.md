@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R4.1 Session 02B, reader and map controls (2026-12-21)
+
+- Existing FocusReader now exposes previous, next and open buttons through the shared UI; disabled at boundaries or without an allowed destination, preserves existing keyboard shortcuts and 1500-character feed-summary bound. Existing STA regression extended for disabled states. Captions follow its existing Greek/English presentation; full 14-language translation and rendered verification remain open.
+- Shared MapDetailForm clamps initial/restored window bounds to available working area, including negative-coordinate monitors and small screens; title ellipsis and accessible maximize/restore/close labels. Three geometry cases added. No changes to WebView navigation or resource allowlists, external-link policy, or map providers.
+- Simplify existing FlatNav key matching syntax. Exact candidate CI and actual screenshots pending. No new renderer, timer, service or release.
+
 ## Unreleased — R4.1 Session 02, analysis surfaces (2026-12-21)
 
 - Previous exact commit d229d3749cb47b417678608ecc77cab6bddfe990: Windows run 50739585033 passed 912 Core + 133 Plugin tests; no build errors, one pre-existing xUnit2031 warning; source-overlap log again zero whole-file duplicates and zero repeated 12-line windows. Actual screenshot steps skipped.

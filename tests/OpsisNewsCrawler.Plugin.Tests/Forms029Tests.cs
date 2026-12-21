@@ -35,11 +35,21 @@ public sealed class Forms029Tests
             var summary = Assert.IsType<Label>(Assert.Single(reader.Controls.Find("StorySummary", true)));
             Assert.True(scroll.AutoScroll); Assert.True(title.AutoSize); Assert.True(summary.AutoSize);
             Assert.Equal(items[1].Title, title.Text);
+            var previous = Assert.Single(reader.Controls.Find("StoryPrevious", true));
+            var next = Assert.Single(reader.Controls.Find("StoryNext", true));
+            var open = Assert.Single(reader.Controls.Find("StoryOpen", true));
+            Assert.True(previous.Enabled); Assert.False(next.Enabled); Assert.True(open.Enabled);
             typeof(Control).GetMethod("OnKeyDown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(reader, new object[] { new KeyEventArgs(Keys.Left) });
             Assert.Equal(items[0].Title, title.Text);
+            Assert.False(previous.Enabled); Assert.True(next.Enabled);
             Assert.Equal(new string('x', 1500) + "…", summary.Text);
         }
-        using (var empty = new FocusReaderForm(Array.Empty<NewsItem>())) empty.CreateControl();
+        using (var empty = new FocusReaderForm(Array.Empty<NewsItem>()))
+        {
+            empty.CreateControl();
+            foreach (var name in new[] { "StoryPrevious", "StoryNext", "StoryOpen" })
+                Assert.False(Assert.Single(empty.Controls.Find(name, true)).Enabled);
+        }
         var cluster = new StoryCluster(items[0].Url, items[0].Title, now, items, 2);
         using var compare = new P3EvidenceForm(cluster);
         compare.CreateControl();

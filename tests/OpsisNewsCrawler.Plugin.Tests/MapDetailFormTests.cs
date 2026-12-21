@@ -7,6 +7,21 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 
 public sealed class MapDetailFormTests
 {
+    [Theory]
+    [InlineData(0, 0, 320, 240)]
+    [InlineData(-1280, -40, 1280, 720)]
+    [InlineData(1920, 0, 1024, 768)]
+    public void MapBoundsFitSmallAndSecondaryMonitors(int x, int y, int width, int height)
+    {
+        var area = new Rectangle(x, y, width, height);
+        var anchor = new Rectangle(x, y, width, 40);
+        var initial = MapDetailForm.InitialBounds(area, anchor, 560, 424);
+        Assert.True(area.Contains(initial));
+        Assert.Equal(Math.Min(width, 560), initial.Width);
+        Assert.Equal(Math.Min(height, 424), initial.Height);
+        Assert.True(area.Contains(MapDetailForm.FitBounds(area, new Rectangle(x - 100, y - 100, 2000, 2000))));
+    }
+
     [Fact]
     public void SharedMapWindowKeepsDistinctLinkPoliciesAndPresentation()
     {
