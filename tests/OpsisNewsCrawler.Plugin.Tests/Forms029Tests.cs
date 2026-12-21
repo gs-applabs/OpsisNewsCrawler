@@ -100,6 +100,32 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void PortfolioSelectionFollowsObjectIdentityNotOldRowIndex()
+    {
+        var a=new PortfolioPosition{Code="A"};
+        var b=new PortfolioPosition{Code="B"};
+        Assert.Equal(0,PortfolioForm.PositionIndex(new[]{b,a},b));
+        Assert.Equal(1,PortfolioForm.PositionIndex(new[]{b,a},a));
+        Assert.Equal(-1,PortfolioForm.PositionIndex(new[]{b},a));
+        Assert.Equal(-1,PortfolioForm.PositionIndex(new[]{new PortfolioPosition{Code="A"}},a));
+        Assert.Equal(-1,PortfolioForm.PositionIndex(new[]{a},null));
+    }
+
+    [Fact]
+    public void CalendarDetailIncludesSourceFieldsWithoutInventingValues()
+    {
+        var entry=new EconomicEvent("fixture","Test","GR",DateTimeOffset.UtcNow,"Fixture",Actual:"3",Previous:"2")
+            {Unit="%",Period="2026-Q3",Revised="1.8"};
+        var detail=P2InsightsForm.CalendarDetail(entry,false);
+        Assert.Contains("Actual: 3",detail);
+        Assert.Contains("Forecast: —",detail);
+        Assert.Contains("Unit: %",detail);
+        Assert.Contains("Period: 2026-Q3",detail);
+        Assert.Contains("Revision: 1.8",detail);
+        Assert.Contains("Fixture",detail);
+    }
+
+    [Fact]
     public void CalendarToolbarKeepsNavigationAndFiltersAvailableAtMinimumSize() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-calendar-layout-" + Guid.NewGuid().ToString("N"));
@@ -139,6 +165,15 @@ public sealed class Forms029Tests
             Assert.Equal("result",Assert.Single((List<EconomicEvent>)Field("displayedEvents")).Id);
             Select("calendarCategory",4);
             Assert.Equal("macro",Assert.Single((List<EconomicEvent>)Field("displayedEvents")).Id);
+            var lines=(ListView)Field("lines");
+            lines.Items[0].Selected=true;
+            Application.DoEvents();
+            var details=(TextBox)Field("details");
+            Assert.True(details.Visible);
+            Assert.Contains("Macro",details.Text);
+            typeof(P2InsightsForm).GetMethod("Reload",System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(form,null);
+            Assert.Single(lines.SelectedItems.Cast<ListViewItem>());
+            Assert.Contains("Macro",details.Text);
             toolbar.ScrollControlIntoView((Control)Field("backupCalendar"));
             Assert.True(toolbar.ClientRectangle.IntersectsWith(((Control)Field("backupCalendar")).Bounds));
             Select("views",0);

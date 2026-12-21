@@ -63,6 +63,10 @@ public sealed class P2InsightsForm : Form
     private readonly FlatComboBox topicChoice = new() { Width=220 };
     private bool updatingTopics;
     private readonly Label summary = new() { Dock=DockStyle.Bottom, Height=34, AutoEllipsis=true };
+    private readonly TextBox details = new() { Dock=DockStyle.Bottom, Height=76, Multiline=true, ReadOnly=true,
+        ScrollBars=ScrollBars.Vertical, WordWrap=true, Visible=false, BorderStyle=BorderStyle.FixedSingle };
+    private int displayedView = -1;
+    private bool rebuildingRows, fittingColumns, manualColumnWidths;
     private readonly ListView lines = new()
     {
         Dock=DockStyle.Fill, View=View.Details, FullRowSelect=true,
@@ -181,8 +185,11 @@ public sealed class P2InsightsForm : Form
         bar.Controls.Add(exportWeekly);bar.Controls.Add(digestScope);bar.Controls.Add(digestDate);bar.Controls.Add(importCalendar);bar.Controls.Add(exportCalendar);
         bar.Controls.Add(evidence);bar.Controls.Add(newTransaction);bar.Controls.Add(openPortfolio);bar.Controls.Add(openAnalysis);bar.Controls.Add(mediaPlaylist);
         bar.Height=195;
-        Controls.Add(lines);Controls.Add(summary);Controls.Add(bar);
+        details.AccessibleName=Loc.IsGreek?"Λεπτομέρειες επιλεγμένης εγγραφής":"Selected record details";
+        Controls.Add(lines);Controls.Add(details);Controls.Add(summary);Controls.Add(bar);
         lines.SizeChanged+=(_,_)=>FitColumns();
+        lines.ColumnWidthChanged+=(_,_)=>{if(!fittingColumns && lines.IsHandleCreated)manualColumnWidths=true;};
+        lines.SelectedIndexChanged+=(_,_)=>{if(!rebuildingRows)ShowSelectionDetails();};
         lines.DoubleClick+=(_,_)=>OpenSelected();
         lines.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){OpenSelected();e.Handled=true;}};
         Theme.Changed+=ApplyLook;
@@ -191,10 +198,11 @@ public sealed class P2InsightsForm : Form
 
     private void FitColumns()
     {
-        if(lines.Columns.Count!=2 || lines.ClientSize.Width<300)return;
-        var width=lines.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4;
-        lines.Columns[0].Width=Math.Max(120,width*45/100);
-        lines.Columns[1].Width=Math.Max(120,width-lines.Columns[0].Width);
+        if(manualColumnWidths || fittingColumns || lines.Columns.Count!=2 || lines.ClientSize.Width<=0)return;
+        var (name,detail)=AnalyticsForm.ColumnWidths(Math.Max(0,lines.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4));
+        fittingColumns=true;
+        try {lines.Columns[0].Width=name;lines.Columns[1].Width=detail;}
+        finally {fittingColumns=false;}
     }
 
     private void ApplyLook()
@@ -202,13 +210,19 @@ public sealed class P2InsightsForm : Form
         if(IsDisposed)return;
         BackColor=Theme.Background;ForeColor=Theme.Text;
         summary.BackColor=Theme.Background;summary.ForeColor=Theme.TextMuted;
-        lines.BackColor=Theme.Surface;lines.ForeColor=Theme.Text;
+        lines.BackColor=details.BackColor=SystemInformation.HighContrast?SystemColors.Window:Theme.Surface;
+        lines.ForeColor=details.ForeColor=SystemInformation.HighContrast?SystemColors.WindowText:Theme.Text;
     }
 
     private void Reload()
     {
         if(IsDisposed || !IsHandleCreated)return;
         UpdateCalendarButtons();
+        var sameView=displayedView==views.SelectedIndex;
+        var prior=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        string? selectedEventId=sameView && displayedView==4 && prior>=0 && prior<displayedEvents.Count?displayedEvents[prior].Id:null;
+        (string Name,string Detail,string? Url)? selectedRow=sameView && prior>=0 && prior<visible.Count?visible[prior]:null;
+        displayedView=views.SelectedIndex;
         visible.Clear();
         displayedClusters.Clear();
         displayedEvents.Clear();
@@ -293,16 +307,54 @@ public sealed class P2InsightsForm : Form
                         $"{(line.HistoricalYear is { } y ? y.ToString()+" · " : "")}{line.Category} · {line.Source} · {line.At:dd/MM HH:mm}",line.Url));
                 break;
         }
+        rebuildingRows=true;
         lines.BeginUpdate();
         try
         {
             lines.Items.Clear();
             foreach(var row in visible)
                 lines.Items.Add(new ListViewItem(new[]{row.Name,row.Detail}));
+            var restore=selectedEventId is not null
+                ? displayedEvents.FindIndex(e=>string.Equals(e.Id,selectedEventId,StringComparison.Ordinal))
+                : selectedRow is { } saved?visible.FindIndex(row=>row==saved):-1;
+            if(restore>=0 && restore<lines.Items.Count)
+            {
+                lines.Items[restore].Selected=true;
+                lines.Items[restore].Focused=true;
+                lines.EnsureVisible(restore);
+            }
             summary.Text=Loc.IsGreek?$"Εγγραφές: {visible.Count} · Εκτός σύνδεσης · Τα δεδομένα πηγών μπορεί να καθυστερούν."
                 :$"Items: {visible.Count} · Offline view · Source data may be delayed.";
         }
-        finally {lines.EndUpdate();}
+        finally {lines.EndUpdate();rebuildingRows=false;}
+        ShowSelectionDetails();
+    }
+
+    internal static string CalendarDetail(EconomicEvent entry,bool greek)
+    {
+        string L(string el,string en)=>greek?el:en;
+        var result=new List<string>
+        {
+            entry.Title,
+            $"{EconomicCalendar.DisplayDate(entry,greek)} · {entry.Country} · {entry.Source}",
+            $"{L("Πραγματικό","Actual")}: {entry.Actual??"—"} · {L("Πρόβλεψη","Forecast")}: {entry.Forecast??"—"} · {L("Προηγούμενο","Previous")}: {entry.Previous??"—"}"
+        };
+        if(!string.IsNullOrWhiteSpace(entry.Unit))result.Add($"{L("Μονάδα","Unit")}: {entry.Unit}");
+        if(!string.IsNullOrWhiteSpace(entry.Period))result.Add($"{L("Περίοδος","Period")}: {entry.Period}");
+        if(!string.IsNullOrWhiteSpace(entry.Revised))result.Add($"{L("Αναθεώρηση","Revision")}: {entry.Revised}");
+        return string.Join(Environment.NewLine,result);
+    }
+
+    private void ShowSelectionDetails()
+    {
+        var index=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        var valid=index>=0 && index<visible.Count;
+        relatedCalendarNews.Enabled=displayedView==4 && valid && index<displayedEvents.Count;
+        evidence.Enabled=storyTimeline.Enabled=displayedView==1 && valid && index<displayedClusters.Count;
+        details.Text=valid?(displayedView==4 && index<displayedEvents.Count
+            ? CalendarDetail(displayedEvents[index],Loc.IsGreek)
+            : visible[index].Name+Environment.NewLine+visible[index].Detail):"";
+        details.Visible=valid;
     }
 
     private string LedgerValuationText(string key,string currency,LedgerPosition position)

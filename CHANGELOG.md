@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R4.1 Session 02D, calendar evidence and portfolio selection (2026-12-21)
+
+- Existing P2 intelligence center shows selected record in a scrollable read-only details box, including actual/forecast/previous, source unit, reference period and revision only when supplied. Calendar selection restored by event ID on refresh, other views by exact row tuple; selection-bound actions disabled without a matching record. Existing column fitting shares AnalyticsForm's pure width policy and honors manual width changes.
+- Existing portfolio table tags rows with their actual position objects; edit/remove/migrate resolve the current list by object identity instead of stale indexes. Preserve selection by identity across price refresh, freeze symbol, show reported quote time/delay in tooltip, ask before removing, restore local changes if save fails. Transaction fields have accessible labels. No new ledger, prices, requests or scheduler.
+- Add two regression tests, extend existing calendar STA smoke test. Real screenshots, all language translations of existing Greek/English surfaces and exact candidate CI pending. No main merge or release.
+
 - R4.1 Session 02C follow-up: match WebView navigation completion by its exact navigation ID; old completions cannot enable controls after channel selection. High Contrast cancels/skips the breaking intro and paints a static system-color live button, preserving opaque fill and text. Existing normal motion remains unchanged. Runtime/physical visual acceptance pending.
 
 ## Unreleased — R4.1 Session 02C, ticker contrast and live controls (2026-12-21)

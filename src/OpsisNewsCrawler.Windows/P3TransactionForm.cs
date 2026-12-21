@@ -29,7 +29,8 @@ public sealed class P3TransactionForm : Form
             FlowDirection=FlowDirection.TopDown,WrapContents=false};
         void Line(string label,Control control)
         {
-            form.Controls.Add(new Label {Text=label,AutoSize=true,Margin=new Padding(0,12,0,3)});
+            form.Controls.Add(new Label {Text=label,AutoSize=true,Margin=new Padding(0,12,0,3),UseMnemonic=false});
+            control.AccessibleName=label;
             form.Controls.Add(control);
         }
         Line(Loc.IsGreek?"Κλειδί τίτλου (π.χ. Yahoo||AAPL)":"Instrument key (e.g. Yahoo||AAPL)",instrument);
@@ -51,6 +52,9 @@ public sealed class P3TransactionForm : Form
         form.Controls.Add(save);form.Controls.Add(status);
         outer.Controls.Add(form);Controls.Add(outer);
         BackColor=Theme.Background;ForeColor=Theme.Text;status.ForeColor=Theme.TextMuted;
+        status.AccessibleRole=AccessibleRole.StaticText;
+        status.TextChanged+=(_,_)=>status.AccessibleName=status.Text;
+        Theme.Apply(this);
     }
 
     private void AddTransaction()

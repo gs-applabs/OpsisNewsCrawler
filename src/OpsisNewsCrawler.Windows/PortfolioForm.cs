@@ -27,6 +27,7 @@ internal sealed class PortfolioForm : Form
         ClientSize = new Size(1180, 560);
         MinimumSize = new Size(820, 380);
         Font = new Font("Segoe UI", 9.5f);
+        AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = Theme.Background;
         ForeColor = Theme.Text;
         RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
@@ -60,8 +61,15 @@ internal sealed class PortfolioForm : Form
         remove.Click += (_, _) => RemoveSelected();
         refresh.Click += (_, _) => host.RefreshPortfolio();
         migrate.Click += (_, _) => MigrateSelected();
+        void UpdateActions()
+        {
+            var valid=SelectedPosition() is not null;
+            edit.Enabled=remove.Enabled=migrate.Enabled=valid;
+        }
+        grid.SelectionChanged += (_, _) => UpdateActions();
         grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) EditSelected(); };
-        grid.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
+        grid.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) { RemoveSelected(); e.Handled=true; } };
+        UpdateActions();
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
 
@@ -125,6 +133,7 @@ internal sealed class PortfolioForm : Form
         }
         Col("symbol", Loc.T("col.symbol"), 80, left: true);
         Col("name", Loc.T("col.name"), 150, left: true);
+        grid.Columns["symbol"]!.Frozen = true;
         grid.Columns["name"]!.MinimumWidth = 120;
         grid.Columns["name"]!.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         Col("qty", Loc.T("col.qty"), 95);
@@ -161,7 +170,7 @@ internal sealed class PortfolioForm : Form
             var overlaps = positions.Count(p => PortfolioLedger.HasTransactions(p,host.Config.PortfolioTransactions));
             var result = PortfolioCalc.Compute(positions, host.QuoteService.LatestByKey, rates, p => host.QuoteService.Store.History(p.StoreKey));
             var greek = Loc.IsGreek;
-            var selected = grid.CurrentRow?.Index ?? -1;
+            var selected = SelectedPosition();
             grid.Rows.Clear();
             foreach (var row in result.Rows)
             {
@@ -174,6 +183,10 @@ internal sealed class PortfolioForm : Form
                     row.PnlPercent is { } pp ? (pp > 0 ? "+" : "") + pp.ToString("0.00", Gr) + " %" : "",
                     row.Rsi is { } rsi ? rsi.ToString("0", Gr) : "",
                     row.Signal);
+                grid.Rows[i].Tag=p;
+                grid.Rows[i].Cells["price"].ToolTipText=row.AsOf is { } at
+                    ? $"{at.ToLocalTime():dd/MM/yyyy HH:mm} · "+(row.Delayed?(greek?"Καθυστερημένη τιμή":"Delayed quote"):(greek?"Χρόνος αναφοράς":"Reported time"))
+                    : (greek?"Χωρίς διαθέσιμη τιμή":"Quote unavailable");
                 var up = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(Color.FromArgb(46, 190, 100), grid.DefaultCellStyle.BackColor);
                 var down = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(Color.FromArgb(235, 80, 80), grid.DefaultCellStyle.BackColor);
                 foreach (var name in new[] { "day", "pnl", "pnlpct" })
@@ -184,7 +197,13 @@ internal sealed class PortfolioForm : Form
                 if (row.Signal.StartsWith("▲")) grid.Rows[i].Cells["signal"].Style.ForeColor = up;
                 else if (row.Signal.StartsWith("▼")) grid.Rows[i].Cells["signal"].Style.ForeColor = down;
             }
-            if (selected >= 0 && selected < grid.Rows.Count) grid.CurrentCell = grid.Rows[selected].Cells[0];
+            grid.ClearSelection();
+            grid.CurrentCell=null;
+            foreach(DataGridViewRow row in grid.Rows)
+                if(ReferenceEquals(row.Tag,selected) && selected is not null)
+                {grid.CurrentCell=row.Cells[0];row.Selected=true;break;}
+            if(grid.Rows.Count>0 && selected is null && grid.Rows[0].Tag is PortfolioPosition)
+            {grid.CurrentCell=grid.Rows[0].Cells[0];grid.Rows[0].Selected=true;}
             hint.Visible = positions.Count == 0 || !result.Complete || overlaps > 0;
             hint.Text = overlaps > 0 ? (Loc.IsGreek ? "Υπάρχουν κοινές θέσεις με το ιστορικό συναλλαγών. Μην αθροίζετε τις δύο προβολές." : "Positions overlap the transaction ledger. Do not add the two views together.") : positions.Count == 0 ? Loc.T("portfolio.empty") : Loc.T("portfolio.incomplete");
             summary.Text = positions.Count == 0 ? "" : Loc.T("portfolio.summary", Money(result.Value) + " €", Signed(result.Pnl) + " €", result.PnlPercent.ToString("0.00", Gr), Signed(result.DayChange) + " €");
@@ -196,11 +215,24 @@ internal sealed class PortfolioForm : Form
         finally { ratesRequest.Complete(lease); }
     }
 
+    internal static int PositionIndex(IReadOnlyList<PortfolioPosition> positions, PortfolioPosition? selected)
+    {
+        if(selected is null)return -1;
+        for(var i=0;i<positions.Count;i++)if(ReferenceEquals(positions[i],selected))return i;
+        return -1;
+    }
+
+    private PortfolioPosition? SelectedPosition()
+    {
+        var selected=grid.CurrentRow?.Tag as PortfolioPosition;
+        return PositionIndex(host.Config.Portfolio,selected)>=0?selected:null;
+    }
+
     private void MigrateSelected()
     {
-        var index=grid.CurrentRow?.Index??-1;
-        if(index<0||index>=host.Config.Portfolio.Count)return;
-        var position=host.Config.Portfolio[index];
+        var position=SelectedPosition();
+        var index=PositionIndex(host.Config.Portfolio,position);
+        if(position is null || index<0)return;
         var entries=host.Config.PortfolioTransactions;
         if(PortfolioLedger.HasTransactions(position,entries))
         {
@@ -208,6 +240,8 @@ internal sealed class PortfolioForm : Form
             return;
         }
         if(MessageBox.Show(this,Loc.IsGreek?"Μεταφορά ως αρχικό υπόλοιπο σήμερα, χωρίς ανακατασκευή παλαιών συναλλαγών; Η θέση θα αφαιρεθεί από την παλιά λίστα.":"Move as an opening balance today, without reconstructing historical trades? The old holding will be removed.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        index=PositionIndex(host.Config.Portfolio,position);
+        if(index<0 || PortfolioLedger.HasTransactions(position,entries))return;
         try
         {
             var opening=PortfolioLedger.OpeningBalance(position,DateTimeOffset.Now);
@@ -228,14 +262,23 @@ internal sealed class PortfolioForm : Form
 
     private void EditSelected()
     {
-        if (grid.CurrentRow is { } row && row.Index >= 0 && row.Index < host.Config.Portfolio.Count) EditPosition(host.Config.Portfolio[row.Index]);
+        if(SelectedPosition() is { } position)EditPosition(position);
     }
 
     private void RemoveSelected()
     {
-        if (grid.CurrentRow is not { } row || row.Index < 0 || row.Index >= host.Config.Portfolio.Count) return;
-        host.Config.Portfolio.RemoveAt(row.Index);
-        host.SaveConfig();
+        var selected=SelectedPosition();
+        if(selected is null)return;
+        if(MessageBox.Show(this,Loc.IsGreek?$"Αφαίρεση θέσης {selected.Symbol};":$"Remove holding {selected.Symbol}?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        var index=PositionIndex(host.Config.Portfolio,selected);
+        if(index<0)return;
+        host.Config.Portfolio.RemoveAt(index);
+        if(!host.TrySaveConfig())
+        {
+            host.Config.Portfolio.Insert(index,selected);
+            MessageBox.Show(this,Loc.IsGreek?"Η αποθήκευση απέτυχε.":"Saving failed.",Text);
+            return;
+        }
         _ = ShowAsync();
     }
 
@@ -244,10 +287,17 @@ internal sealed class PortfolioForm : Form
         using var dialog = new PositionDialog(host, existing);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result is not { } result) return;
         var list = host.Config.Portfolio;
-        var at = existing is null ? -1 : list.IndexOf(existing);
+        var at = PositionIndex(list,existing);
+        if(existing is not null && at<0)return;
         if (at >= 0) list[at] = result;
         else list.Add(result);
-        host.SaveConfig();
+        if(!host.TrySaveConfig())
+        {
+            if(at>=0)list[at]=existing!;
+            else list.Remove(result);
+            MessageBox.Show(this,Loc.IsGreek?"Η αποθήκευση απέτυχε.":"Saving failed.",Text);
+            return;
+        }
         host.RefreshPortfolio();
         _ = ShowAsync();
     }
