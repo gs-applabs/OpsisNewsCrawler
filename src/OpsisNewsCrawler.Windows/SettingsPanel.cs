@@ -600,7 +600,8 @@ public sealed partial class SettingsPanel : UserControl
         // The label grows to a second or third line instead of being cut off (long translations), so the row adapts to its content.
         using var labelFont = new Font("Segoe UI", 9f);
         var needed = TextRenderer.MeasureText(label, labelFont, new Size(labelWidth, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 10;
-        row.Controls.Add(new Label { Text = label, AutoSize = false, Width = labelWidth, Height = Math.Max(32, needed), TextAlign = ContentAlignment.MiddleLeft });
+        row.Controls.Add(new Label { Text = label, AutoSize = false, Width = labelWidth, Height = Math.Max(32, needed), TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false });
+        if (string.IsNullOrWhiteSpace(control.AccessibleName)) control.AccessibleName = label;
         row.Controls.Add(control);
         return row;
     }

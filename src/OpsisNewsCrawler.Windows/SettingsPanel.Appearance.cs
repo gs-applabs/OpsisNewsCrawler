@@ -18,6 +18,7 @@ public sealed partial class SettingsPanel
 
         opacity = new FlatSlider { Width = 300 };
         opacity.SetRange(30, 100);
+        opacity.AccessibleName = L("lbl.transparency");
         opacityLabel = new Label { AutoSize = false, Width = 60, Height = 26, TextAlign = ContentAlignment.MiddleLeft };
         var op = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         op.Controls.Add(opacity);
@@ -27,7 +28,7 @@ public sealed partial class SettingsPanel
 
         barColor = new FlatComboBox { Width = 470 };
         barColor.SetItems(new[] { L("color.theme"), L("color.lightblue"), L("color.accent"), L("color.custom") }, 0);
-        barSwatch = new FlatSwatch();
+        barSwatch = new FlatSwatch { AccessibleName = L("lbl.barColor") + " — " + L("color.custom") };
         var barColorRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         barColorRow.Controls.Add(barColor);
         barColorRow.Controls.Add(barSwatch);
@@ -37,7 +38,7 @@ public sealed partial class SettingsPanel
 
         taskbarColor = new FlatComboBox { Width = 470 };
         taskbarColor.SetItems(new[] { L("color.taskbar"), L("color.lightblue"), L("color.accent"), L("color.custom") }, 0);
-        taskbarSwatch = new FlatSwatch();
+        taskbarSwatch = new FlatSwatch { AccessibleName = L("lbl.taskbarBarColor") + " — " + L("color.custom") };
         var taskbarColorRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         taskbarColorRow.Controls.Add(taskbarColor);
         taskbarColorRow.Controls.Add(taskbarSwatch);
@@ -62,6 +63,7 @@ public sealed partial class SettingsPanel
 
         windowOpacity = new FlatSlider { Width = 300 };
         windowOpacity.SetRange(60, 100);
+        windowOpacity.AccessibleName = L("lbl.windowOpacity");
         windowOpacityLabel = new Label { AutoSize = false, Width = 60, Height = 26, TextAlign = ContentAlignment.MiddleLeft };
         var wop = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         wop.Controls.Add(windowOpacity);
@@ -71,7 +73,7 @@ public sealed partial class SettingsPanel
         {
             windowOpacityLabel.Text = $"{windowOpacity.Value} %";
             // live preview on the settings window itself
-            if (!loading && FindForm() is { } form && form.Parent is null && !HostThemeLocked) form.Opacity = windowOpacity.Value / 100.0;
+            if (!loading && FindForm() is { } form && form.Parent is null && !HostThemeLocked) form.Opacity = SettingsForm.EffectiveOpacity(windowOpacity.Value, SystemInformation.HighContrast);
         };
         flow.Controls.Add(windowOpacityRow);
 

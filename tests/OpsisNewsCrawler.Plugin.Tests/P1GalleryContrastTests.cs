@@ -7,6 +7,14 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 public sealed class P1GalleryContrastTests
 {
     [Theory]
+    [InlineData(60,true,1.0)]
+    [InlineData(80,false,.8)]
+    [InlineData(10,false,.6)]
+    [InlineData(110,false,1.0)]
+    public void SettingsOpacityPreservesPreferenceButHonorsHighContrast(int percent,bool highContrast,double expected)
+        => Assert.Equal(expected,SettingsForm.EffectiveOpacity(percent,highContrast));
+
+    [Theory]
     [InlineData(118, 118, 118)]
     [InlineData(120, 160, 190)]
     [InlineData(190, 60, 90)]

@@ -217,12 +217,14 @@ internal sealed class BarPreview : Control
             "theme" => s.Dark ? Color.FromArgb(24, 24, 28) : Color.FromArgb(245, 245, 248),
             _ => inTaskbar && backdrop == "gradient" ? Color.FromArgb(178, 200, 216) : null // untinted blur/acrylic show the taskbar
         };
-        var alpha = (int)Math.Round(255 * Math.Clamp(s.OpacityPercent / 100.0, 0.3, 1.0));
+        var highContrast = SystemInformation.HighContrast;
+        if (highContrast) fill = SystemColors.Window;
+        var alpha = highContrast ? 255 : (int)Math.Round(255 * Math.Clamp(s.OpacityPercent / 100.0, 0.3, 1.0));
         Color textColor;
         if (fill is { } f)
         {
             using var path = Round(r, radiusOverride ?? (inTaskbar ? 6 : 0));
-            if (backdrop == "gradient")
+            if (backdrop == "gradient" && !highContrast)
             {
                 using var gb = new LinearGradientBrush(r, Color.FromArgb(alpha, f), Color.FromArgb(Math.Max(40, alpha - 90), f), 90f);
                 g.FillPath(gb, path);
@@ -232,7 +234,7 @@ internal sealed class BarPreview : Control
                 using var b = new SolidBrush(Color.FromArgb(backdrop == "blur" ? Math.Min(255, alpha) : Math.Min(255, alpha + 10), f));
                 g.FillPath(b, path);
             }
-            textColor = GalleryColorContrast.Foreground(f);
+            textColor = highContrast ? SystemColors.WindowText : GalleryColorContrast.Foreground(f);
         }
         else
         {

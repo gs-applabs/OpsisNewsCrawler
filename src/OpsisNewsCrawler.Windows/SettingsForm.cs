@@ -15,7 +15,7 @@ public sealed class SettingsForm : Form
     public SettingsForm(TickerHost host)
     {
         this.host = host;
-        Opacity = Math.Clamp(host.Config.SettingsOpacityPercent, 60, 100) / 100.0;
+        Opacity = EffectiveOpacity(host.Config.SettingsOpacityPercent, SystemInformation.HighContrast);
         staticIcon = AppIcon.Get();
         Icon = staticIcon;
         Text = Loc.T("app.name") + " — " + Loc.T("window.settings");
@@ -28,7 +28,7 @@ public sealed class SettingsForm : Form
         MinimizeBox = false;
 
         panel = new SettingsPanel(host, showCloseButton: true);
-        panel.Applied += () => Opacity = Math.Clamp(this.host.Config.SettingsOpacityPercent, 60, 100) / 100.0;
+        panel.Applied += () => Opacity = EffectiveOpacity(this.host.Config.SettingsOpacityPercent, SystemInformation.HighContrast);
         Controls.Add(panel);
 
         KeyDown += (_, e) =>
@@ -89,11 +89,23 @@ public sealed class SettingsForm : Form
         iconFrame = 0;
     }
 
+    internal static double EffectiveOpacity(int percent, bool highContrast) =>
+        highContrast ? 1.0 : Math.Clamp(percent, 60, 100) / 100.0;
+
     private void OnThemeChanged()
     {
-        BackColor = Theme.Background;
-        ForeColor = Theme.Text;
+        if (IsDisposed || Disposing) return;
+        BackColor = SystemInformation.HighContrast ? SystemColors.Window : Theme.Background;
+        ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Text;
         Theme.ApplyTitleBar(this);
+    }
+
+    protected override void OnSystemColorsChanged(EventArgs e)
+    {
+        base.OnSystemColorsChanged(e);
+        if (host is null || IsDisposed || Disposing) return;
+        Opacity = EffectiveOpacity(host.Config.SettingsOpacityPercent, SystemInformation.HighContrast);
+        OnThemeChanged();
     }
 
     protected override void Dispose(bool disposing)
@@ -149,6 +161,7 @@ public sealed class SettingsForm : Form
     public void ShowSettings()
     {
         panel.LoadFromConfig();
+        Opacity = EffectiveOpacity(host.Config.SettingsOpacityPercent, SystemInformation.HighContrast);
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         // The ticker never takes focus, so Windows may refuse to bring this window forward;
         // toggling TopMost forces it to the front without leaving it always-on-top.

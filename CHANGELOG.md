@@ -1,5 +1,7 @@
 # Changelog
 
+- R4.1 Session 02D settings follow-up: previous exact 02C Windows run 50746833333 succeeded (912 Core + 160 Plugin; zero warnings/errors and zero overlap groups). Standalone settings opacity honors OS High Contrast on construction, apply, preview and system-color change; saved preference stays intact. Existing preview paints opaque system-color strip when High Contrast is active. Existing settings row labels supply accessible names and literal ampersands; sliders/swatches use existing localized labels. Four opacity policy cases added. No hosted window opacity changes, no new theme engine. Actual screenshots and latest CI pending.
+
 ## Unreleased — R4.1 Session 02D, calendar evidence and portfolio selection (2026-12-21)
 
 - Existing P2 intelligence center shows selected record in a scrollable read-only details box, including actual/forecast/previous, source unit, reference period and revision only when supplied. Calendar selection restored by event ID on refresh, other views by exact row tuple; selection-bound actions disabled without a matching record. Existing column fitting shares AnalyticsForm's pure width policy and honors manual width changes.
