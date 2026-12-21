@@ -310,7 +310,7 @@ internal sealed class TickerCanvas : Control
     /// <summary>Called by the window timer: keeps the live button pulsing even when nothing scrolls.</summary>
     public void TickAnimation()
     {
-        if (!liveVisible) return;
+        if (!liveVisible || SystemInformation.HighContrast) return;
         var now = Environment.TickCount64;
         if (now - lastPulseInvalidate < 60) return;
         lastPulseInvalidate = now;
@@ -820,16 +820,16 @@ internal sealed class TickerCanvas : Control
     {
         var r = LiveRect();
         using (var path = RoundedRect(r, 13))
-        using (var back = new SolidBrush(Color.FromArgb(240, 255, 255, 255)))
+        using (var back = new SolidBrush(SystemInformation.HighContrast ? SystemColors.Highlight : Color.FromArgb(240, 255, 255, 255)))
             g.FillPath(back, path);
 
         // the dot pulses so the button catches the eye without taking over
         var pulse = 0.55 + 0.45 * Math.Sin(Environment.TickCount64 / 260.0);
-        using (var dot = new SolidBrush(Color.FromArgb((int)(255 * pulse), 200, 20, 20)))
+        using (var dot = new SolidBrush(SystemInformation.HighContrast ? SystemColors.HighlightText : Color.FromArgb((int)(255 * pulse), 200, 20, 20)))
             g.FillEllipse(dot, r.X + 12, r.Y + r.Height / 2f - 5, 10, 10);
 
         var font = liveButtonFont ??= new Font("Segoe UI", 9f, FontStyle.Bold);
-        using var text = new SolidBrush(Color.FromArgb(185, 20, 20));
+        using var text = new SolidBrush(SystemInformation.HighContrast ? SystemColors.HighlightText : Color.FromArgb(185, 20, 20));
         using var left = new StringFormat { LineAlignment = StringAlignment.Center };
         g.DrawString(UpperNoAccents(Loc.T("live.button")), font, text, new RectangleF(r.X + 28, r.Y, r.Width - 30, r.Height), left);
     }

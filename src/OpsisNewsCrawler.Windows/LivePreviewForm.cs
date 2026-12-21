@@ -35,6 +35,7 @@ internal sealed class LivePreviewForm : Form
     private bool playing = true;
     private bool navigationReady, toggling, released;
     private long channelGeneration;
+    private ulong? activeNavigationId;
     private readonly Font bodyFont = new("Segoe UI", 9.5f);
     private readonly Font actionFont = new("Segoe UI Symbol", 11f);
 
@@ -205,6 +206,7 @@ internal sealed class LivePreviewForm : Form
             {
                 if (!AllowsLiveNavigation(e.Uri)) { e.Cancel = true; return; }
                 channelGeneration++;
+                activeNavigationId = e.NavigationId;
                 navigationReady = false;
                 RefreshToolbarLabels();
             };
@@ -218,7 +220,7 @@ internal sealed class LivePreviewForm : Form
             };
             web.CoreWebView2.NavigationCompleted += (_, e) =>
             {
-                if (released || IsDisposed || Disposing) return;
+                if (released || IsDisposed || Disposing || activeNavigationId != e.NavigationId) return;
                 navigationReady = e.IsSuccess;
                 RefreshToolbarLabels();
             };
@@ -248,6 +250,7 @@ internal sealed class LivePreviewForm : Form
         title.Text = name;
         title.AccessibleName = name;
         channelGeneration++;
+        activeNavigationId = null;
         navigationReady = false;
         playing = true;
         playPause.Text = "⏸";

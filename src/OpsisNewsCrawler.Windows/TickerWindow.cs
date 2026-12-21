@@ -637,6 +637,8 @@ public sealed class TickerWindow : Form
             if (IsHandleCreated) Native.ClearBackdrop(Handle);
             appliedBackdrop = null;
             contrastFill = true;
+            alertClock.Reset();
+            canvas.SetAlertIntro(-1);
             var background = SystemColors.Window;
             var foreground = SystemColors.WindowText;
             BackColor = background;
@@ -1424,8 +1426,11 @@ public sealed class TickerWindow : Form
         breaking = true;
         canvas.SetUppercase(true);
         ApplyLook();
-        canvas.SetAlertIntro(0);
-        alertClock.Restart();
+        if (!SystemInformation.HighContrast)
+        {
+            canvas.SetAlertIntro(0);
+            alertClock.Restart();
+        }
     }
 
     public void EndBreaking()

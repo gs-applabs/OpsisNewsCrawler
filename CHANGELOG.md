@@ -1,5 +1,7 @@
 # Changelog
 
+- R4.1 Session 02C follow-up: match WebView navigation completion by its exact navigation ID; old completions cannot enable controls after channel selection. High Contrast cancels/skips the breaking intro and paints a static system-color live button, preserving opaque fill and text. Existing normal motion remains unchanged. Runtime/physical visual acceptance pending.
+
 ## Unreleased — R4.1 Session 02C, ticker contrast and live controls (2026-12-21)
 
 - Exact previous commit 0a587f8b6f53affaa5a72c368b4eda217a9e0f0f: Windows run 50742363201 succeeded, 912 Core + 152 Plugin tests, 0 errors/warnings, zero exact duplicate C# groups and zero repeated 12-line windows. Layout audit passed; screenshot capture skipped.
