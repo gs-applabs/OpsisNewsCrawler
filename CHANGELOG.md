@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R4.1/5 visual motion resilience (2026-12-21)
+
+- Base: integration/r41-unified at `e0769c937a883d2fa8c289c6749f4a573b75c2a8`. Reuse the canonical Core ScrollStepper called by TickerWindow.ScrollTicker and its pause/resume paths; no second animation engine, timer, service or UI dependency.
+- Reject nonfinite clock samples and re-establish a baseline without an oversized scroll jump. Add regression cases for NaN and both infinities, including invalid restart and recovery. No provider, ABI, settings or release version changes.
+- Exact Windows tests and visual motion acceptance pending; source-overlap artifact not independently reviewed here. This is defensive code, not a measured improvement to normal Stopwatch operation. No release or merge to main.
+
 ## 0.31.0 — 2026-12-05: release of the post-0.30.1 line (Pass 24-61)
 
 - Owner decisions: release now, with the certified Opsis.UI 0.6.1 (`libs/`, commits `3a621ce` and `c1a8852`). Consequence, accepted: plugin mode needs an OPSIS with the same UI bytes; published OPSIS 2.8.0.2511 ships 0.6.0, so those users stay on 0.30.1.

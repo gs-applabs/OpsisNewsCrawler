@@ -22,6 +22,22 @@ public class ScrollStepperTests
         Assert.Equal(0, ScrollStepper.AdvanceOffset(50, 20, double.NaN));
     }
 
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void InvalidClockSampleResetsBaselineWithoutJump(double invalid)
+    {
+        var s = new ScrollStepper();
+        s.Restart(10);
+        Assert.Equal(0, s.Step(invalid));
+        Assert.Equal(0, s.Step(20));
+        Assert.Equal(0.125, s.Step(20.125), 6);
+        s.Restart(invalid);
+        Assert.Equal(0, s.Step(100));
+        Assert.Equal(0.125, s.Step(100.125), 6);
+    }
+
     private const double Speed = 60;   // pixels per second
 
     private static double Distance(IEnumerable<double> times)

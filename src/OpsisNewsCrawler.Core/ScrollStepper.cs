@@ -28,6 +28,7 @@ public sealed class ScrollStepper
     /// <summary>Starts again from this moment (after a pause, when the bar is shown again): the next step is small.</summary>
     public void Restart(double nowSeconds)
     {
+        if (!double.IsFinite(nowSeconds)) { started = false; return; }
         last = nowSeconds;
         started = true;
     }
@@ -35,6 +36,7 @@ public sealed class ScrollStepper
     /// <summary>The seconds that passed since the previous call, never negative and never above <see cref="MaxStepSeconds"/>.</summary>
     public double Step(double nowSeconds)
     {
+        if (!double.IsFinite(nowSeconds)) { started = false; return 0; }
         if (!started) { Restart(nowSeconds); return 0; }
         var dt = Math.Clamp(nowSeconds - last, 0, MaxStepSeconds);
         last = nowSeconds;
