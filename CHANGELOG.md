@@ -1,5 +1,7 @@
 # Changelog
 
+- R4.1 Session 02B corrective follow-up: Windows run 50742016088 failed compilation (CS0111, duplicate AnalyticsForm.FitColumns). Integrate the responsive implementation into the pre-existing FitColumns owner, retain the original 45/55 column ratio and verify exactly one declaration by source inspection. No duplicate method or new owner; corrected build pending.
+
 ## Unreleased — R4.1 Session 02B, reader and map controls (2026-12-21)
 
 - Existing FocusReader now exposes previous, next and open buttons through the shared UI; disabled at boundaries or without an allowed destination, preserves existing keyboard shortcuts and 1500-character feed-summary bound. Existing STA regression extended for disabled states. Captions follow its existing Greek/English presentation; full 14-language translation and rendered verification remain open.

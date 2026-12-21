@@ -120,17 +120,8 @@ public sealed class AnalyticsForm : Form
     internal static (int Name, int Detail) ColumnWidths(int available)
     {
         var width = Math.Max(0, available);
-        var name = (int)(width * 0.53);
+        var name = (int)((long)width * 45 / 100);
         return (name, width - name);
-    }
-
-    private void FitColumns()
-    {
-        if (manualColumnWidths || fittingColumns || lines.Columns.Count != 2 || lines.ClientSize.Width <= 0) return;
-        var (name, detail) = ColumnWidths(Math.Max(0, lines.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4));
-        fittingColumns = true;
-        try { lines.Columns[0].Width = name; lines.Columns[1].Width = detail; }
-        finally { fittingColumns = false; }
     }
 
     private void ApplyLook()
@@ -522,10 +513,11 @@ public sealed class AnalyticsForm : Form
     /// <summary>Keep both evidence columns visible in narrow windows.</summary>
     private void FitColumns()
     {
-        if (lines.Columns.Count != 2 || lines.ClientSize.Width < 300) return;
-        var width = lines.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
-        lines.Columns[0].Width = Math.Max(120, width * 45 / 100);
-        lines.Columns[1].Width = Math.Max(120, width - lines.Columns[0].Width);
+        if (manualColumnWidths || fittingColumns || lines.Columns.Count != 2 || lines.ClientSize.Width <= 0) return;
+        var (name, detail) = ColumnWidths(Math.Max(0, lines.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4));
+        fittingColumns = true;
+        try { lines.Columns[0].Width = name; lines.Columns[1].Width = detail; }
+        finally { fittingColumns = false; }
     }
 
     private static Color Blend(Color a, Color b, double t) =>
