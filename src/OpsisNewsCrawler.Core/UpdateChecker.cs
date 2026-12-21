@@ -46,16 +46,21 @@ public static class UpdateChecker
         if (cachedEtag is not null && cachedJson is not null) request.Headers.TryAddWithoutValidation("If-None-Match", cachedEtag);
         using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
         string json;
-        if (response.StatusCode == System.Net.HttpStatusCode.NotModified && cachedJson is not null) json = cachedJson;
+        var unchanged = response.StatusCode == System.Net.HttpStatusCode.NotModified && cachedJson is not null;
+        if (unchanged) json = cachedJson!;
         else
         {
             response.EnsureSuccessStatusCode();
             json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            lock (CacheLock) { etag = response.Headers.ETag?.ToString(); lastJson = json; }
         }
         try
         {
-            return Parse(json, current);
+            var result = Parse(json, current);
+            ct.ThrowIfCancellationRequested();
+            // Never attach an ETag to malformed or untrusted metadata.
+            if (!unchanged)
+                lock (CacheLock) { etag = response.Headers.ETag?.ToString(); lastJson = json; }
+            return result;
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
         {

@@ -66,5 +66,22 @@ public class UpdateHelperTests
     }
 
     [Fact]
+    public void OverlappingHelperDestinationCannotDeleteOrRecursivelyCopyTheProgram()
+    {
+        var root = Temp();
+        try
+        {
+            var app = Directory.CreateDirectory(Path.Combine(root,"helper")).FullName;
+            var exe = Path.Combine(app,"OpsisNewsCrawler.exe");
+            File.WriteAllText(exe,"fixture");
+            Assert.Null(UpdateHelper.PrepareCopy(exe,root));
+            Assert.Null(UpdateHelper.PrepareCopy(exe,Path.Combine(app,"update")));
+            Assert.True(File.Exists(exe));
+            Assert.False(Directory.Exists(Path.Combine(app,"update")));
+        }
+        finally { Directory.Delete(root,true); }
+    }
+
+    [Fact]
     public void TooFewArgumentsDoNothing() => Assert.Equal(1, UpdateHelper.Run(new[] { "1", "x" }));
 }

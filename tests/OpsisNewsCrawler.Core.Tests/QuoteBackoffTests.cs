@@ -81,6 +81,32 @@ public sealed class QuoteBackoffTests : IDisposable
         Assert.Empty(service.LastFailed);
     }
 
+    [Fact]
+    public void FailedYahooAttemptStillReservesTheFullQuoteInterval()
+    {
+        var cache = new System.Collections.Concurrent.ConcurrentDictionary<string,(MarketQuote? Quote,DateTimeOffset At)>();
+        var now = new DateTimeOffset(2026,12,21,6,0,0,TimeSpan.Zero);
+        Assert.True(FinanceSourcePolicy.TryReserveQuote(cache,"A",now));
+        Assert.False(FinanceSourcePolicy.TryReserveQuote(cache,"A",now.AddMinutes(14)));
+        Assert.True(FinanceSourcePolicy.TryReserveQuote(cache,"B",now));
+        Assert.True(FinanceSourcePolicy.TryReserveQuote(cache,"A",now.AddMinutes(15)));
+        Assert.Null(cache["A"].Quote);
+        var quote = new MarketQuote("A","A",1m,null,now);
+        cache["A"] = (quote,now);
+        Assert.True(FinanceSourcePolicy.TryReserveQuote(cache,"A",now.AddMinutes(15)));
+        Assert.Equal(quote,cache["A"].Quote);
+    }
+
+    [Fact]
+    public void ConcurrentYahooReservationsPermitOnlyOneAttemptPerSymbol()
+    {
+        var cache = new System.Collections.Concurrent.ConcurrentDictionary<string,(MarketQuote? Quote,DateTimeOffset At)>();
+        var now = DateTimeOffset.UtcNow;
+        var accepted = 0;
+        Parallel.For(0,16,_ => { if(FinanceSourcePolicy.TryReserveQuote(cache,"A",now)) Interlocked.Increment(ref accepted); });
+        Assert.Equal(1,accepted);
+    }
+
     [Fact] public async Task CancelledRunDoesNotCountAsAFailure()
     {
         var (service, _, _) = New();

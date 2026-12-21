@@ -174,7 +174,7 @@ public sealed class YahooQuoteProvider : IQuoteProvider
 {
     private static readonly Random Jitter = new();
     private readonly QuoteStore store;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote Quote, DateTimeOffset At)> cache = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote? Quote, DateTimeOffset At)> cache = new(StringComparer.Ordinal);
 
     public YahooQuoteProvider(QuoteStore store) => this.store = store;
 
@@ -194,6 +194,8 @@ public sealed class YahooQuoteProvider : IQuoteProvider
             {
                 if (k > 0) await Task.Delay(900 + Jitter.Next(0, 700), ct).ConfigureAwait(false);   // one after the other, never in a burst
                 var inst = todo[k];
+                if (!YahooAccess.Enabled || YahooAccess.IsBlocked || ct.IsCancellationRequested) break;
+                if (!FinanceSourcePolicy.TryReserveQuote(cache, inst.Code, DateTimeOffset.UtcNow)) continue;
                 try
                 {
                     using var response = await YahooHistory.Http.GetAsync(string.Format(YahooHistory.ChartUrl, Uri.EscapeDataString(inst.Code)), ct).ConfigureAwait(false);
@@ -220,7 +222,8 @@ public sealed class YahooQuoteProvider : IQuoteProvider
             }
             if (changed) store.SaveIfDue();
         }
-        return wanted.Where(i => cache.ContainsKey(i.Code)).Select(i => cache[i.Code].Quote).ToList();
+        return wanted.Select(i => cache.TryGetValue(i.Code, out var item) ? item.Quote : null)
+            .OfType<MarketQuote>().ToList();
     }
 
     /// <summary>Gives a new instrument its currency sign and, when it has none, its name (indices keep an empty unit: they are in points).</summary>

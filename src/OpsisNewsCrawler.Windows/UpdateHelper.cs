@@ -83,8 +83,16 @@ public static class UpdateHelper
         {
             var source = Path.GetDirectoryName(exe);
             if (source is null) return null;
-            var target = Path.Combine(destinationRoot, "helper");
-            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+            var target = Path.GetFullPath(Path.Combine(destinationRoot, "helper"));
+            source = Path.GetFullPath(source);
+            // Reject overlapping trees before deleting or copying anything.
+            if (IsWithin(target, source) || IsWithin(source, target)) return null;
+            if (!File.Exists(exe) || (File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) return null;
+            if (Directory.Exists(target))
+            {
+                if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) return null;
+                Directory.Delete(target, recursive: true);
+            }
             CopyFolder(source, target, skipTopLevel: "plugins");
             var copy = Path.Combine(target, Path.GetFileName(exe));
             return File.Exists(copy) ? copy : null;
@@ -95,13 +103,22 @@ public static class UpdateHelper
         }
     }
 
+    private static bool IsWithin(string child, string parent)
+    {
+        var relative = Path.GetRelativePath(parent, child);
+        return relative == "." || (!Path.IsPathRooted(relative) &&
+            relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+    }
+
     private static void CopyFolder(string source, string target, string? skipTopLevel)
     {
         Directory.CreateDirectory(target);
         foreach (var file in Directory.GetFiles(source))
-            if (new FileInfo(file).Length <= 120L * 1024 * 1024) File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+            if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0 &&
+                new FileInfo(file).Length <= 120L * 1024 * 1024) File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
         foreach (var dir in Directory.GetDirectories(source))
         {
+            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) continue;
             var name = Path.GetFileName(dir);
             if (skipTopLevel is not null && string.Equals(name, skipTopLevel, StringComparison.OrdinalIgnoreCase)) continue;
             CopyFolder(dir, Path.Combine(target, name), null);

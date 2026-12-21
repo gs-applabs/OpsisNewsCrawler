@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — R4.1 Session 03A, updater and market request discipline (2026-12-21)
+
+- Previous exact candidate a0f96fee652682b1612c5bc0e0cb8edac714a68b: Windows run 50747672567 passed 912 Core + 166 Plugin, zero warnings/errors, UI hash and recovery/layout gates, zero whole-file duplicates and repeated 12-line windows. Screenshots skipped.
+- Existing UpdateChecker validates metadata before caching its ETag; invalid responses cannot poison later conditional checks. Cancellation does not commit the metadata cache. Existing UpdateHelper rejects overlapping source/target paths before deletion/copy and skips reparse entries. No new updater, elevation path, release or change to host-owned plugin updates.
+- Existing optional Yahoo quote adapter reserves its existing per-symbol cache before the request, retaining last quote on unsuccessful fetch; concurrent attempts and failures respect the 15-minute minimum. Refusal and opt-in checks stay in place, no new provider, credentials, traffic or scheduler; search/history remain their existing distinct responsibilities. This does not certify third-party permission or live coverage.
+- Four regression tests: metadata cache, two request reservation tests, and overlapping helper path. No network request in these regressions. Exact candidate CI, actual updater installation and security acceptance pending; R7 asset provenance and SDK2 host lifecycle remain separate gates.
+
 - R4.1 Session 02D settings follow-up: previous exact 02C Windows run 50746833333 succeeded (912 Core + 160 Plugin; zero warnings/errors and zero overlap groups). Standalone settings opacity honors OS High Contrast on construction, apply, preview and system-color change; saved preference stays intact. Existing preview paints opaque system-color strip when High Contrast is active. Existing settings row labels supply accessible names and literal ampersands; sliders/swatches use existing localized labels. Four opacity policy cases added. No hosted window opacity changes, no new theme engine. Actual screenshots and latest CI pending.
 
 ## Unreleased — R4.1 Session 02D, calendar evidence and portfolio selection (2026-12-21)

@@ -53,6 +53,36 @@ public sealed class UpdateAnnounceTests
         UpdateChecker.ResetCache();
     }
 
+    private sealed class InvalidThenValidHandler : HttpMessageHandler
+    {
+        public readonly List<string?> Seen = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Seen.Add(request.Headers.TryGetValues("If-None-Match", out var value) ? value.First() : null);
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(Seen.Count == 1 ? "not-json" :
+                    """{"tag_name":"v9.0.0","html_url":"https://github.com/gs-applabs/OpsisNewsCrawler/releases/tag/v9.0.0","assets":[]}""")
+            };
+            response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue(Seen.Count == 1 ? "\"bad\"" : "\"good\"");
+            return Task.FromResult(response);
+        }
+    }
+
+    [Fact]
+    public async Task InvalidMetadataCannotPoisonTheConditionalRequestCache()
+    {
+        UpdateChecker.ResetCache();
+        try
+        {
+            using var handler = new InvalidThenValidHandler();
+            await Assert.ThrowsAsync<HttpRequestException>(() => UpdateChecker.CheckAsync(new Version(0,1), default, handler));
+            Assert.Equal(new Version(9,0,0), (await UpdateChecker.CheckAsync(new Version(0,1), default, handler))!.Version);
+            Assert.All(handler.Seen, value => Assert.Null(value));
+        }
+        finally { UpdateChecker.ResetCache(); }
+    }
+
     [Fact]
     public void ReleaseAssetsMustMatchExactTagAndFilename()
     {
