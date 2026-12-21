@@ -1,3 +1,5 @@
+> **Active R5 authority / mandatory first read (2026-12-21):** [AGENTS.md](AGENTS.md), central [MASTER ROADMAP 5.0](https://github.com/gs-applabs/gs-applabs/blob/main/docs/roadmap/R5.0/MASTER-ROADMAP.md) and [TASKS.json](https://github.com/gs-applabs/gs-applabs/blob/main/docs/roadmap/R5.0/TASKS.json) govern all sessions. The existing journal `CHANGELOG.md` is the local evidence owner, not a second roadmap. Resolve the live active branch `roadmap/r41-5-visual-motion`; older branch/version/status claims below are historical where superseded. Preserve every applicable technical requirement and owner decision. No duplicate progress files.
+
 # Opsis News Crawler — project guide for Claude Code
 
 A Windows desktop news/market ticker bar (.NET 11, WinForms). It runs standalone
