@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — R4.1 Session 03B, exact Spectrum installer gate (2026-12-21)
+
+- Previous exact Crawler candidate a4e73a049dde76a2a6e0682ec782f3abaf1a7410: Windows run 50748635251 succeeded with 915 Core + 167 Plugin tests, zero warnings/errors and zero lexical overlap groups.
+- Extend the existing installer-e2e branch trigger to the current R4.1 candidate; retain existing scenario matrix and installed-runtime smoke. Pin actual Spectrum 5fcad8c1e2507a5609aaa12f776b7c1014e09bf7 (3.6.0.3800, branding candidate) and keep Chronikologio 0584db85ec8bac5d5269202dcabb6417adc8524e. Read the actual shared library blobs in all three repositories: UI 0a6bd61c1fa6e2de861643114b25643219552b00, contract 7beb06349daef31ae4c80f2a47a32c7477f1e50d. No binary substitution or release.
+- Reuse the read-only verify-opsis-host-p0 script in the actual installed-host job. Current default pins Spectrum file version and exact public UI SHA-256, with explicit Legacy28 switch for historical 2.8/0.6.1 checks; check both calendar DLLs when requested. Preserve normal installation path and two-start runtime smoke. The older 2.8 workflow is historical and not used as current evidence.
+- R7 search: current Crawler tracked intro is the earlier per-app asset, Spectrum tools/intro/r5 exists and variants manifest is V2-Footer-R4. No verified R7 Crawler asset identified here; do not overwrite existing video or claim R7. Exact installer/host run, SDK2 lifecycle and real graphical acceptance pending.
+
 ## Unreleased — R4.1 Session 03A, updater and market request discipline (2026-12-21)
 
 - Previous exact candidate a0f96fee652682b1612c5bc0e0cb8edac714a68b: Windows run 50747672567 passed 912 Core + 166 Plugin, zero warnings/errors, UI hash and recovery/layout gates, zero whole-file duplicates and repeated 12-line windows. Screenshots skipped.

@@ -11,7 +11,7 @@ on:
     branches: [main, master]
     paths-ignore: ['docs/**', '**/*.md']
   push:
-    branches: [main, master, 'test/r3-installed-crawler-restart', 'integration/r41-unified']
+    branches: [main, master, 'test/r3-installed-crawler-restart', 'integration/r41-unified', 'roadmap/r41-5-visual-motion']
     paths-ignore: ['docs/**', '**/*.md']
 
 concurrency:
@@ -33,7 +33,7 @@ jobs:
       - name: Validate PowerShell syntax before packaging
         shell: pwsh
         run: |
-          foreach ($script in @('tools/e2e-installer.ps1','tools/ci-audit.ps1','tools/release.ps1','tools/installer-theme-shots.ps1')) {
+          foreach ($script in @('tools/e2e-installer.ps1','tools/ci-audit.ps1','tools/release.ps1','tools/installer-theme-shots.ps1','tools/verify-opsis-host-p0.ps1')) {
             $tokens = $null; $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script).Path, [ref]$tokens, [ref]$errors)
             if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; throw "PowerShell syntax: $script" }
@@ -111,7 +111,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 35
     env:
-      HOST_REF: 8d6bc850d38292efe785aa3480fd5cdad56e6c48
+      HOST_REF: 5fcad8c1e2507a5609aaa12f776b7c1014e09bf7
       CHRON_REF: 0584db85ec8bac5d5269202dcabb6417adc8524e
     steps:
       - uses: actions/checkout@v4
@@ -192,6 +192,8 @@ jobs:
           foreach ($name in 'Opsis.UI.dll','OpsisNewsCrawler.Plugin.Abstractions.dll') {
             if ((Get-FileHash (Join-Path $package $name) -Algorithm SHA256).Hash -ne (Get-FileHash (Join-Path $hostRoot $name) -Algorithm SHA256).Hash) { throw "Installed shared DLL mismatch: $name" }
           }
+          & ./tools/verify-opsis-host-p0.ps1 -HostFolder $hostRoot -PluginFolder $package -ChronikologioFolder (Join-Path $hostRoot 'plugins/Chronikologio') |
+            Out-String | Tee-Object -FilePath (Join-Path $out 'preflight.txt') | Write-Host
           $env:OPSIS_APPDATA = Join-Path $out 'profile'
           $env:OPSIS_E2E = '1'
           # Existing opt-in CI diagnostic only; not a production consent bypass.
