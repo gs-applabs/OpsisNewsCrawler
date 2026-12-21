@@ -45,6 +45,8 @@ jobs:
           $assembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
           $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
           if ($assembly -ne '0.1.0.0' -or $file -ne '0.7.0.0') { throw "Wrong Opsis.UI: $assembly / $file" }
+          $hash = (Get-FileHash -LiteralPath $ui -Algorithm SHA256).Hash
+          if ($hash -ne '84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737') { throw "Wrong Opsis.UI candidate SHA256: $hash" }
       - name: Restore
         run: dotnet restore OpsisNewsCrawler.sln
       - name: Build solution

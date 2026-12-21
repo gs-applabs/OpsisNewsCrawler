@@ -27,7 +27,8 @@ public sealed class CrawlerWidgetPanel : UserControl
         TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 4, 0),
         AccessibleRole = AccessibleRole.StaticText
     };
-    private string gallerySignature = "";
+    internal sealed record GalleryCardIdentity(string Text, string? Url, string Name, string Description);
+    private GalleryCardIdentity[] gallerySignature = [];
     private bool highContrast;
     private bool newsVisibilityRegistered;
     private readonly Font baseWidgetFont;
@@ -238,7 +239,7 @@ public sealed class CrawlerWidgetPanel : UserControl
             else if (gallery.Controls.Count != 0)
             {
                 ClearGallery();
-                gallerySignature = "";
+                gallerySignature = [];
             }
             var currentSelection = items.SelectedIndex;
             items.AccessibleDescription = currentSelection >= 0 && currentSelection < visible.Count
@@ -281,9 +282,9 @@ public sealed class CrawlerWidgetPanel : UserControl
                 x.Title, x.Summary, HistoryFeedPresentation.IsHistory(x)?"":x.Source, x.PublishedAt, profile,
                 Loc.IsGreek, x.Breaking || kind == "breaking", kind == "history",
                 relatedReports: x.StoryReports?.Count ?? 0)).ToArray();
-        var signature = string.Join("\u001e", cards) + "\u001f" +
-            string.Join("\u001e", visible.Select(x => x.Url ?? ""));
-        if (gallerySignature == signature && gallery.Controls.Count == cards.Length) return;
+        var signature = cards.Select((text, i) => new GalleryCardIdentity(text, visible[i].Url,
+            SafeAccessibilityText(visible[i].Title), SafeAccessibilityText(visible[i].Summary ?? ""))).ToArray();
+        if (gallerySignature.SequenceEqual(signature) && gallery.Controls.Count == cards.Length) return;
         gallerySignature = signature;
         gallery.SuspendLayout();
         try
@@ -308,8 +309,8 @@ public sealed class CrawlerWidgetPanel : UserControl
                         UseVisualStyleBackColor = false, UseMnemonic = false,
                         Text = cards[i], TabStop = true,
                         AccessibleRole = AccessibleRole.PushButton,
-                        AccessibleName = SafeAccessibilityText(snapshot.Title),
-                        AccessibleDescription = SafeAccessibilityText(snapshot.Summary ?? "")
+                        AccessibleName = signature[i].Name,
+                        AccessibleDescription = signature[i].Description
                     };
                     button.Click += (_, _) => OpenUrl(url);
                     card = button;
@@ -323,8 +324,8 @@ public sealed class CrawlerWidgetPanel : UserControl
                         TextAlign = ContentAlignment.MiddleLeft,
                         Text = cards[i], TabStop = false, AutoEllipsis = true,
                         AccessibleRole = AccessibleRole.StaticText,
-                        AccessibleName = SafeAccessibilityText(snapshot.Title),
-                        AccessibleDescription = SafeAccessibilityText(snapshot.Summary ?? "")
+                        AccessibleName = signature[i].Name,
+                        AccessibleDescription = signature[i].Description
                     };
                 }
                 StyleGalleryCard(card);

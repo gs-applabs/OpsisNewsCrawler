@@ -6,6 +6,16 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 
 public sealed class P1GalleryContrastTests
 {
+    [Fact]
+    public void GalleryIdentityIncludesScreenReaderTextAndDestination()
+    {
+        var first = new CrawlerWidgetPanel.GalleryCardIdentity("same clipped text", "https://example.com/a", "Headline", "Full summary");
+        Assert.Equal(first, first with { });
+        Assert.NotEqual(first, first with { Description = "Corrected full summary" });
+        Assert.NotEqual(first, first with { Name = "Corrected headline" });
+        Assert.NotEqual(first, first with { Url = "https://example.com/b" });
+    }
+
     [Theory]
     [InlineData(0, 0, 0, true)]
     [InlineData(255, 255, 255, false)]

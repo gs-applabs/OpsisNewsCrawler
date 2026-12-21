@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R4.1 Session 01, shared UI and gallery parity (2026-12-21)
+
+- Ancestry comparison against `2f6ec6f778dcd09d4c78035ec5162220118a6df1`: 76/76 other non-archive named refs returned zero incoming commits; three archive/* refs excluded, candidate itself not counted. This is Git history coverage, not semantic feature verification. Existing Spectrum host and Crawler candidate record the same 0.7.0 SHA-256; no replacement DLL or parallel theme engine. Update stale binary documentation and enforce the same byte pin in the existing Windows gate, without weakening ABI or release checks.
+- Reuse the canonical CrawlerWidgetPanel gallery and existing bounded accessibility text. Compare structural card identity (display text, destination, accessible name/description) instead of concatenated strings. This avoids delimiter collisions and stale screen-reader text when a corrected summary has the same clipped visual representation. No extra timers, providers, controls or data stores. Add regression for identity equality and changed screen-reader text/destination.
+- New exact Windows checks and actual screenshots pending. Prior overlap report not independently re-reviewed; no full semantic or installed-host certification and no release.
+
 ## Unreleased — R4.1/5 visual motion resilience (2026-12-21)
 
 - Base: integration/r41-unified at `e0769c937a883d2fa8c289c6749f4a573b75c2a8`. Reuse the canonical Core ScrollStepper called by TickerWindow.ScrollTicker and its pause/resume paths; no second animation engine, timer, service or UI dependency.
