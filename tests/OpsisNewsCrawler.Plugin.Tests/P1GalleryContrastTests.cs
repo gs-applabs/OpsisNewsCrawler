@@ -6,6 +6,22 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 
 public sealed class P1GalleryContrastTests
 {
+    [Theory]
+    [InlineData(210, 12, 17, 4, 177)]
+    [InlineData(120, 12, 17, 4, 87)]
+    [InlineData(0, 12, 17, 4, 1)]
+    [InlineData(400, 24, 34, 8, 334)]
+    public void GalleryWidthFitsTheAvailableViewport(int width, int padding, int scroll, int margin, int expected)
+        => Assert.Equal(expected, GalleryColorContrast.CardWidth(width, padding, scroll, margin));
+
+    [Theory]
+    [InlineData(96, 100, 40, 20, 100)]
+    [InlineData(96, 100, 180, 20, 200)]
+    [InlineData(192, 160, 400, 40, 440)]
+    [InlineData(192, 160, 40, 20, 320)]
+    public void GalleryHeightGrowsForWrappedText(int dpi, int scale, int text, int padding, int expected)
+        => Assert.Equal(expected, GalleryColorContrast.CardHeightForContent(dpi, scale, text, padding));
+
     [Fact]
     public void GalleryIdentityIncludesScreenReaderTextAndDestination()
     {

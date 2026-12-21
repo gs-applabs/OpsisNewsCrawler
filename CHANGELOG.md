@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R4.1 Session 01B, adaptive widget cards (2026-12-21)
+
+- Base `067a30dfc32ff17e9d02dccd54916d25e3befd1a`: Windows run 50738750123 passed 912 Core + 125 Plugin tests, 0 build errors and 1 warning, exact shared UI hash, rollback, four-language layout audit; screenshot steps skipped. Actual hygiene log: 300 tracked C# files, zero whole-file duplicate groups and zero repeated 12-significant-line windows. No semantic completeness inferred.
+- Existing CrawlerWidgetPanel gallery and GalleryColorContrast remain the owners. Remove the hard 180px minimum card width that can exceed the viewport; calculate available width with existing padding and scrollbar reserve. Measure wrapped text using the actual card font, preserving the existing DPI/font-scaled minimum height. Label and button text preserve literal ampersands; buttons get native ellipsis as fallback. Batch resize operations to prevent recursive layout. No extra renderer, timer, service or dependency.
+- Add eight geometry regressions. Real installed widget screenshots, mixed DPI, RTL and keyboard validation remain pending; no claim that text layout is fully certified. No main merge or release.
+
 ## Unreleased — R4.1 Session 01, shared UI and gallery parity (2026-12-21)
 
 - Ancestry comparison against `2f6ec6f778dcd09d4c78035ec5162220118a6df1`: 76/76 other non-archive named refs returned zero incoming commits; three archive/* refs excluded, candidate itself not counted. This is Git history coverage, not semantic feature verification. Existing Spectrum host and Crawler candidate record the same 0.7.0 SHA-256; no replacement DLL or parallel theme engine. Update stale binary documentation and enforce the same byte pin in the existing Windows gate, without weakening ABI or release checks.

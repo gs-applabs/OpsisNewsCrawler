@@ -29,6 +29,7 @@ public sealed class CrawlerWidgetPanel : UserControl
     };
     internal sealed record GalleryCardIdentity(string Text, string? Url, string Name, string Description);
     private GalleryCardIdentity[] gallerySignature = [];
+    private bool resizingGallery;
     private bool highContrast;
     private bool newsVisibilityRegistered;
     private readonly Font baseWidgetFont;
@@ -306,7 +307,7 @@ public sealed class CrawlerWidgetPanel : UserControl
                         AutoSize = false, Height = size, Width = GalleryCardWidth(),
                         Margin = new Padding(2, 2, 2, 7), Padding = new Padding(12, 8, 10, 8),
                         FlatStyle = FlatStyle.Flat, TextAlign = ContentAlignment.MiddleLeft,
-                        UseVisualStyleBackColor = false, UseMnemonic = false,
+                        UseVisualStyleBackColor = false, UseMnemonic = false, AutoEllipsis = true,
                         Text = cards[i], TabStop = true,
                         AccessibleRole = AccessibleRole.PushButton,
                         AccessibleName = signature[i].Name,
@@ -322,31 +323,53 @@ public sealed class CrawlerWidgetPanel : UserControl
                         AutoSize = false, Height = size, Width = GalleryCardWidth(),
                         Margin = new Padding(2, 2, 2, 7), Padding = new Padding(12, 8, 10, 8),
                         TextAlign = ContentAlignment.MiddleLeft,
-                        Text = cards[i], TabStop = false, AutoEllipsis = true,
+                        Text = cards[i], TabStop = false, AutoEllipsis = true, UseMnemonic = false,
                         AccessibleRole = AccessibleRole.StaticText,
                         AccessibleName = signature[i].Name,
                         AccessibleDescription = signature[i].Description
                     };
                 }
                 StyleGalleryCard(card);
+                SizeGalleryCard(card);
                 gallery.Controls.Add(card);
             }
         }
         finally { gallery.ResumeLayout(true); }
     }
 
-    private int GalleryCardWidth() => Math.Max(180,
-        gallery.ClientSize.Width - gallery.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth - 16);
+    private int GalleryCardWidth() => GalleryColorContrast.CardWidth(
+        gallery.ClientSize.Width, gallery.Padding.Horizontal,
+        SystemInformation.VerticalScrollBarWidth, 4);
+
+    private void SizeGalleryCard(Control card)
+    {
+        var width = GalleryCardWidth();
+        // Keep the normal card height as a minimum, but allow wrapped content
+        // to grow on narrow monitors and at the user's largest font setting.
+        var textWidth = Math.Max(24, width - card.Padding.Horizontal - 8);
+        var measured = TextRenderer.MeasureText(card.Text, card.Font,
+            new Size(textWidth, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+        var height = GalleryColorContrast.CardHeightForContent(gallery.DeviceDpi,
+            appliedFontScale, measured.Height, card.Padding.Vertical + 8);
+        if (card.Width != width) card.Width = width;
+        if (card.Height != height) card.Height = height;
+    }
 
     private void ResizeGalleryCards()
     {
-        if (IsDisposed) return;
-        var width = GalleryCardWidth();
-        var height = GalleryColorContrast.CardHeightForDpi(gallery.DeviceDpi, appliedFontScale);
-        foreach (Control card in gallery.Controls)
+        if (IsDisposed || resizingGallery) return;
+        resizingGallery = true;
+        gallery.SuspendLayout();
+        try
         {
-            if (card.Width != width) card.Width = width;
-            if (card.Height != height) card.Height = height;
+            foreach (Control card in gallery.Controls)
+                SizeGalleryCard(card);
+        }
+        finally
+        {
+            try { gallery.ResumeLayout(true); }
+            finally { resizingGallery = false; }
         }
     }
 

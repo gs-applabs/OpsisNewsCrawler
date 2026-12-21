@@ -12,6 +12,16 @@ public static class GalleryColorContrast
     public static int CardHeightForDpi(int dpi, int fontScale) =>
         (int)Math.Ceiling(CardHeightForDpi(dpi) * Math.Max(100, Math.Clamp(fontScale, 80, 160)) / 100.0);
 
+    // Reserve room for the vertical scrollbar and card margins even before
+    // the scrollbar appears. Never impose a width larger than the viewport.
+    internal static int CardWidth(int clientWidth, int padding, int scrollbar, int margin) =>
+        (int)Math.Max(1L, (long)Math.Max(0, clientWidth) - Math.Max(0, padding) -
+            Math.Max(0, scrollbar) - Math.Max(0, margin));
+
+    internal static int CardHeightForContent(int dpi, int fontScale, int textHeight, int padding) =>
+        (int)Math.Min(int.MaxValue, Math.Max((long)CardHeightForDpi(dpi, fontScale),
+            (long)Math.Max(0, textHeight) + Math.Max(0, padding)));
+
     public static Color Readable(Color preferred, Color background) =>
         ContrastRatio(preferred, background) >= 4.5 ? preferred : Foreground(background);
 
