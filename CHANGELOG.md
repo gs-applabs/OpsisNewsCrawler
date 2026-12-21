@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R4.1 R7 recovered source and playback integration (2026-12-21)
+
+- Previous exact Crawler candidate 253556e6feb670996baabcfc9bda7af86c8bc387: Windows run 50751749033 succeeded; installer run 50751749229 all 11 jobs succeeded, including setup build, wizard screenshots, seven Windows 2022 and one Windows 2025 matrix scenarios, actual integrated host with two starts. This is the prior code and legacy intro; no R7 installation evidence.
+- Owner archive SHA-256 31c3439cf6040eadb147818cd1600f61294ccc3db6f9ec366f18e3919b5fbd99. Local ZIP/20 hashes pass; ffprobe ten exact 1080p 30 fps clips of 450 frames with H.264/AAC. Actual Crawler/Spectrum frame samples inspected. Canonical full manifest in Spectrum commit 67fd5a878887cbc9b7998842d1bfaa8a027f9fe6. Archive retained in Library; binary transfer is not yet possible through current GitHub connector, no claim assets committed.
+- Existing setup-only player now recognizes exact Crawler R7 pair intro-r7.mp4/poster-r7.png (runtime and build SHA-256 checks); keep legacy WebM path distinct until bytes present. RequireR7Intro=true rejects absent assets. Reuse existing volume/skip design from Spectrum, add localized volume, Space skip, native fallback and safe asynchronous close. No new player, external source, timer or SDK ABI. Existing install choice and silent behavior preserved. Windows R7 playback and actual binary inclusion remain pending.
+
 ## Unreleased — R4.1 Session 03B, exact Spectrum installer gate (2026-12-21)
 
 - Previous exact Crawler candidate a4e73a049dde76a2a6e0682ec782f3abaf1a7410: Windows run 50748635251 succeeded with 915 Core + 167 Plugin tests, zero warnings/errors and zero lexical overlap groups.

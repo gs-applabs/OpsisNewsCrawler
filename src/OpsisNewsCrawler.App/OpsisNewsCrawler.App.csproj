@@ -6,4 +6,18 @@
   <ItemGroup><Reference Include="OpsisNewsCrawler.Plugin.Abstractions"><HintPath>..\..\libs\OpsisNewsCrawler.Plugin.Abstractions.dll</HintPath><Private>true</Private></Reference></ItemGroup>
   <!-- The Crawler edition of the OPSIS intro (setup only, see InstallerIntro). Never re-encode the video: InstallerIntroTests checks its hash. -->
   <ItemGroup><Content Include="assets\intro\*" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- Keep legacy WebM separate. The exact owner-supplied R7 pair is optional until transferred;
+       RequireR7Intro=true is the explicit R7 build gate. -->
+  <PropertyGroup>
+    <CrawlerR7Video>$(MSBuildProjectDirectory)/assets/intro/intro-r7.mp4</CrawlerR7Video>
+    <CrawlerR7Poster>$(MSBuildProjectDirectory)/assets/intro/poster-r7.png</CrawlerR7Poster>
+  </PropertyGroup>
+  <Target Name="VerifyRecoveredR7Intro" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="(Exists('$(CrawlerR7Video)') Or Exists('$(CrawlerR7Poster)') Or '$(RequireR7Intro)' == 'true') And (!Exists('$(CrawlerR7Video)') Or !Exists('$(CrawlerR7Poster)'))" Text="Incomplete recovered Crawler R7 intro." />
+    <GetFileHash Condition="Exists('$(CrawlerR7Video)') And Exists('$(CrawlerR7Poster)')" Files="$(CrawlerR7Video);$(CrawlerR7Poster)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_CrawlerR7Hashes" />
+    </GetFileHash>
+    <Error Condition="'%(_CrawlerR7Hashes.Filename)%(_CrawlerR7Hashes.Extension)' == 'intro-r7.mp4' And '%(_CrawlerR7Hashes.FileHash)' != 'C005B024A5DD52FBC89A6676790E9F5FB910A6DFDE9FE838CF709634A57B458E'" Text="Recovered Crawler R7 video SHA-256 mismatch." />
+    <Error Condition="'%(_CrawlerR7Hashes.Filename)%(_CrawlerR7Hashes.Extension)' == 'poster-r7.png' And '%(_CrawlerR7Hashes.FileHash)' != 'D1CAFCCA5F33D03C860A753933E1221E4DABF6C44B1E6ECF8A02E06A33F175B3'" Text="Recovered Crawler R7 poster SHA-256 mismatch." />
+  </Target>
 </Project>

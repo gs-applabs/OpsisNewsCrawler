@@ -11,6 +11,9 @@ public sealed class InstallerIntro : Form
     private readonly WebView2 _view = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "assets", "intro");
     private readonly string _language;
+    private readonly bool _r7;
+    private Image? _poster;
+    private bool _closing, _fallback;
     private static readonly HashSet<string> Languages = new(StringComparer.OrdinalIgnoreCase)
     { "greek", "english", "german", "french", "spanish", "korean", "chinese", "italian", "russian", "japanese", "portuguese", "turkish", "arabic", "hindi" };
 
@@ -28,10 +31,43 @@ public sealed class InstallerIntro : Form
         MinimizeBox = false;
         KeyPreview = true;
         try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        _r7 = MatchesHash(Path.Combine(_folder, "intro-r7.mp4"), "c005b024a5dd52fbc89a6676790e9f5fb910a6dfde9fe838cf709634a57b458e") &&
+            MatchesHash(Path.Combine(_folder, "poster-r7.png"), "d1cafcca5f33d03c860a753933e1221e4dabf6c44b1e6ecf8a02e06a33f175b3");
+        try
+        {
+            using var image = Image.FromFile(Path.Combine(_folder, _r7 ? "poster-r7.png" : "poster-clean.webp"));
+            _poster = new Bitmap(image);
+            BackgroundImage = _poster;
+            BackgroundImageLayout = ImageLayout.Zoom;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or System.Runtime.InteropServices.ExternalException) { }
         Controls.Add(_view);
         _deadline.Tick += (_, _) => Close();
+        FormClosing += (_, _) => { _closing = true; _deadline.Stop(); };
         Shown += async (_, _) => await StartAsync();
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { e.Handled = true; Close(); } };
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape || (e.KeyCode == Keys.Space && !_view.Visible)) { e.Handled = true; e.SuppressKeyPress = true; Close(); } };
+    }
+
+    private static bool MatchesHash(string path, string expected)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            using var stream = File.OpenRead(path);
+            return string.Equals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)), expected, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private void ShowFallback()
+    {
+        if (_closing || _fallback || IsDisposed || Disposing) return;
+        _fallback = true;
+        _view.Visible = false;
+        _deadline.Stop();
+        _deadline.Interval = 3000;
+        _deadline.Start();
     }
 
     private async Task StartAsync()
@@ -39,11 +75,13 @@ public sealed class InstallerIntro : Form
         _deadline.Start();
         try
         {
-            if (!File.Exists(Path.Combine(_folder, "intro.webm"))) { Close(); return; }
-            await _view.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, Path.Combine(OpsisNewsCrawler.Core.CrawlerDataPaths.LocalRoot, "webview2")));
-            if (IsDisposed || Disposing) return;
+            if (!File.Exists(Path.Combine(_folder, _r7 ? "intro-r7.mp4" : "intro.webm"))) { ShowFallback(); return; }
+            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(OpsisNewsCrawler.Core.CrawlerDataPaths.LocalRoot, "webview2"));
+            if (_closing || _fallback || IsDisposed || Disposing) return;
+            await _view.EnsureCoreWebView2Async(environment);
+            if (_closing || _fallback || IsDisposed || Disposing) return;
             var core = _view.CoreWebView2;
-            var url = $"https://{Host}/index.html?lang={_language}";
+            var url = $"https://{Host}/index.html?lang={_language}" + (_r7 ? "&rev=r7" : "");
             core.SetVirtualHostNameToFolderMapping(Host, _folder, CoreWebView2HostResourceAccessKind.DenyCors);
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
@@ -63,20 +101,26 @@ public sealed class InstallerIntro : Form
             };
             core.WebMessageReceived += (_, e) =>
             {
-                if (e.Source != url) return;
-                try { if (e.TryGetWebMessageAsString() is "ended" or "skip" or "error") Close(); } catch { }
+                if (_closing || _fallback || e.Source != url) return;
+                try
+                {
+                    var message=e.TryGetWebMessageAsString();
+                    if (message is "ended" or "skip") Close();
+                    else if (message == "error") ShowFallback();
+                }
+                catch { }
             };
-            core.ProcessFailed += (_, _) => { if (!IsDisposed) Close(); };
-            core.NavigationCompleted += (_, e) => { if (!e.IsSuccess && !IsDisposed) Close(); };
+            core.ProcessFailed += (_, _) => ShowFallback();
+            core.NavigationCompleted += (_, e) => { if (!e.IsSuccess) ShowFallback(); };
             _view.Source = new Uri(url);
             _view.Visible = true;
         }
-        catch { if (!IsDisposed && !Disposing) Close(); } // missing WebView2 must not block setup
+        catch { ShowFallback(); } // missing WebView2 must not block setup
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _deadline.Stop(); _deadline.Dispose(); _view.Dispose(); }
+        if (disposing) { _deadline.Stop(); _deadline.Dispose(); _view.Dispose(); BackgroundImage = null; _poster?.Dispose(); }
         base.Dispose(disposing);
     }
 }
