@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — R4.1 Session 02C, ticker contrast and live controls (2026-12-21)
+
+- Exact previous commit 0a587f8b6f53affaa5a72c368b4eda217a9e0f0f: Windows run 50742363201 succeeded, 912 Core + 152 Plugin tests, 0 errors/warnings, zero exact duplicate C# groups and zero repeated 12-line windows. Layout audit passed; screenshot capture skipped.
+- Existing ticker and preview now share GalleryColorContrast for custom tint foreground instead of different brightness thresholds. Ticker uses an opaque system-color fill in Windows High Contrast, clears DWM backdrop and restores the configured material on exit. This is a fallback, not a measured native Glass rendering certification; actual translucent contrast can still vary by wallpaper.
+- Existing LivePreviewForm uses its real 72px toolbar in popup sizing, shared map restore bounds, shared theme repaint, and owned fonts disposed after child controls. Disable play/pause during navigation and concurrent script operations; discard results from old channel generations and recognize exact playback states. Top-level HTML video only; no promise of control of third-party embedded players. No change to network allowlists, permission/download denials or provider ownership.
+- Eight additional regression cases for playback state and tint contrast. Exact new CI, real screenshots, high contrast transition and physical multi-monitor video tests pending. No new release or main merge.
+
 - R4.1 Session 02B corrective follow-up: Windows run 50742016088 failed compilation (CS0111, duplicate AnalyticsForm.FitColumns). Integrate the responsive implementation into the pre-existing FitColumns owner, retain the original 45/55 column ratio and verify exactly one declaration by source inspection. No duplicate method or new owner; corrected build pending.
 
 ## Unreleased — R4.1 Session 02B, reader and map controls (2026-12-21)

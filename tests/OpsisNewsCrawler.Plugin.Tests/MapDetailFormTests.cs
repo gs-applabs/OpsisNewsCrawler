@@ -8,6 +8,15 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 public sealed class MapDetailFormTests
 {
     [Theory]
+    [InlineData("\"playing\"", true)]
+    [InlineData("\"paused\"", false)]
+    [InlineData("\"none\"", null)]
+    [InlineData("\"not playing\"", null)]
+    [InlineData(null, null)]
+    public void LivePlaybackUsesExactScriptState(string? json, bool? expected)
+        => Assert.Equal(expected, LivePreviewForm.PlaybackState(json));
+
+    [Theory]
     [InlineData(0, 0, 320, 240)]
     [InlineData(-1280, -40, 1280, 720)]
     [InlineData(1920, 0, 1024, 768)]

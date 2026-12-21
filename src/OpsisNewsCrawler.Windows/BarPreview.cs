@@ -232,7 +232,7 @@ internal sealed class BarPreview : Control
                 using var b = new SolidBrush(Color.FromArgb(backdrop == "blur" ? Math.Min(255, alpha) : Math.Min(255, alpha + 10), f));
                 g.FillPath(b, path);
             }
-            textColor = Luminance(f) > 0.6 ? Color.FromArgb(24, 26, 30) : Color.White;
+            textColor = GalleryColorContrast.Foreground(f);
         }
         else
         {
@@ -404,7 +404,7 @@ internal sealed class BarPreview : Control
         sf.Dispose();
     }
 
-    private static double Luminance(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+
 
     private static GraphicsPath Round(Rectangle r, int radius)
     {

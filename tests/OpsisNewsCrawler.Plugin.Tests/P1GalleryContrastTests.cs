@@ -7,6 +7,16 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 public sealed class P1GalleryContrastTests
 {
     [Theory]
+    [InlineData(118, 118, 118)]
+    [InlineData(120, 160, 190)]
+    [InlineData(190, 60, 90)]
+    public void CustomTintUsesContrastBasedForeground(int r, int g, int b)
+    {
+        var tint = Color.FromArgb(r, g, b);
+        Assert.True(GalleryColorContrast.ContrastRatio(GalleryColorContrast.Foreground(tint), tint) >= 4.5);
+    }
+
+    [Theory]
     [InlineData(9, 20, -1)]
     [InlineData(10, 20, 80)]
     [InlineData(109, 20, 99)]

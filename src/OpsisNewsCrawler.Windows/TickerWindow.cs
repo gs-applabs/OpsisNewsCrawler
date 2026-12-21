@@ -503,7 +503,7 @@ public sealed class TickerWindow : Form
         canvasB.SetLook(text, source, hover, text, false);
     }
 
-    private static double Luminance(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+    private bool contrastFill;
 
     /// <summary>Remember which theme mode the host configured, so Windows theme changes can be followed.</summary>
     public void SetThemeModeName(string mode) => themeModeName = mode;
@@ -632,12 +632,34 @@ public sealed class TickerWindow : Form
         Opacity = 1;
         BackColor = Color.Black;
 
+        if (SystemInformation.HighContrast)
+        {
+            if (IsHandleCreated) Native.ClearBackdrop(Handle);
+            appliedBackdrop = null;
+            contrastFill = true;
+            var background = SystemColors.Window;
+            var foreground = SystemColors.WindowText;
+            BackColor = background;
+            var dark = GalleryColorContrast.Foreground(background) == Color.White;
+            canvas.SetFill(background);
+            canvasB.SetFill(background);
+            canvas.SetLook(foreground, foreground, SystemColors.Highlight, SystemColors.HighlightText, dark);
+            canvasB.SetLook(foreground, foreground, SystemColors.Highlight, SystemColors.HighlightText, dark);
+            return;
+        }
+        if (contrastFill)
+        {
+            contrastFill = false;
+            canvas.SetFill(breaking ? BreakingRed : null);
+            canvasB.SetFill(null);
+        }
+
         if (ResolveTint() is { } tint && !breaking)
         {
             // A chosen colour: translucent background in that colour, text in whichever of dark / white reads best on it.
-            var light = Luminance(tint) > 0.55;
-            var text = light ? Color.FromArgb(24, 26, 30) : Color.White;
-            var tintSource = light ? Color.FromArgb(0, 70, 140) : Color.FromArgb(205, 225, 255);
+            var text = GalleryColorContrast.Foreground(tint);
+            var light = text == Color.Black;
+            var tintSource = GalleryColorContrast.Readable(light ? Color.FromArgb(0, 70, 140) : Color.FromArgb(205, 225, 255), tint);
             var hoverOverlay = light ? Color.FromArgb(34, 0, 0, 0) : Color.FromArgb(48, 255, 255, 255);
             canvas.SetLook(text, tintSource, hoverOverlay, text, !light);
             canvasB.SetLook(text, tintSource, hoverOverlay, text, !light);

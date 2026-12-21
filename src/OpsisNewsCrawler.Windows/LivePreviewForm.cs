@@ -33,6 +33,10 @@ internal sealed class LivePreviewForm : Form
     private Rectangle normalBounds;
     private bool maximized;
     private bool playing = true;
+    private bool navigationReady, toggling, released;
+    private long channelGeneration;
+    private readonly Font bodyFont = new("Segoe UI", 9.5f);
+    private readonly Font actionFont = new("Segoe UI Symbol", 11f);
 
     public LivePreviewForm(string name, string url, Rectangle anchorBar)
         : this(new[] { new LiveVideoChoice(name, url, 0, "", Array.Empty<string>()) }, anchorBar) { }
@@ -51,21 +55,22 @@ internal sealed class LivePreviewForm : Form
         Icon = AppIcon.Get();
         BackColor = Theme.Background;
         ForeColor = Theme.Text;
-        Font = new Font("Segoe UI", 9.5f);
+        Font = bodyFont;
         KeyPreview = true;
 
         // Screen-aware 16:9 popup: stays on the selected monitor at 100/150/200% DPI.
         var screen = Screen.FromRectangle(anchorBar).WorkingArea;
-        normalBounds = UiDpiLayout.PopupAt(anchorBar, screen, DeviceDpi);
+        normalBounds = UiDpiLayout.PopupAt(anchorBar, screen, DeviceDpi, toolbarPx: ToolbarHeight);
         Bounds = normalBounds;
 
         playPause.Text = "⏸";
+        playPause.Enabled = false;
         maximize.Text = "⤢";
         close.Text = "✕";
         foreach (var b in new[] { playPause, maximize, close })
         {
             b.Padding = new Padding(10, 3, 10, 3);
-            b.Font = new Font("Segoe UI Symbol", 11f);
+            b.Font = actionFont;
             b.Margin = new Padding(0, 6, 6, 6);
         }
         playPause.Click += async (_, _) => await TogglePlayAsync();
@@ -84,6 +89,7 @@ internal sealed class LivePreviewForm : Form
         title.Dock = DockStyle.Top;
         title.Height = 28;
         title.AccessibleName = name;
+        title.UseMnemonic = false;
         close.AccessibleName = Loc.T("btn.close");
         actionTips.SetToolTip(close, close.AccessibleName);
         channelPicker.AccessibleName = Loc.T("live.channel");
@@ -115,6 +121,8 @@ internal sealed class LivePreviewForm : Form
         // WinForms docks from back to front: reserve the bottom band before either fill surface.
         toolbar.SendToBack();
         web.BringToFront();
+        Theme.Changed += ApplyLook;
+        ApplyLook();
 
         Resize += (_, _) => ApplyShape();
         KeyDown += (_, e) =>
@@ -127,6 +135,20 @@ internal sealed class LivePreviewForm : Form
         };
         Load += async (_, _) => await StartAsync();
         ApplyShape();
+    }
+
+    private void ApplyLook()
+    {
+        if (released || IsDisposed || Disposing) return;
+        var high = SystemInformation.HighContrast;
+        BackColor = high ? SystemColors.Window : Theme.Background;
+        ForeColor = high ? SystemColors.WindowText : Theme.Text;
+        toolbar.BackColor = title.BackColor = channelPicker.BackColor = high ? SystemColors.Window : Theme.Surface;
+        title.ForeColor = channelPicker.ForeColor = message.ForeColor = ForeColor;
+        foreach (Control child in toolbar.Controls)
+            if (child is FlowLayoutPanel flow) flow.BackColor = toolbar.BackColor;
+        foreach (var b in new[] { playPause, maximize, close }) { b.BackColor = toolbar.BackColor; b.ForeColor = ForeColor; b.Invalidate(); }
+        Invalidate();
     }
 
     /// <summary>The rectangle (or the whole screen when maximized).</summary>
@@ -181,7 +203,10 @@ internal sealed class LivePreviewForm : Form
             web.CoreWebView2.DownloadStarting += (_, e) => e.Cancel = true;
             web.CoreWebView2.NavigationStarting += (_, e) =>
             {
-                if (!AllowsLiveNavigation(e.Uri)) e.Cancel = true;
+                if (!AllowsLiveNavigation(e.Uri)) { e.Cancel = true; return; }
+                channelGeneration++;
+                navigationReady = false;
+                RefreshToolbarLabels();
             };
             web.CoreWebView2.FrameNavigationStarting += (_, e) => { if (!AllowsLiveNavigation(e.Uri)) e.Cancel = true; };
             web.CoreWebView2.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All,
@@ -190,6 +215,12 @@ internal sealed class LivePreviewForm : Form
             {
                 if (!AllowsLiveResource(e.Request.Uri))
                     e.Response = env.CreateWebResourceResponse(new MemoryStream(), 403, "Forbidden", "Content-Type: text/plain");
+            };
+            web.CoreWebView2.NavigationCompleted += (_, e) =>
+            {
+                if (released || IsDisposed || Disposing) return;
+                navigationReady = e.IsSuccess;
+                RefreshToolbarLabels();
             };
             settings.AreHostObjectsAllowed = false;
             settings.IsWebMessageEnabled = false;
@@ -216,6 +247,8 @@ internal sealed class LivePreviewForm : Form
         Text = Loc.T("app.name") + " — " + name;
         title.Text = name;
         title.AccessibleName = name;
+        channelGeneration++;
+        navigationReady = false;
         playing = true;
         playPause.Text = "⏸";
         RefreshToolbarLabels();
@@ -224,21 +257,35 @@ internal sealed class LivePreviewForm : Form
 
     private async Task TogglePlayAsync()
     {
-        if (web.CoreWebView2 is null) return;
+        if (released || !navigationReady || toggling || web.CoreWebView2 is null) return;
+        var generation = channelGeneration;
+        toggling = true;
+        RefreshToolbarLabels();
         try
         {
-            // Works for the YouTube player page and for any page with a <video> element.
-            var script = "(function(){var v=document.querySelector('video');if(!v)return 'none';if(v.paused){v.play();return 'playing';}v.pause();return 'paused';})()";
+            // Only the top-level page's existing video is controlled; do not assume an iframe is accessible.
+            var script = "(function(){var v=document.querySelector('video');if(!v)return 'none';if(v.paused){var p=v.play();if(p&&p.catch)p.catch(function(){});}else v.pause();return v.paused?'paused':'playing';})()";
             var result = await web.CoreWebView2.ExecuteScriptAsync(script);
-            if (IsDisposed || Disposing) return;
-            playing = result.Contains("playing") ? true : result.Contains("paused") ? false : playing;
+            if (released || IsDisposed || Disposing || generation != channelGeneration) return;
+            playing = PlaybackState(result) ?? playing;
             playPause.Text = playing ? "⏸" : "▶";
-            RefreshToolbarLabels();
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
         }
+        finally
+        {
+            toggling = false;
+            if (!released && !IsDisposed && !Disposing) RefreshToolbarLabels();
+        }
     }
+
+    internal static bool? PlaybackState(string? json) => json switch
+    {
+        "\"playing\"" => true,
+        "\"paused\"" => false,
+        _ => null
+    };
 
     private void ToggleMaximize()
     {
@@ -253,7 +300,7 @@ internal sealed class LivePreviewForm : Form
         else
         {
             maximized = false;
-            Bounds = normalBounds;
+            Bounds = MapDetailForm.FitBounds(Screen.FromRectangle(normalBounds).WorkingArea, normalBounds);
             maximize.Text = "⤢";
             title.Padding = new Padding(14, 0, 0, 0);
         }
@@ -264,6 +311,7 @@ internal sealed class LivePreviewForm : Form
 
     private void RefreshToolbarLabels()
     {
+        playPause.Enabled = navigationReady && !toggling;
         playPause.AccessibleName = Loc.T(playing ? "live.pause" : "live.play");
         maximize.AccessibleName = Loc.T(maximized ? "live.restore" : "live.maximize");
         actionTips.SetToolTip(playPause, playPause.AccessibleName);
@@ -288,13 +336,19 @@ internal sealed class LivePreviewForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        var release = disposing && !released;
+        if (release)
         {
+            released = true;
+            channelGeneration++;
+            Theme.Changed -= ApplyLook;
             actionTips.Dispose();
             web.Dispose();
-            foreach (var b in new[] { playPause, maximize, close }) b.Font.Dispose();
-            Font.Dispose();
         }
-        base.Dispose(disposing);
+        try { base.Dispose(disposing); }
+        finally
+        {
+            if (release) { actionFont.Dispose(); bodyFont.Dispose(); }
+        }
     }
 }
