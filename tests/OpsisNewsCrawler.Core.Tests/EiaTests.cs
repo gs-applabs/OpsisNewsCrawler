@@ -28,6 +28,20 @@ public class EiaTests
     }
 
     [Fact]
+    public void OldSuccessfulFredObservationStillConsultsEiaAndNewestWins()
+    {
+        var now = new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
+        var old = new MarketQuote("BRENT", "Brent", 85m, 1m, now.AddDays(-10));
+        var newer = old with { AsOf = now.AddDays(-2), Price = 90m };
+        Assert.True(FredEnergyProvider.NeedsDailyAlternative(old, now));
+        Assert.False(FredEnergyProvider.NeedsDailyAlternative(newer, now));
+        Assert.Same(newer, FredEnergyProvider.NewestDaily(old, newer));
+        Assert.Same(newer, FredEnergyProvider.NewestDaily(newer, old));
+        Assert.Same(old, FredEnergyProvider.NewestDaily(old, null));
+        Assert.Same(newer, FredEnergyProvider.NewestDaily(null, newer));
+    }
+
+    [Fact]
     public void Latest_OnGarbage_IsNull() =>
         Assert.Null(EiaDaily.Latest(new QuoteInstrument(QuoteSource.Energy, "X", "X", "", "X", "$"), "<html>bot check</html>"));
 }

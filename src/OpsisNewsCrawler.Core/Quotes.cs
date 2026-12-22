@@ -553,13 +553,15 @@ public sealed class GoldApiMetalsProvider : IQuoteProvider
             using var limit = QuoteHttp.Limit(ct, 15);
             using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.gold-api.com/price/{Uri.EscapeDataString(inst.Code)}", limit.Token).ConfigureAwait(false));
             if (!doc.RootElement.TryGetProperty("price", out var p) || !p.TryGetDecimal(out var price) || price <= 0) return null;
-            var asOf = doc.RootElement.TryGetProperty("updatedAt", out var u) && DateTimeOffset.TryParse(u.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t)
-                ? t : DateTimeOffset.UtcNow;
+            var now = DateTimeOffset.UtcNow;
+            if (!doc.RootElement.TryGetProperty("updatedAt", out var u) || u.ValueKind != JsonValueKind.String ||
+                !DateTimeOffset.TryParse(u.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var asOf) ||
+                asOf > now.AddMinutes(5)) return null; // never invent a fresh observation time
             var day = asOf.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
             store.Record(inst.Code, day, price);
             var prev = store.PreviousClose(inst.Code, day);
             decimal? change = prev is > 0 ? Math.Round((price - prev.Value) / prev.Value * 100, 2) : null;
-            return new MarketQuote(inst.Symbol, inst.NameEn, price, change, asOf, Delayed: false);
+            return new MarketQuote(inst.Symbol, inst.NameEn, price, change, asOf, Delayed: now - asOf > TimeSpan.FromMinutes(30));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException)
         {
@@ -591,7 +593,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
         // Preserve the existing optional Yahoo path; it does not supply or require a key.
         var live = await FetchYahooAsync(instruments, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        // FRED is also asked when a live price has no day change yet: the last official daily value is then the reference.
+        // Compare available dated observations; never use a spot price as a futures reference.
         var needFred = instruments.Where(i => !live.TryGetValue(i.Code, out var q) || q.Delayed || q.ChangePercent is null).ToList();
         var daily = needFred.Count == 0 ? new Dictionary<string, MarketQuote>(StringComparer.Ordinal) : await FetchFredAsync(needFred, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
@@ -602,8 +604,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
             live.TryGetValue(inst.Code, out var p);
             daily.TryGetValue(inst.Code, out var f);
             var best = p is null ? f : f is null ? p : p.AsOf >= f.AsOf ? p : f;
-            if (ReferenceEquals(best, p) && p is not null && p.ChangePercent is null && f is not null && f.Price > 0 && f.AsOf.UtcDateTime.Date < p.AsOf.UtcDateTime.Date)
-                best = p with { ChangePercent = Math.Round((p.Price - f.Price) / f.Price * 100, 2) };
+            // A futures price and a spot observation are not the same instrument; never calculate change across them.
             if (best is not null && results.All(r => r.Symbol != best.Symbol)) results.Add(best);
         }
         return results;
@@ -669,8 +670,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
             var code = todo[k].Code;
             if (fetched[k] is { } quote)
             {
-                fredCache[code] = (quote, DateTimeOffset.UtcNow);
-                result[code] = quote;
+                var newest = fredCache.TryGetValue(code, out var previous) ? NewestDaily(quote, previous.Quote)! : quote;
+                fredCache[code] = (newest, DateTimeOffset.UtcNow);
+                result[code] = newest;
             }
             else if (fredCache.TryGetValue(code, out var old)) result[code] = old.Quote; // keep the last known value when the request failed
         }
@@ -696,9 +698,13 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 if (!fredWarned) { fredWarned = true; Log.Write("FRED did not return a CSV (bot check?): using the EIA daily prices for oil and gas."); }
                 return await FetchEia(inst, ct).ConfigureAwait(false);
             }
+            points = points.OrderBy(x => x.Day).ToList();
             var last = points[^1];
             decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;
-            return new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true);
+            var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true);
+            // A successful HTTP/CSV result is not proof of freshness. Consult the existing alternative, at the same hourly cadence.
+            if (!NeedsDailyAlternative(fred, DateTimeOffset.UtcNow)) return fred;
+            return NewestDaily(fred, await FetchEia(inst, ct).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -706,6 +712,12 @@ public sealed class FredEnergyProvider : IQuoteProvider
             return ct.IsCancellationRequested ? null : await FetchEia(inst, ct).ConfigureAwait(false);
         }
     }
+
+    public static bool NeedsDailyAlternative(MarketQuote quote, DateTimeOffset now) =>
+        now.UtcDateTime.Date - quote.AsOf.UtcDateTime.Date >= TimeSpan.FromDays(3);
+
+    public static MarketQuote? NewestDaily(MarketQuote? first, MarketQuote? second) =>
+        first is null ? second : second is null || first.AsOf >= second.AsOf ? first : second;
 
     private bool fredWarned;
 
@@ -1004,7 +1016,9 @@ public sealed class QuoteService
             if (q.ChangeFromOpen) text += " " + Loc.T("q.sinceOpen");
         }
         // The 15-minute delay of the free Athens data is explained in the settings (Information), not on every price of the bar.
-        if (inst.Source == QuoteSource.Yahoo)
+        if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, DateTimeOffset.UtcNow))
+            text += "  · ⚠ " + Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy"));
+        else if (inst.Source == QuoteSource.Yahoo || ((inst.Source is QuoteSource.Metals or QuoteSource.Crypto) && q.Delayed))
             text += "  · " + q.AsOf.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
         else if (q.Delayed && inst.Source != QuoteSource.Athens)
         {

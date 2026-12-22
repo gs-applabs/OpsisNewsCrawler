@@ -68,6 +68,9 @@ public static class PriceAlertCheck
                 // Implausible future observations are never eligible, including
                 // legacy alerts with no configured maximum observation age.
                 if (candidate.AsOf > now.AddMinutes(5)) continue;
+                // Old energy observations are useful as dated history, but must not trigger a new urgent price alert.
+                if (instrument.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(candidate, now)) continue;
+                if ((instrument.Source is QuoteSource.Metals or QuoteSource.Crypto) && now - candidate.AsOf > TimeSpan.FromMinutes(30)) continue;
                 if (quote is null || candidate.AsOf > quote.AsOf) { quote = candidate; ambiguous = false; }
                 else if (candidate.AsOf == quote.AsOf &&
                     (alert.Metric == "changePercent" ? candidate.ChangePercent != quote.ChangePercent : candidate.Price != quote.Price))

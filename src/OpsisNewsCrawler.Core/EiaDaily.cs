@@ -44,7 +44,7 @@ public static class EiaDaily
     /// <summary>The newest price of a series with its change against the previous day, or null.</summary>
     public static MarketQuote? Latest(QuoteInstrument inst, string html)
     {
-        var points = Parse(html);
+        var points = Parse(html).OrderBy(p => p.Day).ToList();
         if (points.Count == 0) return null;
         var last = points[^1];
         decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;

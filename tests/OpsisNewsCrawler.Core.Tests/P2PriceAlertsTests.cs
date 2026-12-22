@@ -4,6 +4,19 @@ using Xunit;
 namespace OpsisNewsCrawler.Core.Tests;
 public sealed class P2PriceAlertsTests
 {
+    [Theory]
+    [InlineData(QuoteSource.Energy, 14400)]
+    [InlineData(QuoteSource.Metals, 120)]
+    [InlineData(QuoteSource.Crypto, 120)]
+    public void OldCommodityObservationsDoNotFireLegacyAlerts(QuoteSource source, int minutes)
+    {
+        var instrument = new QuoteInstrument(source, "ABC", "ABC", "A", "A", "$", enabled:true);
+        var rule = new PriceAlert { Source = source, Code = instrument.Code, Threshold = 100 };
+        var q = new MarketQuote("ABC", "A", 110m, null, DateTimeOffset.UtcNow.AddMinutes(-minutes));
+        Assert.Empty(PriceAlertCheck.Evaluate(new[]{rule},new[]{(instrument,q)}));
+        Assert.False(rule.Fired);
+    }
+
     [Fact] public void MissingAndStaleQuotesDoNotRearmAndMarginPreventsChatter()
     {
         var instrument=new QuoteInstrument(QuoteSource.Yahoo,"ABC","ABC","A","A","€",enabled:true);
