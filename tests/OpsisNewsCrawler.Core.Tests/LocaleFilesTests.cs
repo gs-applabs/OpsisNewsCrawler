@@ -69,6 +69,18 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void TopicAlertAndPortfolioControlsAreTranslated()
+    {
+        var required = new[] { "settingsR5.topics", "settingsR5.topicNote", "settingsR5.terms", "settingsR5.region", "settingsR5.addTopic", "settingsR5.requireTopic", "settingsR5.topicLimit", "settingsR5.nameLimit", "settingsR5.topicAdded", "settingsR5.remove", "settingsR5.topicRemoved", "settingsR5.insights", "settingsR5.insightNote", "settingsR5.price", "settingsR5.change", "settingsR5.margin", "settingsR5.age", "settingsR5.badMargin", "settingsR5.duplicateRule", "settingsR5.migrate", "settingsR5.overlap", "settingsR5.ledgerOverlap", "settingsR5.migrateConfirm", "settingsR5.migrateFailed", "settingsR5.removeHolding", "settingsR5.saveFailed" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+            Assert.Contains("{0}", values["settingsR5.removeHolding"]);
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]

@@ -147,7 +147,7 @@ public sealed partial class SettingsPanel
         alertDirection = new FlatComboBox { Width = 80 };
         alertDirection.SetItems(new[] { "≥", "≤" }, 0);
         alertMetric = new FlatComboBox { Width = 150 };
-        alertMetric.SetItems(Loc.IsGreek ? new[] { "Τιμή", "Μεταβολή %" } : new[] { "Price", "Change %" }, 0);
+        alertMetric.SetItems(new[] { Loc.T("settingsR5.price"), Loc.T("settingsR5.change") }, 0);
         alertThreshold = new FlatText { Width = 100 };
         var addAlert = new FlatButton { Name = "addPriceAlert", Text = L("btn.new") };
         addAlert.Click += (_, _) => AddAlert();
@@ -161,8 +161,8 @@ public sealed partial class SettingsPanel
         // Draft fields only become settings when the Add action creates an alert.
         foreach (var draft in new Control[] { alertInstrument, alertMetric, alertDirection, alertThreshold, alertMargin, alertAge, addAlert, removeAlert })
             transientControls.Add(draft);
-        alertFlow.Controls.Add(Row(Loc.IsGreek ? "Περιθώριο επανόπλισης (μονάδες ή ποσοστιαίες μονάδες)" : "Re-arm margin (units or percentage points)", alertMargin, 330));
-        alertFlow.Controls.Add(Row(Loc.IsGreek ? "Μέγιστη ηλικία τιμής (λεπτά, 0 = χωρίς όριο)" : "Maximum quote age (minutes, 0 = unlimited)", alertAge, 330));
+        alertFlow.Controls.Add(Row(Loc.T("settingsR5.margin"), alertMargin, 330));
+        alertFlow.Controls.Add(Row(Loc.T("settingsR5.age"), alertAge, 330));
         alertCard.Controls.Add(alertFlow);
         flow.Controls.Add(alertCard);
 
@@ -212,12 +212,12 @@ public sealed partial class SettingsPanel
         }
         var marginText = (alertMargin.Value ?? "0").Trim().Replace(',', '.');
         if (!decimal.TryParse(marginText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var margin) || margin < 0 || margin > 1_000_000m)
-        { SetStatus(Loc.IsGreek ? "Μη έγκυρο περιθώριο επανόπλισης." : "Invalid re-arm margin."); return; }
+        { SetStatus(Loc.T("settingsR5.badMargin")); return; }
         var inst = alertChoices[index];
         var metric = alertMetric.SelectedIndex == 1 ? "changePercent" : "price";
         var above = alertDirection.SelectedIndex != 1;
         if (workAlerts.Count >= 200 || workAlerts.Any(a => a.Matches(inst) && a.Metric == metric && a.Above == above && a.Threshold == limit))
-        { SetStatus(Loc.IsGreek ? "Διπλότυπος κανόνας ή όριο 200 ειδοποιήσεων." : "Duplicate rule or 200-alert limit."); return; }
+        { SetStatus(Loc.T("settingsR5.duplicateRule")); return; }
         workAlerts.Add(new PriceAlert
         {
             Source = inst.Source, Code = inst.Code, Market = inst.Market,

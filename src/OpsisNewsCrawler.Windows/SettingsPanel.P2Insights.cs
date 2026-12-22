@@ -15,11 +15,9 @@ public sealed partial class SettingsPanel
     private Control BuildP2Insights()
     {
         var page=NewPage(out var flow);
-        var card=new FlatCard(Loc.IsGreek ? "Παρακολούθηση θεμάτων" : "Topic watchlists");
+        var card=new FlatCard(Loc.T("settingsR5.topics"));
         var inner=new FlowLayoutPanel { AutoSize=true, FlowDirection=FlowDirection.TopDown, WrapContents=false };
-        inner.Controls.Add(Note(Loc.IsGreek
-            ? "Τοπικά φίλτρα χωρίς εξωτερική ανάλυση. Όνομα, λέξεις κλειδιά χωρισμένες με κόμμα και προαιρετική περιοχή."
-            : "Private offline filters. Enter a name, comma-separated keywords and optional region.",720));
+        inner.Controls.Add(Note(Loc.T("settingsR5.topicNote"),720));
         topicList=new FlatList { Width=720, Height=160 };
         topicList.SetShowChecks(true);
         topicList.ItemChecked += (i,yes) =>
@@ -37,12 +35,12 @@ public sealed partial class SettingsPanel
         transientControls.Add(topicTerms);
         transientControls.Add(topicRegion);
         topicName.AccessibleName = L("col.name");
-        topicTerms.AccessibleName = Loc.IsGreek ? "Λέξεις-κλειδιά (με κόμμα)" : "Keywords (comma-separated)";
-        topicRegion.AccessibleName = Loc.IsGreek ? "Περιοχή (προαιρετικά)" : "Region (optional)";
+        topicTerms.AccessibleName = Loc.T("settingsR5.terms");
+        topicRegion.AccessibleName = Loc.T("settingsR5.region");
         inner.Controls.Add(Row(topicName.AccessibleName, topicName, 235));
         inner.Controls.Add(Row(topicTerms.AccessibleName, topicTerms, 235));
         inner.Controls.Add(Row(topicRegion.AccessibleName, topicRegion, 235));
-        var add=new FlatButton { Name="addTopic", Text=Loc.IsGreek ? "Προσθήκη θέματος" : "Add topic" };
+        var add=new FlatButton { Name="addTopic", Text=Loc.T("settingsR5.addTopic") };
         transientControls.Add(add);
         add.Click += (_,_) =>
         {
@@ -50,18 +48,18 @@ public sealed partial class SettingsPanel
             var terms=topicTerms.Value.Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)
                 .Where(t=>t.Length>=3).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
             if(name.Length==0 || terms.Count==0)
-            { topicStatus.Text=Loc.IsGreek ? "Χρειάζεται όνομα και μία λέξη τουλάχιστον." : "Enter a name and at least one keyword."; return; }
+            { topicStatus.Text=Loc.T("settingsR5.requireTopic"); return; }
             if (workTopics.Count >= 50)
-            { topicStatus.Text = Loc.IsGreek ? "Μέγιστο 50 θέματα." : "Maximum 50 topics."; return; }
+            { topicStatus.Text = Loc.T("settingsR5.topicLimit"); return; }
             if (name.Length > 80)
-            { topicStatus.Text = Loc.IsGreek ? "Το όνομα επιτρέπεται έως 80 χαρακτήρες." : "Names may contain up to 80 characters."; return; }
+            { topicStatus.Text = Loc.T("settingsR5.nameLimit"); return; }
             workTopics.Add(new TopicWatch{Name=name,Terms=terms,Region=topicRegion.Value.Trim()});
             TopicWatch.EnsureStableIds(workTopics);
             RebuildTopics(); topicList.SelectedIndex = workTopics.Count - 1;
             MarkDirty(); topicName.Value=""; topicTerms.Value=""; topicRegion.Value="";
-            topicStatus.Text = Loc.IsGreek ? "Το θέμα προστέθηκε." : "Topic added.";
+            topicStatus.Text = Loc.T("settingsR5.topicAdded");
         };
-        var remove=new FlatButton { Name="removeTopic", Text=Loc.IsGreek ? "Αφαίρεση" : "Remove" };
+        var remove=new FlatButton { Name="removeTopic", Text=Loc.T("settingsR5.remove") };
         transientControls.Add(remove);
         remove.Click += (_,_) =>
         {
@@ -69,7 +67,7 @@ public sealed partial class SettingsPanel
             var selected = topicList.SelectedIndex;
             workTopics.RemoveAt(selected); RebuildTopics(); MarkDirty();
             if (workTopics.Count > 0) topicList.SelectedIndex = Math.Min(selected, workTopics.Count - 1);
-            topicStatus.Text = Loc.IsGreek ? "Το θέμα αφαιρέθηκε." : "Topic removed.";
+            topicStatus.Text = Loc.T("settingsR5.topicRemoved");
         };
         var action=new FlowLayoutPanel {AutoSize=true,FlowDirection=FlowDirection.LeftToRight,WrapContents=true};
         action.Controls.Add(add); action.Controls.Add(remove); inner.Controls.Add(action);
@@ -77,11 +75,9 @@ public sealed partial class SettingsPanel
         inner.Controls.Add(topicStatus);
         card.Controls.Add(inner); flow.Controls.Add(card);
 
-        var insights=new FlatCard(Loc.IsGreek ? "Χρονολόγιο · Πηγές · Ημερήσια σύνοψη" : "Timeline · Sources · Daily digest");
+        var insights=new FlatCard(Loc.T("settingsR5.insights"));
         var insightFlow=new FlowLayoutPanel {AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
-        insightFlow.Controls.Add(Note(Loc.IsGreek
-            ? "Συγκεντρωμένες υπάρχουσες ειδήσεις, πηγές και γεγονότα της οικογένειας Opsis. Η εξαγωγή HTML λειτουργεί χωρίς δίκτυο."
-            : "Current local news, sources and Opsis suite events. HTML digest export works offline.",720));
+        insightFlow.Controls.Add(Note(Loc.T("settingsR5.insightNote"),720));
         var open=new FlatButton {Text=L("nav.openIntelligence")};
         transientControls.Add(open);
         open.SetPrimary(true);

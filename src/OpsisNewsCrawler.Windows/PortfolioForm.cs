@@ -36,7 +36,7 @@ internal sealed class PortfolioForm : Form
         var edit = new FlatButton { Text = Loc.T("btn.editPosition") };
         var remove = new FlatButton { Text = Loc.T("btn.removePosition") };
         var refresh = new FlatButton { Text = Loc.T("tray.refresh") };
-        var migrate = new FlatButton { Text = Loc.IsGreek ? "Μεταφορά στο ιστορικό συναλλαγών" : "Move to transaction ledger" };
+        var migrate = new FlatButton { Text = Loc.T("settingsR5.migrate") };
         add.SetPrimary(true);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 10, 10, 4), WrapContents = true };
         bar.Controls.AddRange(new Control[] { add, edit, remove, refresh, migrate });
@@ -205,7 +205,7 @@ internal sealed class PortfolioForm : Form
             if(grid.Rows.Count>0 && selected is null && grid.Rows[0].Tag is PortfolioPosition)
             {grid.CurrentCell=grid.Rows[0].Cells[0];grid.Rows[0].Selected=true;}
             hint.Visible = positions.Count == 0 || !result.Complete || overlaps > 0;
-            hint.Text = overlaps > 0 ? (Loc.IsGreek ? "Υπάρχουν κοινές θέσεις με το ιστορικό συναλλαγών. Μην αθροίζετε τις δύο προβολές." : "Positions overlap the transaction ledger. Do not add the two views together.") : positions.Count == 0 ? Loc.T("portfolio.empty") : Loc.T("portfolio.incomplete");
+            hint.Text = overlaps > 0 ? (Loc.T("settingsR5.overlap")) : positions.Count == 0 ? Loc.T("portfolio.empty") : Loc.T("portfolio.incomplete");
             summary.Text = positions.Count == 0 ? "" : Loc.T("portfolio.summary", Money(result.Value) + " €", Signed(result.Pnl) + " €", result.PnlPercent.ToString("0.00", Gr), Signed(result.DayChange) + " €");
             summary.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(
                 result.Pnl > 0 ? Color.FromArgb(46, 190, 100) : result.Pnl < 0 ? Color.FromArgb(235, 80, 80) : Theme.Text, summary.BackColor);
@@ -236,10 +236,10 @@ internal sealed class PortfolioForm : Form
         var entries=host.Config.PortfolioTransactions;
         if(PortfolioLedger.HasTransactions(position,entries))
         {
-            MessageBox.Show(this,Loc.IsGreek?"Υπάρχει ήδη ιστορικό για αυτή τη θέση. Απαιτείται χειροκίνητη συμφωνία.":"An existing ledger overlaps this position. Reconcile manually.",Text);
+            MessageBox.Show(this,Loc.T("settingsR5.ledgerOverlap"),Text);
             return;
         }
-        if(MessageBox.Show(this,Loc.IsGreek?"Μεταφορά ως αρχικό υπόλοιπο σήμερα, χωρίς ανακατασκευή παλαιών συναλλαγών; Η θέση θα αφαιρεθεί από την παλιά λίστα.":"Move as an opening balance today, without reconstructing historical trades? The old holding will be removed.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        if(MessageBox.Show(this,Loc.T("settingsR5.migrateConfirm"),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         index=PositionIndex(host.Config.Portfolio,position);
         if(index<0 || PortfolioLedger.HasTransactions(position,entries))return;
         try
@@ -251,7 +251,7 @@ internal sealed class PortfolioForm : Form
             if(!host.TrySaveConfig())
             {
                 host.Config.Portfolio.Insert(index,position);entries.Remove(opening);
-                MessageBox.Show(this,Loc.IsGreek?"Η αποθήκευση απέτυχε· η θέση παρέμεινε όπως ήταν.":"Saving failed; the holding was left as it was.",Text);
+                MessageBox.Show(this,Loc.T("settingsR5.migrateFailed"),Text);
                 return;
             }
             _=ShowAsync();
@@ -269,14 +269,14 @@ internal sealed class PortfolioForm : Form
     {
         var selected=SelectedPosition();
         if(selected is null)return;
-        if(MessageBox.Show(this,Loc.IsGreek?$"Αφαίρεση θέσης {selected.Symbol};":$"Remove holding {selected.Symbol}?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        if(MessageBox.Show(this,Loc.T("settingsR5.removeHolding", selected.Symbol),Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         var index=PositionIndex(host.Config.Portfolio,selected);
         if(index<0)return;
         host.Config.Portfolio.RemoveAt(index);
         if(!host.TrySaveConfig())
         {
             host.Config.Portfolio.Insert(index,selected);
-            MessageBox.Show(this,Loc.IsGreek?"Η αποθήκευση απέτυχε.":"Saving failed.",Text);
+            MessageBox.Show(this,Loc.T("settingsR5.saveFailed"),Text);
             return;
         }
         _ = ShowAsync();
@@ -295,7 +295,7 @@ internal sealed class PortfolioForm : Form
         {
             if(at>=0)list[at]=existing!;
             else list.Remove(result);
-            MessageBox.Show(this,Loc.IsGreek?"Η αποθήκευση απέτυχε.":"Saving failed.",Text);
+            MessageBox.Show(this,Loc.T("settingsR5.saveFailed"),Text);
             return;
         }
         host.RefreshPortfolio();
