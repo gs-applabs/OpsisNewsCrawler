@@ -18,24 +18,24 @@ public sealed partial class SettingsPanel
         var card = new FlatCard(L("tab.readLater"));
         var inner = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         var filters = new FlowLayoutPanel { AutoSize=true, WrapContents=true, MaximumSize=new Size(740,0) };
-        laterSearch = new TextBox { Width=285, MaxLength=200, PlaceholderText=Loc.Pick("Αναζήτηση τίτλου, πηγής ή URL","Search title, source or URL"),
-            AccessibleName=Loc.Pick("Αναζήτηση αποθηκευμένων ειδήσεων","Search saved articles") };
+        laterSearch = new TextBox { Width=285, MaxLength=200, PlaceholderText=Loc.T("saved.search"),
+            AccessibleName=Loc.T("saved.searchA11y") };
         laterSort = new ComboBox { Width=185, DropDownStyle=ComboBoxStyle.DropDownList,
-            AccessibleName=Loc.Pick("Ταξινόμηση","Sort order") };
-        laterSort.Items.AddRange(new object[]{Loc.Pick("Νεότερα πρώτα","Newest first"),Loc.Pick("Παλαιότερα πρώτα","Oldest first"),Loc.Pick("Κατά πηγή","By source"),Loc.Pick("Κατά τίτλο","By title")});
+            AccessibleName=Loc.T("saved.sort") };
+        laterSort.Items.AddRange(new object[]{Loc.T("saved.newest"),Loc.T("saved.oldest"),Loc.T("saved.bySource"),Loc.T("saved.byTitle")});
         laterSort.SelectedIndex=0;
         filters.Controls.Add(laterSearch);filters.Controls.Add(laterSort);
         laterSource = new ComboBox { Width=230, DropDownWidth=360, MaxDropDownItems=12, IntegralHeight=true, DropDownStyle=ComboBoxStyle.DropDownList,
-            AccessibleName=Loc.Pick("Φίλτρο πηγής","Source filter") };
+            AccessibleName=Loc.T("saved.sourceFilter") };
         laterSourceNames=Array.Empty<string>();
-        laterSource.Items.Add(Loc.Pick("Όλες οι πηγές","All sources"));laterSource.SelectedIndex=0;
+        laterSource.Items.Add(Loc.T("saved.allSources"));laterSource.SelectedIndex=0;
         laterAge = new ComboBox { Width=200, DropDownStyle=ComboBoxStyle.DropDownList,
-            AccessibleName=Loc.Pick("Ημερομηνία αποθήκευσης","Saved date filter") };
-        laterAge.Items.AddRange(new object[]{Loc.Pick("Όλες οι ημερομηνίες","All dates"),Loc.Pick("Τελευταίες 7 ημέρες","Last 7 days"),Loc.Pick("Τελευταίες 30 ημέρες","Last 30 days")});
+            AccessibleName=Loc.T("saved.savedDate") };
+        laterAge.Items.AddRange(new object[]{Loc.T("saved.allDates"),Loc.T("saved.last7"),Loc.T("saved.last30")});
         laterAge.SelectedIndex=0;
         filters.SetFlowBreak(laterSort,true);
         filters.Controls.Add(laterSource);filters.Controls.Add(laterAge);
-        var clear = new FlatButton { Text=Loc.Pick("Καθαρισμός","Clear"), AccessibleName=Loc.Pick("Επαναφορά όλων των φίλτρων","Reset all filters") };
+        var clear = new FlatButton { Text=Loc.T("saved.clear"), AccessibleName=Loc.T("saved.reset") };
         clear.Click+=(_,_)=>{
             updatingLaterFilters=true;
             try {laterSearch.Clear();laterSort.SelectedIndex=0;laterSource.SelectedIndex=0;laterAge.SelectedIndex=0;}
@@ -56,42 +56,42 @@ public sealed partial class SettingsPanel
         buttons.Controls.Add(open);
         buttons.Controls.Add(remove);
         buttons.Controls.Add(all);
-        var none = new FlatButton { Text=Loc.Pick("Αποεπιλογή όλων","Deselect all") };
+        var none = new FlatButton { Text=Loc.T("saved.deselect") };
         none.Click+=(_,_)=>{for(int i=0;i<laterShown.Count;i++)laterList.SetChecked(i,false);};
-        var copy = new FlatButton { Text=Loc.Pick("Αντιγραφή επιλεγμένων","Copy selected") };
+        var copy = new FlatButton { Text=Loc.T("saved.copy") };
         copy.Click+=(_,_)=>{
             string value=ReadLaterStore.CopyText(CheckedLater());
-            if(value.Length==0){laterStatus.Text=Loc.Pick("Δεν επιλέχθηκαν έγκυροι σύνδεσμοι.","No valid links selected.");return;}
-            try{Clipboard.SetText(value);laterStatus.Text=Loc.Pick("Αντιγράφηκαν οι επιλεγμένες ειδήσεις.","Selected articles copied.");}
-            catch(System.Runtime.InteropServices.ExternalException){laterStatus.Text=Loc.Pick("Το πρόχειρο δεν είναι διαθέσιμο.","Clipboard unavailable.");}
+            if(value.Length==0){laterStatus.Text=Loc.T("saved.noLinks");return;}
+            try{Clipboard.SetText(value);laterStatus.Text=Loc.T("saved.copied");}
+            catch(System.Runtime.InteropServices.ExternalException){laterStatus.Text=Loc.T("saved.clipboard");}
         };
-        var reload = new FlatButton { Text=Loc.Pick("Ανανέωση από δίσκο","Reload from disk") };
+        var reload = new FlatButton { Text=Loc.T("saved.reload") };
         reload.Click+=(_,_)=>{
             if(host.ReadLater.TryReload()){
                 RefreshReadLater();
-                laterStatus.Text=Loc.Pick("Η λίστα συγχρονίστηκε με την αποθηκευμένη έκδοση.","List synchronized with saved version.");
-            } else laterStatus.Text=Loc.Pick("Η ανάγνωση απέτυχε. Η υπάρχουσα λίστα διατηρήθηκε.","Reload failed. Existing list preserved.");
+                laterStatus.Text=Loc.T("saved.synced");
+            } else laterStatus.Text=Loc.T("saved.reloadFailed");
         };
         buttons.Controls.Add(none);buttons.Controls.Add(copy);buttons.Controls.Add(reload);
         var actionHeading = new Label
         {
             AutoSize = true, MaximumSize = new Size(740, 0), Margin = new Padding(3, 10, 3, 4),
-            Text = Loc.Pick("Ενέργειες επιλεγμένων άρθρων", "Selected article actions")
+            Text = Loc.T("saved.actions")
         };
         inner.Controls.Add(actionHeading);
         inner.Controls.Add(buttons);
         var backupButtons = new FlowLayoutPanel { AutoSize=true, WrapContents=true, MaximumSize=new Size(740,0) };
-        var exportBackup = new FlatButton { Text=Loc.Pick("Αντίγραφο ασφαλείας JSON","Backup all (JSON)") };
-        var importBackup = new FlatButton { Text=Loc.Pick("Εισαγωγή αντιγράφου","Import backup") };
+        var exportBackup = new FlatButton { Text=Loc.T("saved.backup") };
+        var importBackup = new FlatButton { Text=Loc.T("saved.import") };
         exportBackup.Click+=(_,_)=>{
             using var dialog = new SaveFileDialog { Filter="JSON (*.json)|*.json", FileName="read-later-backup.json", AddExtension=true, DefaultExt="json", OverwritePrompt=true };
             if(dialog.ShowDialog()!=DialogResult.OK)return;
             try {
                 host.ReadLater.ExportBackup(dialog.FileName);
-                laterStatus.Text=Loc.Pick("Το αντίγραφο ασφαλείας αποθηκεύτηκε.","Backup saved.");
+                laterStatus.Text=Loc.T("saved.backupSaved");
             }
             catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
-                laterStatus.Text=Loc.Pick("Αποτυχία αποθήκευσης αντιγράφου.","Could not save backup.");
+                laterStatus.Text=Loc.T("saved.backupFailed");
             }
         };
         importBackup.Click+=(_,_)=>{
@@ -99,54 +99,52 @@ public sealed partial class SettingsPanel
             if(dialog.ShowDialog()!=DialogResult.OK)return;
             try {
                 var rows=ReadLaterStore.ReadBackup(dialog.FileName);
-                if(MessageBox.Show(Loc.Pick($"Εισαγωγή {rows.Count} άρθρων χωρίς διαγραφή των υπαρχόντων;",
-                    $"Merge {rows.Count} articles without deleting existing ones?"), L("tab.readLater"),
+                if(MessageBox.Show(Loc.T("saved.mergeConfirm", rows.Count), L("tab.readLater"),
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question)!=DialogResult.Yes)return;
                 var result=host.ReadLater.MergeBackup(rows);
-                laterStatus.Text=Loc.Pick($"Προστέθηκαν {result.Added}, διπλότυπα {result.Duplicates}, εκτός ορίου {result.CapacitySkipped}.",
-                    $"Added {result.Added}, duplicates {result.Duplicates}, over capacity {result.CapacitySkipped}.");
+                laterStatus.Text=Loc.T("saved.mergeResult", result.Added, result.Duplicates, result.CapacitySkipped);
             }
             catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
-                laterStatus.Text=Loc.Pick("Το αντίγραφο δεν εισήχθη. Η υπάρχουσα λίστα διατηρήθηκε.","Backup not imported. Existing list preserved.");
+                laterStatus.Text=Loc.T("saved.importFailed");
             }
         };
-        var exportSelected = new FlatButton { Text=Loc.Pick("Αντίγραφο επιλεγμένων JSON","Backup selected (JSON)") };
+        var exportSelected = new FlatButton { Text=Loc.T("saved.backupSelected") };
         exportSelected.Click+=(_,_)=>{
             var selected=CheckedLater();
-            if(selected.Count==0){laterStatus.Text=Loc.Pick("Δεν επιλέχθηκαν άρθρα.","No articles selected.");return;}
+            if(selected.Count==0){laterStatus.Text=Loc.T("saved.noArticles");return;}
             using var dialog = new SaveFileDialog { Filter="JSON (*.json)|*.json", FileName="read-later-selection.json", AddExtension=true, DefaultExt="json", OverwritePrompt=true };
             if(dialog.ShowDialog()!=DialogResult.OK)return;
             try {
                 host.ReadLater.ExportBackup(dialog.FileName,selected);
-                laterStatus.Text=Loc.Pick($"Αποθηκεύτηκαν {selected.Count} άρθρα.",$"Saved {selected.Count} articles.");
+                laterStatus.Text=Loc.T("saved.saved", selected.Count);
             }
             catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or NotSupportedException) {
-                laterStatus.Text=Loc.Pick("Αποτυχία αποθήκευσης αντιγράφου.","Could not save backup.");
+                laterStatus.Text=Loc.T("saved.backupFailed");
             }
         };
-        var bookmarks = new FlatButton { Text=Loc.Pick("Εξαγωγή σελιδοδεικτών HTML","Export bookmarks HTML") };
+        var bookmarks = new FlatButton { Text=Loc.T("saved.exportBookmarks") };
         bookmarks.Click+=(_,_)=>{
             var selected=CheckedLater();
-            if(selected.Count==0){laterStatus.Text=Loc.Pick("Επιλέξτε άρθρα για εξαγωγή.","Select articles to export.");return;}
+            if(selected.Count==0){laterStatus.Text=Loc.T("saved.selectExport");return;}
             using var dialog = new SaveFileDialog { Filter="HTML (*.html)|*.html", FileName="opsis-news-bookmarks.html", AddExtension=true, DefaultExt="html", OverwritePrompt=true };
             if(dialog.ShowDialog()!=DialogResult.OK)return;
             try {
                 host.ReadLater.ExportBookmarks(dialog.FileName,selected);
-                laterStatus.Text=Loc.Pick($"Εξήχθησαν {selected.Count} σελιδοδείκτες.",$"Exported {selected.Count} bookmarks.");
+                laterStatus.Text=Loc.T("saved.exported", selected.Count);
             }
             catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException) {
-                laterStatus.Text=Loc.Pick("Αποτυχία εξαγωγής σελιδοδεικτών.","Bookmark export failed.");
+                laterStatus.Text=Loc.T("saved.exportFailed");
             }
         };
         backupButtons.Controls.Add(exportBackup);backupButtons.Controls.Add(exportSelected);backupButtons.Controls.Add(importBackup);backupButtons.Controls.Add(bookmarks);
         var archiveHeading = new Label
         {
             AutoSize = true, MaximumSize = new Size(740, 0), Margin = new Padding(3, 12, 3, 4),
-            Text = Loc.Pick("Αντίγραφα ασφαλείας και σελιδοδείκτες", "Backups and bookmarks")
+            Text = Loc.T("saved.archive")
         };
         backupButtons.AccessibleName = archiveHeading.Text;
         buttons.AccessibleName = actionHeading.Text;
-        filters.AccessibleName = Loc.Pick("Φίλτρα άρθρων", "Article filters");
+        filters.AccessibleName = Loc.T("saved.filters");
         inner.Controls.Add(archiveHeading);
         inner.Controls.Add(backupButtons);
 
@@ -163,10 +161,10 @@ public sealed partial class SettingsPanel
         {
             var selected = CheckedLater();
             if(selected.Count==0)return;
-            if(MessageBox.Show(Loc.Pick($"Διαγραφή {selected.Count} επιλεγμένων άρθρων;", $"Remove {selected.Count} selected articles?"),
+            if(MessageBox.Show(Loc.T("saved.removeConfirm", selected.Count),
                 L("tab.readLater"),MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
             if(!host.ReadLater.TryRemove(selected.Select(a=>a.Url)))
-                laterStatus.Text=Loc.Pick("Η διαγραφή δεν αποθηκεύτηκε. Η λίστα διατηρήθηκε.","Removal could not be saved. Existing list preserved.");
+                laterStatus.Text=Loc.T("saved.removeFailed");
         };
         all.Click += (_, _) =>
         {
@@ -205,8 +203,8 @@ public sealed partial class SettingsPanel
         if(laterSource is not null && !laterSourceNames.SequenceEqual(sources,StringComparer.OrdinalIgnoreCase)){
             updatingLaterFilters=true;
             try {
-                laterSourceNames=sources;laterSource.Items.Clear();laterSource.Items.Add(Loc.Pick("Όλες οι πηγές","All sources"));
-                laterSource.Items.AddRange(sources.Select(s=>(object)(string.IsNullOrEmpty(s)?Loc.Pick("Χωρίς πηγή","No source"):s)).ToArray());
+                laterSourceNames=sources;laterSource.Items.Clear();laterSource.Items.Add(Loc.T("saved.allSources"));
+                laterSource.Items.AddRange(sources.Select(s=>(object)(string.IsNullOrEmpty(s)?Loc.T("saved.noSource"):s)).ToArray());
                 int match=Array.FindIndex(sources,s=>string.Equals(s,selectedSource,StringComparison.OrdinalIgnoreCase));
                 laterSource.SelectedIndex=match+1;
                 if(match<0)selectedSource=null;
@@ -222,8 +220,7 @@ public sealed partial class SettingsPanel
         foreach (var a in laterShown)
             laterList.AddRow($"{a.Source}  —  {a.Title}", checkedUrls.Contains(a.Url));
         laterStatus.Text = host.ReadLater.Items.Count == 0 ? L("msg.readLaterEmpty") :
-            Loc.Pick($"{laterShown.Count} από {host.ReadLater.Items.Count} άρθρα — οι ενέργειες αφορούν μόνο τα επιλεγμένα ορατά άρθρα.",
-                $"{laterShown.Count} of {host.ReadLater.Items.Count} articles — actions apply only to checked visible articles.");
+            Loc.T("saved.count", laterShown.Count, host.ReadLater.Items.Count);
     }
 
     /// <summary>Opens a saved article in the browser (http/https only).</summary>

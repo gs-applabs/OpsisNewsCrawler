@@ -53,6 +53,22 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void AllSavedArticleControlsAndMessagesAreTranslated()
+    {
+        var required = new[] { "saved.search", "saved.searchA11y", "saved.sort", "saved.newest", "saved.oldest", "saved.bySource", "saved.byTitle", "saved.sourceFilter", "saved.allSources", "saved.savedDate", "saved.allDates", "saved.last7", "saved.last30", "saved.clear", "saved.reset", "saved.deselect", "saved.copy", "saved.noLinks", "saved.copied", "saved.clipboard", "saved.reload", "saved.synced", "saved.reloadFailed", "saved.actions", "saved.backup", "saved.import", "saved.backupSaved", "saved.backupFailed", "saved.mergeConfirm", "saved.mergeResult", "saved.importFailed", "saved.backupSelected", "saved.noArticles", "saved.saved", "saved.exportBookmarks", "saved.selectExport", "saved.exported", "saved.exportFailed", "saved.archive", "saved.filters", "saved.removeConfirm", "saved.removeFailed", "saved.noSource", "saved.count" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+            Assert.Contains("{0}", values["saved.mergeConfirm"]);
+            Assert.Contains("{1}", values["saved.mergeResult"]);
+            Assert.Contains("{2}", values["saved.mergeResult"]);
+            Assert.Contains("{0}", values["saved.count"]);
+            Assert.Contains("{1}", values["saved.count"]);
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]
