@@ -47,6 +47,25 @@ public class BarSlotsTests
     }
 
     [Fact]
+    public void PlaceFeedOnAnyPart_PreservesOtherContent()
+    {
+        var news = new BarSlot(SlotKind.News);
+        var stocks = new BarSlot(SlotKind.Stocks);
+        var feed = new BarSlot(SlotKind.Feed, "san-simera");
+        var single = new BarSlots(news, null);
+        var split = new BarSlots(news, stocks);
+        Assert.Equal(new BarSlots(feed, null), split.Place(feed, BarSlotPlacement.Whole));
+        Assert.Equal(new BarSlots(feed, news), single.Place(feed, BarSlotPlacement.Left));
+        Assert.Equal(new BarSlots(news, feed), single.Place(feed, BarSlotPlacement.Right));
+        Assert.Equal(new BarSlots(feed, stocks), split.Place(feed, BarSlotPlacement.Left));
+        Assert.Equal(new BarSlots(news, feed), split.Place(feed, BarSlotPlacement.Right));
+        Assert.Equal(new BarSlots(feed, news), new BarSlots(news, feed).Place(feed, BarSlotPlacement.Left));
+        Assert.Equal(new BarSlots(stocks, feed), new BarSlots(feed, stocks).Place(feed, BarSlotPlacement.Right));
+        Assert.Equal(new BarSlots(news, feed), new BarSlots(feed, null).Place(feed, BarSlotPlacement.Right));
+        Assert.Equal(new BarSlots(news, feed), new BarSlots(news, feed).Place(new BarSlot(SlotKind.Feed, "SAN-SIMERA"), BarSlotPlacement.Right));
+    }
+
+    [Fact]
     public void Clean_ReplacesUnknownCategory()
     {
         Assert.Equal("news", BarSpec.Clean("news:gone", _ => false));

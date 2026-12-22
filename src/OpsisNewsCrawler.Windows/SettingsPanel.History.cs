@@ -6,6 +6,9 @@ namespace OpsisNewsCrawler.Windows;
 /// <summary>P0 extracted History settings pages. Shares the existing instance fields and theme infrastructure.</summary>
 public sealed partial class SettingsPanel
 {
+    private FlatComboBox historyPlacement = null!;
+    private readonly List<(SlotPicker Picker, BarSlotPlacement Placement)> historyTargets = new();
+
     private Control BuildHistory()
     {
         var page = NewPage(out var flow);
@@ -28,8 +31,29 @@ public sealed partial class SettingsPanel
         inner.Controls.Add(historyList);
         historyUsed = new Label { AutoSize = true, MaximumSize = new Size(740, 0), Tag = "muted", Margin = new Padding(0, 6, 0, 4) };
         inner.Controls.Add(historyUsed);
-        historyAddToBar = new FlatButton { Text = L("history.addToBar") };
-        historyAddToBar.Click += (_, _) => AddSelectedFeedToMainBar();
+        historyPlacement = new FlatComboBox { Width = 380 };
+        historyTargets.Clear();
+        var destinations = new List<string>();
+        void AddTarget(SlotPicker picker, string name)
+        {
+            foreach (var (placement, key) in new[] {
+                (BarSlotPlacement.Whole, "pk.none.the.whole.bar"),
+                (BarSlotPlacement.Left, "pk.content.or.left.half"),
+                (BarSlotPlacement.Right, "pk.right.half.split.in") })
+            {
+                historyTargets.Add((picker, placement));
+                destinations.Add(name + " — " + L(key));
+            }
+        }
+        AddTarget(mainPicker, L("card.mainBar"));
+        AddTarget(secondPicker, L("card.secondBar"));
+        AddTarget(miniPicker, L("pk.desktop.bar"));
+        foreach (var row in monitorRows) AddTarget(row.Picker, row.Screen.DeviceName);
+        historyPlacement.SetItems(destinations, 0);
+        historyPlacement.AccessibleName = L("tab.position");
+        inner.Controls.Add(Row(L("tab.position"), historyPlacement, 260));
+        historyAddToBar = new FlatButton { Text = L("btn.apply") };
+        historyAddToBar.Click += (_, _) => AddSelectedFeedToBar();
         inner.Controls.Add(historyAddToBar);
         card.Controls.Add(inner);
         flow.Controls.Add(card);
@@ -98,6 +122,7 @@ public sealed partial class SettingsPanel
         var any = historyFeeds.Count > 0;
         historyNone.Visible = !any;
         historyList.Visible = historyUsed.Visible = historyAddToBar.Visible = historyPreviewCard.Visible = any;
+        historyPlacement.Enabled = any;
         RefreshHistoryPreview();
     }
 
@@ -142,15 +167,16 @@ public sealed partial class SettingsPanel
         return names.Count == 0 ? L("history.notUsed") : Loc.T("history.usedIn", string.Join(", ", names));
     }
 
-    /// <summary>Puts the selected feed in the right half of the main bar (the bar is split in the middle); what the left half shows stays as it is.</summary>
-    private void AddSelectedFeedToMainBar()
+    /// <summary>Assign the feed using existing bar settings; enablement and host placement remain independent.</summary>
+    private void AddSelectedFeedToBar()
     {
-        if (historyList.SelectedIndex < 0 || historyList.SelectedIndex >= historyFeeds.Count) return;
+        if (historyList.SelectedIndex < 0 || historyList.SelectedIndex >= historyFeeds.Count ||
+            historyPlacement.SelectedIndex < 0 || historyPlacement.SelectedIndex >= historyTargets.Count) return;
         var feed = historyFeeds[historyList.SelectedIndex];
+        var (picker, placement) = historyTargets[historyPlacement.SelectedIndex];
         workDisabledFeeds.RemoveAll(k => string.Equals(k, feed.Key, StringComparison.OrdinalIgnoreCase));
-        var current = mainPicker.Get();
         var slot = new BarSlot(SlotKind.Feed, feed.Key);
-        mainPicker.Set(current.A == slot ? new BarSlots(slot, null) : new BarSlots(current.A, slot));
+        picker.Set(picker.Get().Place(slot, placement));
         RefreshHistoryFeeds();
         MarkDirty();
     }

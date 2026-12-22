@@ -3,6 +3,8 @@ namespace OpsisNewsCrawler.Core;
 /// <summary>What one part of a bar shows.</summary>
 public enum SlotKind { News, Stocks, Weather, Hazards, Feed }
 
+public enum BarSlotPlacement { Whole, Left, Right }
+
 /// <summary>One half (or the whole) of a bar. <see cref="Category"/> is the id of a news category; null = the category that is active.</summary>
 public readonly record struct BarSlot(SlotKind Kind, string? Category = null)
 {
@@ -43,6 +45,24 @@ public sealed record BarSlots(BarSlot A, BarSlot? B)
 
     /// <summary>Reverse a split bar without changing either feed identity or an unsplit bar.</summary>
     public BarSlots SwapHalves() => B is { } second ? new BarSlots(second, A) : this;
+
+    /// <summary>Assign a feed to a chosen part, keeping the other content where possible.</summary>
+    public BarSlots Place(BarSlot slot, BarSlotPlacement placement)
+    {
+        static bool Same(BarSlot x, BarSlot y) => string.Equals(x.ToSpec(), y.ToSpec(), StringComparison.OrdinalIgnoreCase);
+        if (placement == BarSlotPlacement.Whole) return new BarSlots(slot, null);
+        var fallback = new BarSlot(SlotKind.News);
+        if (placement == BarSlotPlacement.Left)
+        {
+            if (Same(A, slot)) return B is not null ? this : new BarSlots(slot, fallback);
+            if (B is { } right && !Same(right, slot)) return new BarSlots(slot, right);
+            return new BarSlots(slot, A);
+        }
+        if (placement != BarSlotPlacement.Right) throw new ArgumentOutOfRangeException(nameof(placement));
+        if (B is { } b && Same(b, slot)) return this;
+        if (Same(A, slot)) return new BarSlots(B ?? fallback, slot);
+        return new BarSlots(A, slot);
+    }
 
     /// <summary>The closest of the old four-value setting (for code that only needs to know "does this bar show news").</summary>
     public BarContent ToLegacy()
