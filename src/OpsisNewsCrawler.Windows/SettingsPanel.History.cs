@@ -37,9 +37,9 @@ public sealed partial class SettingsPanel
         void AddTarget(SlotPicker picker, string name)
         {
             foreach (var (placement, key) in new[] {
-                (BarSlotPlacement.Whole, "pk.none.the.whole.bar"),
-                (BarSlotPlacement.Left, "pk.content.or.left.half"),
-                (BarSlotPlacement.Right, "pk.right.half.split.in") })
+                (BarSlotPlacement.Whole, "history.place.whole"),
+                (BarSlotPlacement.Left, "history.place.left"),
+                (BarSlotPlacement.Right, "history.place.right") })
             {
                 historyTargets.Add((picker, placement));
                 destinations.Add(name + " — " + L(key));
@@ -52,7 +52,7 @@ public sealed partial class SettingsPanel
         historyPlacement.SetItems(destinations, 0);
         historyPlacement.AccessibleName = L("tab.position");
         inner.Controls.Add(Row(L("tab.position"), historyPlacement, 260));
-        historyAddToBar = new FlatButton { Text = L("btn.apply") };
+        historyAddToBar = new FlatButton { Text = L("history.addToBar") };
         historyAddToBar.Click += (_, _) => AddSelectedFeedToBar();
         inner.Controls.Add(historyAddToBar);
         card.Controls.Add(inner);

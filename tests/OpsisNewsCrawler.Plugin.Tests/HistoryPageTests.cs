@@ -70,13 +70,32 @@ public class HistoryPageTests
                 panel.FlushPendingChanges();
                 Assert.Contains("san-simera-test", host.Config.DisabledPluginFeeds);
 
-                // and on again, and into the right half of the main bar
+                // Re-enable and exercise the real destination selector and button.
                 raise.DynamicInvoke(0, true);
-                typeof(SettingsPanel).GetMethod("AddSelectedFeedToMainBar", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(panel, null);
-                panel.FlushPendingChanges();
+                void Place(int index)
+                {
+                    var selector = Field<Control>(panel, "historyPlacement");
+                    selector.GetType().GetProperty("SelectedIndex")!.SetValue(selector, index);
+                    var button = Field<Control>(panel, "historyAddToBar");
+                    typeof(Control).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(button, new object[] { EventArgs.Empty });
+                    panel.FlushPendingChanges();
+                }
+                const string spec = "feed:san-simera-test";
+                Place(2);
                 Assert.DoesNotContain("san-simera-test", host.Config.DisabledPluginFeeds);
-                Assert.Equal("feed:san-simera-test", host.Config.MainSlotB);
+                Assert.Equal(spec, host.Config.MainSlotB);
                 Assert.Contains(Loc.T("card.mainBar"), used.Text);
+                Place(1);
+                Assert.Equal(spec, host.Config.MainSlotA);
+                Assert.NotEqual(spec, host.Config.MainSlotB);
+                Place(0);
+                Assert.Equal(spec, host.Config.MainSlotA);
+                Assert.Equal("", host.Config.MainSlotB);
+                Place(4);
+                Assert.Equal(spec, host.Config.SecondSlotA);
+                Place(6);
+                Assert.Equal(spec, host.Config.MiniSlotA);
+                Assert.Equal("", host.Config.MiniSlotB);
                 form.Close();
             });
         }
