@@ -255,6 +255,11 @@ public sealed partial class SettingsPanel : UserControl
         previewTimer.Tick += (_, _) => UpdatePreview();
         historyRetry.Tick += OnHistoryRetry;
         OpsisNewsCrawler.Plugin.Abstractions.PluginFeeds.Changed += OnPluginFeedsChanged;
+        statusResetTimer.Tick += (_, _) =>
+        {
+            statusResetTimer.Stop();
+            if (!IsDisposed && !Disposing && status is { IsDisposed: false }) status.Text = L("settings.legend");
+        };
         autoApplyTimer.Tick += (_, _) =>
         {
             autoApplyTimer.Stop();
@@ -294,6 +299,8 @@ public sealed partial class SettingsPanel : UserControl
             activeReleaseOperation?.Cancel();
             autoApplyTimer.Stop();
             autoApplyTimer.Dispose();
+            statusResetTimer.Stop();
+            statusResetTimer.Dispose();
             previewTimer.Stop();
             if (performanceInfoHandler is not null) host.PerformanceChanged -= performanceInfoHandler;
             overviewTimer.Stop();
@@ -1790,6 +1797,7 @@ public sealed partial class SettingsPanel : UserControl
     }
 
     private readonly System.Windows.Forms.Timer autoApplyTimer = new() { Interval = 600 };
+    private readonly System.Windows.Forms.Timer statusResetTimer = new() { Interval = 4000 };
 
     /// <summary>A change was made: it is saved and applied about 0.6 s later (typing and dragging a slider make one save, not one per key).</summary>
     private void MarkDirty()
@@ -2179,19 +2187,7 @@ public sealed partial class SettingsPanel : UserControl
         {
             // Strict typed validation, without fallback to defaults or modifying the source file.
             var imported = AppConfig.ReadForImport(dialog.FileName);
-            imported.AiShareData = false; // a settings file is not consent to transmit financial data
-            foreach (var property in typeof(AppConfig).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
-            {
-                if (!property.CanRead || property.SetMethod is null || !property.SetMethod.IsPublic || property.GetIndexParameters().Length != 0) continue;
-                if (AppConfig.IsLocalAiSetting(property.Name)) continue;
-                property.SetValue(host.Config, property.GetValue(imported));
-            }
-            host.ApplyConfig();
-            host.SetBarsEnabled(host.Config.BarsEnabled);
-            host.SetCategory(host.Config.ActiveCategory);
-            host.ReloadNews();
-            host.SaveConfig();
-            LoadFromConfig();
+            ApplyImportedSettings(imported);
             SetStatus(L("settings.imported"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Reflection.TargetInvocationException or ArgumentException or InvalidOperationException or NotSupportedException)
@@ -2201,19 +2197,35 @@ public sealed partial class SettingsPanel : UserControl
         }
     }
 
+    internal void ApplyImportedSettings(AppConfig imported)
+    {
+        imported.AiShareData = false; // an imported file is not consent
+        autoApplyTimer.Stop();
+        hasUnsavedChanges = false;
+        foreach (var property in typeof(AppConfig).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+        {
+            if (!property.CanRead || property.SetMethod is null || !property.SetMethod.IsPublic || property.GetIndexParameters().Length != 0) continue;
+            if (AppConfig.IsLocalAiSetting(property.Name) || property.Name == nameof(AppConfig.BarsEnabled)) continue;
+            property.SetValue(host.Config, property.GetValue(imported));
+        }
+        // Hide before applying other settings; show only after configuring the new layout.
+        if (!imported.BarsEnabled) host.SetBarsEnabled(false);
+        host.ApplyConfig();
+        host.SetBarsEnabled(imported.BarsEnabled);
+        host.SetCategory(host.Config.ActiveCategory);
+        host.ReloadNews();
+        host.SaveConfig();
+        LoadFromConfig();
+    }
+
     private static string FeedSignature(IEnumerable<FeedCategory> cats) =>
         string.Join("|", cats.Select(c => c.Id + ":" + string.Join(",", c.Feeds.Select(f => f.Url + (f.Enabled ? "+" : "-")))));
 
     private void SetStatus(string text)
     {
         status.Text = text;
-        var timer = new System.Windows.Forms.Timer { Interval = 4000 };
-        timer.Tick += (_, _) =>
-        {
-            if (!status.IsDisposed) status.Text = L("settings.legend");
-            timer.Dispose();
-        };
-        timer.Start();
+        statusResetTimer.Stop();
+        statusResetTimer.Start();
     }
 
     // ---- bars / position handlers ---------------------------------------------------------

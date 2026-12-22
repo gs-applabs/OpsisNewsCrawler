@@ -12,6 +12,9 @@ public class TrayMenuTests
         Assert.DoesNotContain("news.welcome", keys);
         Assert.DoesNotContain("news.suite", keys);
         Assert.Equal(new[] { "news.separator", "news.settings", "news.refresh", "news.pause", "news.close", "news.open" }, keys);
+        var menu = OpsisNewsCrawlerPlugin.BuildTrayMenu(() => { }, () => { }, () => { }, () => { }, () => { });
+        Assert.EndsWith("Hide bars", menu.Single(i => i.Key == "news.close").TitleEn);
+        Assert.EndsWith("Show bars", menu.Single(i => i.Key == "news.open").TitleEn);
     }
 
     [Fact]

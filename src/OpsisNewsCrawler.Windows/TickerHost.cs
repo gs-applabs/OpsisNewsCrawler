@@ -957,6 +957,8 @@ public sealed partial class TickerHost : IDisposable
 
     private void StartBars()
     {
+        // Restore current content before the first visible frame, including after hidden settings imports.
+        PushAll();
         Window.StartTicker();
         SecondWindow?.StartTicker();
         foreach (var extra in ExtraWindows) extra.StartTicker();
@@ -1016,7 +1018,7 @@ public sealed partial class TickerHost : IDisposable
         SnoozeChanged?.Invoke(false);
     }
 
-    /// <summary>Turns every bar on or off. Off: the bars disappear and nothing is downloaded.</summary>
+    /// <summary>Turns every bar on or off, independently of visible widgets and other active consumers.</summary>
     public void SetBarsEnabled(bool on)
     {
         if (Config.BarsEnabled == on) return;

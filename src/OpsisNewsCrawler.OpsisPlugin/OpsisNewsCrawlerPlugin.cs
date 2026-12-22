@@ -46,17 +46,17 @@ public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin, IPluginPro
     }
     public void Stop() => _controller.Stop();
 
-    /// <summary>Tray "Close": the bars go away and nothing is fetched; "Open" brings them back. The plugin itself stays loaded.</summary>
+    /// <summary>Tray commands control only the bars. Host Stop remains the full runtime shutdown.</summary>
     private void CloseCrawler()
     {
-        _controller.Stop();
-        Log.Write("Crawler closed from the tray menu.");
+        _controller.SetBarsVisible(false);
+        Log.Write("Crawler bars closed from the tray menu.");
     }
 
     private void OpenCrawler()
     {
-        _controller.Start();
-        Log.Write("Crawler opened from the tray menu.");
+        _controller.SetBarsVisible(true);
+        Log.Write("Crawler bars opened from the tray menu.");
     }
     public void Pause() => _controller.Pause();
     public void Resume() => _controller.Resume();
@@ -133,8 +133,8 @@ public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin, IPluginPro
         new PluginMenuItem("news.settings", "News Crawler — Ρυθμίσεις", "News Crawler — Settings", settings),
         new PluginMenuItem("news.refresh", "News Crawler — Ανανέωση", "News Crawler — Refresh", refresh),
         new PluginMenuItem("news.pause", "News Crawler — Παύση / Συνέχεια", "News Crawler — Pause / Resume", pauseResume),
-        new PluginMenuItem("news.close", "News Crawler — Κλείσιμο", "News Crawler — Close", close),
-        new PluginMenuItem("news.open", "News Crawler — Άνοιγμα", "News Crawler — Open", open),
+        new PluginMenuItem("news.close", "News Crawler — Απόκρυψη μπαρών", "News Crawler — Hide bars", close),
+        new PluginMenuItem("news.open", "News Crawler — Εμφάνιση μπαρών", "News Crawler — Show bars", open),
     };
 
     /// <summary>Host desktop widgets use the common Opsis palette and only in-memory data.</summary>
@@ -327,6 +327,16 @@ internal sealed class TickerController
         _host = null;
         _guard.Release();
     }
+    public void SetBarsVisible(bool visible)
+    {
+        if (visible && !CanCreateView) Start();
+        if (CanCreateView)
+        {
+            if (visible) Host.CancelSnooze();
+            Host.SetBarsEnabled(visible);
+        }
+    }
+
     public void Pause() => _host?.Pause();
     public void Resume() => _host?.Resume();
     public void Refresh() => _host?.Refresh();

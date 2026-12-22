@@ -8,6 +8,60 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 public sealed class RuntimeDemandTests
 {
     [Fact]
+    public void ImportedBarVisibilityChangesRealWindowsWithoutStoppingWidgetDemand()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-import-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                AppConfig Make(bool bars)
+                {
+                    var c = new AppConfig
+                    {
+                        BarsEnabled = bars, Position = TickerPosition.Top,
+                        CheckForUpdates = false, HistoryFromYahoo = false,
+                        WeatherInIcon = false, HazardInIcon = false, WeatherAlertsEnabled = false,
+                        BreakingEnabled = true, MainSlotA = "news", MainSlotB = ""
+                    };
+                    c.Normalize();
+                    foreach (var category in c.Categories)
+                        foreach (var feed in category.Feeds) feed.Enabled = false;
+                    return c;
+                }
+                var path = Path.Combine(dir, "config.json");
+                Make(false).Save(path);
+                using var host = new TickerHost(path, null, hostedByOpsis: true, languageFollowsHost: false);
+                host.Start();
+                using var panel = new SettingsPanel(host, showCloseButton: false);
+                host.SetWidgetVisible("breaking", true);
+                Assert.False(host.Window.Visible);
+                panel.ApplyImportedSettings(Make(true));
+                Assert.True(host.Config.BarsEnabled);
+                Assert.True(host.Window.Visible);
+                panel.ApplyImportedSettings(Make(false));
+                Assert.False(host.Config.BarsEnabled);
+                Assert.False(host.Window.Visible);
+                Assert.Contains("news", host.ActiveRefreshServices);
+                host.SetWidgetVisible("breaking", false);
+                Assert.Empty(host.ActiveRefreshServices);
+                host.Stop();
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try
+        {
+            Assert.True(thread.Join(60000), "Import visibility test timed out");
+            if (error is not null) throw new Exception("Import visibility regression", error);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void DisabledBarsAndUpdatesDoNotStartRefreshServicesOrLoadMarketHistory()
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-demand-" + Guid.NewGuid().ToString("N"));
