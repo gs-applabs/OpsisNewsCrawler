@@ -29,18 +29,14 @@ public sealed partial class SettingsPanel
     private Control BuildWidgetStudio()
     {
         var page = NewPage(out var flow);
-        flow.Controls.Add(Note(host.HostedByOpsis
-            ? Loc.Pick("Για τοποθέτηση στην επιφάνεια εργασίας: OPSIS Spectrum → Widgets → Πρόσθετα widgets εφαρμογών. Εδώ ρυθμίζετε και δοκιμάζετε το πραγματικό περιεχόμενο.",
-                "For desktop placement: OPSIS Spectrum → Widgets → Additional app widgets. Configure and test the actual content here.")
-            : Loc.Pick("Η ζωντανή προεπισκόπηση λειτουργεί και χωρίς τις μπάρες. Για μόνιμη τοποθέτηση στην επιφάνεια εργασίας χρησιμοποιήστε το OPSIS Spectrum.",
-                "Live preview also works with bars hidden. Use OPSIS Spectrum for persistent desktop placement."), 690));
-        var previewCard = new FlatCard(Loc.Pick("Ζωντανή προεπισκόπηση widget", "Live widget preview"));
+        flow.Controls.Add(Note(Loc.T(host.HostedByOpsis ? "widget.hostPlacement" : "widget.standalonePlacement"), 690));
+        var previewCard = new FlatCard(Loc.T("widget.preview"));
         var previewOptions = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
         var previewKind = new FlatComboBox { Width = 260, Name = "widget-preview-kind" };
-        previewKind.SetItems(WidgetStudio.Kinds.Select(k => WidgetStudio.Title(k, Loc.IsGreek)), 0);
-        previewKind.AccessibleName = Loc.Pick("Επιλογή widget", "Select widget");
-        var openPreview = new FlatButton { Name = "widget-preview-open", Text = Loc.Pick("Εμφάνιση προεπισκόπησης", "Show preview") };
-        var closePreview = new FlatButton { Name = "widget-preview-close", Text = Loc.Pick("Κλείσιμο προεπισκόπησης", "Close preview") };
+        previewKind.SetItems(WidgetStudio.Kinds.Select(k => WidgetStudio.Title(k)), 0);
+        previewKind.AccessibleName = Loc.T("widget.select");
+        var openPreview = new FlatButton { Name = "widget-preview-open", Text = Loc.T("widget.showPreview") };
+        var closePreview = new FlatButton { Name = "widget-preview-close", Text = Loc.T("widget.closePreview") };
         transientControls.Add(previewKind);
         transientControls.Add(openPreview);
         transientControls.Add(closePreview);
@@ -75,10 +71,10 @@ public sealed partial class SettingsPanel
         };
         var presetChoice = new FlatComboBox { Width = 270 };
         presetChoice.SetItems(WidgetStudioPresets.Keys.Select(key =>
-            WidgetStudioPresets.Title(key, Loc.IsGreek)), 0);
+            WidgetStudioPresets.Title(key)), 0);
         var applyPreset = new FlatButton
         {
-            Text = Loc.IsGreek ? "Εφαρμογή προφίλ widgets" : "Apply widget profile"
+            Text = Loc.T("widget.applyProfile")
         };
         applyPreset.Click += (_, _) =>
         {
@@ -89,7 +85,7 @@ public sealed partial class SettingsPanel
         };
         presetRow.Controls.Add(presetChoice);
         presetRow.Controls.Add(applyPreset);
-        flow.Controls.Add(Row(Loc.IsGreek ? "Έτοιμα προφίλ" : "Ready-made profiles", presetRow, 230));
+        flow.Controls.Add(Row(Loc.T("widget.profiles"), presetRow, 230));
         widgetEditors.Clear();
         widgetAccentOptions.Clear();
         widgetFontScale.Clear();
@@ -98,7 +94,7 @@ public sealed partial class SettingsPanel
         newsWidgetCategoryIds.Clear();
         foreach (var kind in WidgetStudio.Kinds)
         {
-            var card = new FlatCard(WidgetStudio.Title(kind, Loc.IsGreek))
+            var card = new FlatCard(WidgetStudio.Title(kind))
             {
                 Tag = "p1-widget-" + kind
             };
@@ -117,60 +113,52 @@ public sealed partial class SettingsPanel
                 newsWidgetCategoryIds = new List<string> { "" };
                 newsWidgetCategoryIds.AddRange(categories.Select(c => c.Id));
                 newsWidgetCategory.SetItems(
-                    (new[] { Loc.IsGreek ? "Ενεργή κατηγορία μπάρας" : "Active ticker category" })
+                    (new[] { Loc.T("widget.activeCategory") })
                         .Concat(categories.Select(c => Loc.IsGreek ? c.NameEl : c.NameEn)),
                     0);
                 options.Controls.Add(Row(
-                    Loc.IsGreek ? "Κατηγορία πηγών ειδήσεων" : "News source category",
+                    Loc.T("widget.category"),
                     newsWidgetCategory, 230));
                 options.Controls.Add(Note(
-                    Loc.IsGreek
-                        ? "Χρησιμοποιεί τις υπάρχουσες κατηγορίες RSS, όπως Ελλάδα και Διεθνή. Δεν εντοπίζει αυτόματα την τοποθεσία σου."
-                        : "Uses your existing RSS categories, such as Greece and International. No location or IP detection.",
+                    Loc.T("widget.categoryNote"),
                     600));
                 newsTopicFilter = new FlatToggle
                 {
                     RowWidth = 600,
-                    Text = Loc.IsGreek ? "Μόνο ειδήσεις από ενεργά θέματα παρακολούθησης" : "Only news matching enabled watchlists"
+                    Text = Loc.T("widget.watchedOnly")
                 };
                 options.Controls.Add(newsTopicFilter);
-                options.Controls.Add(Note(Loc.IsGreek
-                    ? "Χρησιμοποιεί τα θέματα του Κέντρου πληροφοριών. Χωρίς αντιστοιχίες, η λίστα μένει κενή."
-                    : "Uses the Intelligence center watchlists. No matches means an empty list.", 600));
+                options.Controls.Add(Note(Loc.T("widget.watchedNote"), 600));
             }
             var layout = new FlatComboBox { Width = 260 };
             var offersGallery = WidgetStudio.CanUseGallery(kind);
             var offersMarketCards = WidgetStudio.CanUseMarketCards(kind);
             var offersWeatherCards = WidgetStudio.CanUseWeatherCards(kind);
-            layout.SetItems(Loc.IsGreek
-                ? (offersGallery ? new[] { "Τίτλοι", "Με πληροφορίες", "Κάρτες / Newsroom Gallery" }
-                    : offersMarketCards ? new[] { "Τίτλοι", "Με πληροφορίες", "Οικονομικές κάρτες" }
-                    : offersWeatherCards ? new[] { "Τίτλοι", "Με πληροφορίες", "Κάρτες καιρού" }
-                    : new[] { "Τίτλοι", "Με πληροφορίες" })
-                : (offersGallery ? new[] { "Headlines", "With context", "Newsroom Gallery cards" }
-                    : offersMarketCards ? new[] { "Headlines", "With context", "Market cards" }
-                    : offersWeatherCards ? new[] { "Headlines", "With context", "Weather cards" }
-                    : new[] { "Headlines", "With context" }), 0);
+            var layouts = new List<string> { Loc.T("widget.headlines"), Loc.T("widget.context") };
+            if (offersGallery) layouts.Add(Loc.T("widget.gallery"));
+            else if (offersMarketCards) layouts.Add(Loc.T("widget.marketCards"));
+            else if (offersWeatherCards) layouts.Add(Loc.T("widget.weatherCards"));
+            layout.SetItems(layouts, 0);
             var count = new FlatNumber();
             count.Configure(3, 30, 1);
             var showSource = new FlatToggle
             {
                 RowWidth = 600,
-                Text = Loc.IsGreek ? "Εμφάνιση πηγής" : "Show source"
+                Text = Loc.T("widget.showSource")
             };
             var showTime = new FlatToggle
             {
                 RowWidth = 600,
                 Text = kind == "history"
-                    ? (Loc.IsGreek ? "Ώρα δημοσίευσης (δεν αφορά ιστορικά γεγονότα)" : "Publication time (not used for historical events)")
-                    : (Loc.IsGreek ? "Εμφάνιση ώρας δημοσίευσης" : "Show publication time"),
+                    ? (Loc.T("widget.historyTime"))
+                    : (Loc.T("widget.showTime")),
                 Enabled = kind != "history"
             };
-            options.Controls.Add(Row(Loc.IsGreek ? "Διάταξη" : "Layout", layout, 230));
-            options.Controls.Add(Row(Loc.IsGreek ? "Μέγιστες εγγραφές" : "Maximum rows", count, 230));
+            options.Controls.Add(Row(Loc.T("widget.layout"), layout, 230));
+            options.Controls.Add(Row(Loc.T("widget.maxRows"), count, 230));
             var fontScale = new FlatNumber();
             fontScale.Configure(80, 160, 5);
-            options.Controls.Add(Row(Loc.IsGreek ? "Μέγεθος γραμμάτων (%)" : "Text size (%)",
+            options.Controls.Add(Row(Loc.T("widget.textSize"),
                 fontScale, 230));
             widgetFontScale[kind] = fontScale;
             options.Controls.Add(showSource);
@@ -178,7 +166,7 @@ public sealed partial class SettingsPanel
             var hostAccent = new FlatToggle
             {
                 RowWidth = 600, Enabled = host.HostedByOpsis,
-                Text = Loc.IsGreek ? "Χρώμα έμφασης από το Opsis" : "Use Opsis accent for this widget"
+                Text = Loc.T("widget.hostAccent")
             };
             options.Controls.Add(hostAccent);
             widgetAccentOptions[kind] = hostAccent;

@@ -94,7 +94,11 @@ public static class WidgetStudio
 
     // Existing WeatherForDisplay rows only; no extra network, location or forecast inference.
     public static string WeatherCardText(string? title, string? summary, string? source,
-        DateTimeOffset reportedAt, WidgetStudioProfile? configured, bool greek)
+        DateTimeOffset reportedAt, WidgetStudioProfile? configured, bool greek) =>
+        WeatherCardText(title, summary, source, reportedAt, configured, greek, false);
+
+    public static string WeatherCardText(string? title, string? summary, string? source,
+        DateTimeOffset reportedAt, WidgetStudioProfile? configured, bool greek, bool localized)
     {
         var p = Clean(configured);
         var heading = CleanText(title, 160);
@@ -106,7 +110,7 @@ public static class WidgetStudio
             lines.Add(CleanText(source, 38));
         if (p.ShowTime && reportedAt != DateTimeOffset.MinValue &&
             reportedAt <= DateTimeOffset.UtcNow.AddMinutes(5))
-            lines.Add((greek ? "Χρόνος αναφοράς: " : "Reported time: ") +
+            lines.Add((localized ? Loc.T("widget.reportedTime") + " " : greek ? "Χρόνος αναφοράς: " : "Reported time: ") +
                 reportedAt.ToLocalTime().ToString("dd/MM HH:mm"));
         return string.Join(Environment.NewLine, lines);
     }
@@ -117,6 +121,16 @@ public static class WidgetStudio
         if (!Kinds.Contains(kind, StringComparer.OrdinalIgnoreCase)) return Clean(null);
         return CleanAll(configured).TryGetValue(kind, out var p) ? p : Clean(null);
     }
+
+    public static string Title(string kind) => kind.ToLowerInvariant() switch
+    {
+        "news" => Loc.T("nav.news"),
+        "markets" => Loc.T("tab.markets"),
+        "weather" => Loc.T("tab.weather"),
+        "breaking" => Loc.T("tab.breaking"),
+        "history" => Loc.T("widget.title.history"),
+        _ => kind
+    };
 
     public static string Title(string kind, bool greek) => (kind.ToLowerInvariant(), greek) switch
     {
@@ -135,7 +149,11 @@ public static class WidgetStudio
     /// No HTTP, trading APIs, portfolio mutations or second quote scheduler.
     /// </summary>
     public static string MarketCardText(string? instrument, string? quoteText,
-        DateTimeOffset asOf, int trend, WidgetStudioProfile? configured, bool greek)
+        DateTimeOffset asOf, int trend, WidgetStudioProfile? configured, bool greek) =>
+        MarketCardText(instrument, quoteText, asOf, trend, configured, greek, false);
+
+    public static string MarketCardText(string? instrument, string? quoteText,
+        DateTimeOffset asOf, int trend, WidgetStudioProfile? configured, bool greek, bool localized)
     {
         var p = Clean(configured);
         var symbol = CleanText(instrument, 72);
@@ -149,7 +167,7 @@ public static class WidgetStudio
         result.Add(direction + price);
         if (p.ShowTime && asOf != DateTimeOffset.MinValue &&
             asOf <= DateTimeOffset.UtcNow.AddMinutes(5))
-            result.Add((greek ? "Τελευταία αναφορά: " : "Last reported: ") +
+            result.Add((localized ? Loc.T("widget.lastReported") + " " : greek ? "Τελευταία αναφορά: " : "Last reported: ") +
                 asOf.ToLocalTime().ToString("dd/MM/yyyy HH:mm"));
         return string.Join(Environment.NewLine, result);
     }
@@ -159,7 +177,12 @@ public static class WidgetStudio
     /// are fetched or evaluated as part of desktop widget rendering.</summary>
     public static string GalleryCardText(string? title, string? summary, string? source,
         DateTimeOffset publishedAt, WidgetStudioProfile? configured,
-        bool greek, bool breaking, bool history, int relatedReports = 0)
+        bool greek, bool breaking, bool history, int relatedReports = 0) =>
+        GalleryCardText(title, summary, source, publishedAt, configured, greek, breaking, history, relatedReports, false);
+
+    public static string GalleryCardText(string? title, string? summary, string? source,
+        DateTimeOffset publishedAt, WidgetStudioProfile? configured,
+        bool greek, bool breaking, bool history, int relatedReports, bool localized)
     {
         var p = Clean(configured);
         var heading = CleanText(title, 110);
@@ -173,14 +196,14 @@ public static class WidgetStudio
             publishedAt <= DateTimeOffset.UtcNow.AddMinutes(5) &&
             DateTimeOffset.UtcNow - publishedAt <= TimeSpan.FromDays(30))
             metadata.Add(publishedAt.ToLocalTime().ToString("HH:mm"));
-        var lead = breaking ? (greek ? "ΕΚΤΑΚΤΟ  ·  " : "BREAKING  ·  ") : "";
+        var lead = breaking ? (localized ? Loc.T("widget.banner") + "  ·  " : greek ? "ΕΚΤΑΚΤΟ  ·  " : "BREAKING  ·  ") : "";
         var lines = new List<string> { lead + heading };
         if (teaser.Length != 0) lines.Add(teaser);
         // StoryReports are publication records, NOT fact-check confirmation.
         // Never label them as independently verified sources.
         if (p.ShowSource && relatedReports > 1 && !history)
-            metadata.Add($"{Math.Clamp(relatedReports, 2, 99)} " +
-                (greek ? "συναφείς καταγραφές" : "related reports"));
+            metadata.Add(localized ? Loc.T("widget.relatedReports", Math.Clamp(relatedReports, 2, 99))
+                : $"{Math.Clamp(relatedReports, 2, 99)} " + (greek ? "συναφείς καταγραφές" : "related reports"));
         if (metadata.Count != 0) lines.Add(string.Join("  ·  ", metadata));
         return string.Join("\n", lines);   // "\n" on every platform: a WinForms label breaks on it, and the text never carries a CR
     }
@@ -211,6 +234,18 @@ public static class WidgetStudio
 
     /// <summary>One text row. Times are explicit local clock times, never
     /// ambiguous 'today' labels for historical events or fake verification scores.</summary>
+    public static string FormatMarketLine(NewsItem item, WidgetStudioProfile? configured)
+    {
+        var identity = CleanText(item.Source, 72);
+        var price = CleanText(item.Title, 190);
+        var text = identity.Length == 0 ? price : identity + " · " + price;
+        var profile = Clean(configured);
+        if (profile.Layout == "context" && profile.ShowTime && item.PublishedAt != DateTimeOffset.MinValue &&
+            item.PublishedAt <= DateTimeOffset.UtcNow.AddMinutes(5))
+            text += " · " + item.PublishedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+        return text;
+    }
+
     public static string FormatLine(string? title, string? source,
         DateTimeOffset publishedAt, WidgetStudioProfile? configured, bool allowTime = true)
     {

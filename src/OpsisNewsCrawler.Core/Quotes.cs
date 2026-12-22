@@ -1084,7 +1084,7 @@ public sealed class QuoteService
         }
         var title = inst.Symbol.Length > 0 && inst.Source is QuoteSource.Athens or QuoteSource.Euronext or QuoteSource.Currency or QuoteSource.Yahoo ? inst.Symbol : inst.DisplayName(greek);
         if (q.Basis == MarketPriceBasis.FuturesReference)
-            title = q.Symbol + " · " + (greek ? "Συμβόλαια" : "Futures") + " (Yahoo)";
+            title = q.Symbol + " · " + (greek == Loc.IsGreek ? Loc.T("widget.futures") : greek ? "Συμβόλαια" : "Futures") + " (Yahoo)";
         return new NewsItem(text, "", title, q.AsOf, Summary: inst.DisplayName(greek), Kind: NewsItemKind.Quote, Trend: trend);
     }
 }

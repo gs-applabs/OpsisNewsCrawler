@@ -64,6 +64,16 @@ public sealed class P1WidgetStudioTests
     }
 
     [Fact]
+    public void MarketWidgetsAlwaysKeepContractIdentityEvenWithSourceHidden()
+    {
+        var spot = new NewsItem("80 USD", "", "Brent", DateTimeOffset.UtcNow, Kind: NewsItemKind.Quote);
+        var future = spot with { Source = "BZ=F · Futures (Yahoo)", Title = "90 USD" };
+        Assert.Contains("Brent", WidgetStudio.FormatMarketLine(spot, null));
+        Assert.Contains("BZ=F · Futures (Yahoo)", WidgetStudio.FormatMarketLine(future, null));
+        Assert.Contains("90 USD", WidgetStudio.FormatMarketLine(future, null));
+    }
+
+    [Fact]
     public void NewlineAndExtremelyLongTitlesCannotDistortWidgetRow()
     {
         var line = WidgetStudio.FormatLine(new string('X', 200) + "\r\nSPOOF",

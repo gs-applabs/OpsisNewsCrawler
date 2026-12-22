@@ -187,7 +187,8 @@ public sealed class QuoteBackoffTests : IDisposable
         provider.Results = new[] { futures, spot };
         var rows = await service.FetchItemsAsync(new[] { inst }, false, default);
         Assert.Equal(2, rows.Count);
-        Assert.Contains("Futures", rows[1].Source);
+        Assert.StartsWith("BZ=F · ", rows[1].Source);
+        Assert.EndsWith("(Yahoo)", rows[1].Source);
         Assert.Equal("Brent", rows[0].Source);
         Assert.Equal(80m, service.LatestByKey[key].Price);
         Assert.Equal(80m, Assert.Single(service.LastQuotes).Quote.Price);

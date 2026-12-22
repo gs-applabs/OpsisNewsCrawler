@@ -28,6 +28,17 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void AllWidgetStringsExistInEveryEmbeddedLanguage()
+    {
+        var required = new[] { "widget.hostPlacement", "widget.standalonePlacement", "widget.preview", "widget.select", "widget.showPreview", "widget.closePreview", "widget.breakingDisabled", "widget.empty", "widget.applyProfile", "widget.profiles", "widget.activeCategory", "widget.category", "widget.categoryNote", "widget.watchedOnly", "widget.watchedNote", "widget.headlines", "widget.context", "widget.gallery", "widget.marketCards", "widget.weatherCards", "widget.showSource", "widget.historyTime", "widget.showTime", "widget.layout", "widget.maxRows", "widget.textSize", "widget.hostAccent", "widget.preset.newsroom", "widget.preset.financial", "widget.preset.weather-hazards", "widget.preset.greece-today", "widget.preset.readable", "widget.title.history", "widget.banner", "widget.futures", "widget.reportedTime", "widget.lastReported", "widget.relatedReports", "widget.feed", "widget.galleryName" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]

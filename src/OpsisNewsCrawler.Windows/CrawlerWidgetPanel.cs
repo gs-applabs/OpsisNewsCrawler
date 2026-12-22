@@ -208,14 +208,17 @@ public sealed class CrawlerWidgetPanel : UserControl
         var topIndex = items.Items.Count > 0 ? items.TopIndex : -1;
         var top = topIndex >= 0 && topIndex < visible.Count ? visible[topIndex] : null;
         var next = host.WidgetSnapshot(kind).Take(profile.MaxItems).ToArray();
-        emptyState.Text = kind == "breaking" && !host.Config.BreakingEnabled
-            ? Loc.Pick("Η έκτακτη επικαιρότητα είναι απενεργοποιημένη.", "Breaking news is disabled.")
-            : Loc.Pick("Δεν υπάρχουν διαθέσιμα δεδομένα.", "No data available.");
+        emptyState.Text = Loc.T(kind == "breaking" && !host.Config.BreakingEnabled
+            ? "widget.breakingDisabled" : "widget.empty");
+        gallery.AccessibleName = Loc.T("widget.galleryName");
+        items.AccessibleName = Loc.T("widget.feed", WidgetStudio.Title(kind));
         emptyState.Visible = next.Length == 0;
         items.Visible = next.Length > 0 && !galleryMode;
         gallery.Visible = next.Length > 0 && galleryMode;
-        var lines = next.Select(line => WidgetStudio.FormatLine(line.Title, HistoryFeedPresentation.IsHistory(line)?"":line.Source, line.PublishedAt,
-            profile, allowTime: kind != "history")).ToArray();
+        var lines = next.Select(line => kind == "markets"
+            ? WidgetStudio.FormatMarketLine(line, profile)
+            : WidgetStudio.FormatLine(line.Title, HistoryFeedPresentation.IsHistory(line)?"":line.Source, line.PublishedAt,
+                profile, allowTime: kind != "history")).ToArray();
         static bool SameStory(NewsItem a, NewsItem b) => a.Title == b.Title && a.Url == b.Url && a.Source == b.Source;
         var unchanged = visible.Count == next.Length && items.Items.Count == lines.Length &&
             next.Select((story, i) => SameStory(story, visible[i]) && Equals(items.Items[i], lines[i])).All(x => x);
@@ -242,12 +245,12 @@ public sealed class CrawlerWidgetPanel : UserControl
             items.ItemHeight = Math.Max(profile.Layout == "context" ? 26 : 23,
                 items.Font.Height + 6);
             heading.Text = kind=="history" && visible.FirstOrDefault(HistoryFeedPresentation.IsHistory) is { } history
-                ? WidgetStudio.Title(kind,Loc.IsGreek)+" · "+HistoryFeedPresentation.DayLabel(history.PublishedAt)+
+                ? WidgetStudio.Title(kind)+" · "+HistoryFeedPresentation.DayLabel(history.PublishedAt)+
                     (profile.ShowSource?(Loc.IsGreek?" · Χρονικολόγιο":" · Chronikologio"):"")
-                : WidgetStudio.Title(kind, Loc.IsGreek);
+                : WidgetStudio.Title(kind);
             breakingBanner.Visible = galleryMode && kind == "breaking" && visible.Count > 0;
             if (breakingBanner.Visible)
-                breakingBanner.Text = Loc.IsGreek ? $"  ΕΚΤΑΚΤΗ ΕΠΙΚΑΙΡΟΤΗΤΑ  ·  {visible.Count}" : $"  BREAKING NEWS  ·  {visible.Count}";
+                breakingBanner.Text = $"  {Loc.T("widget.banner")}  ·  {visible.Count}";
             if (galleryMode) RefreshGallery(profile);
             else if (gallery.Controls.Count != 0)
             {
@@ -258,7 +261,7 @@ public sealed class CrawlerWidgetPanel : UserControl
             items.AccessibleDescription = currentSelection >= 0 && currentSelection < visible.Count
                 ? SafeAccessibilityText($"{visible[currentSelection].Title}. {visible[currentSelection].Summary}")
                 : visible.Count == 0
-                ? (Loc.IsGreek ? "Δεν υπάρχουν διαθέσιμα δεδομένα" : "No data available")
+                ? Loc.T("widget.empty")
                 : SafeAccessibilityText(string.Join(". ", visible.Take(3).Select(x => x.Title)));
         }
         finally { items.EndUpdate(); }
@@ -288,14 +291,14 @@ public sealed class CrawlerWidgetPanel : UserControl
         // Fixed-size, in-memory signatures avoid rebuilding 30 WinForms controls
         // on each timer tick and reduce GDI pressure in an always-running host.
         var cards = visible.Select(x => kind == "markets"
-            ? WidgetStudio.MarketCardText(x.Summary ?? x.Source, x.Title,
-                x.PublishedAt, x.Trend, profile, Loc.IsGreek)
+            ? WidgetStudio.MarketCardText(x.Source, x.Title,
+                x.PublishedAt, x.Trend, profile, Loc.IsGreek, localized: true)
             : kind == "weather" ? WidgetStudio.WeatherCardText(x.Title, x.Summary, x.Source,
-                x.PublishedAt, profile, Loc.IsGreek)
+                x.PublishedAt, profile, Loc.IsGreek, localized: true)
             : WidgetStudio.GalleryCardText(
                 x.Title, x.Summary, HistoryFeedPresentation.IsHistory(x)?"":x.Source, x.PublishedAt, profile,
                 Loc.IsGreek, x.Breaking || kind == "breaking", kind == "history",
-                relatedReports: x.StoryReports?.Count ?? 0)).ToArray();
+                relatedReports: x.StoryReports?.Count ?? 0, localized: true)).ToArray();
         var signature = cards.Select((text, i) => new GalleryCardIdentity(text, visible[i].Url,
             SafeAccessibilityText(visible[i].Title), SafeAccessibilityText(visible[i].Summary ?? ""))).ToArray();
         if (gallerySignature.SequenceEqual(signature) && gallery.Controls.Count == cards.Length) return;

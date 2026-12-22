@@ -10,6 +10,9 @@ public static class WidgetStudioPresets
     public static readonly IReadOnlyList<string> Keys = Array.AsReadOnly(
         new[] { "newsroom", "financial", "weather-hazards", "greece-today", "readable" });
 
+    public static string Title(string key) => Keys.Contains(key, StringComparer.OrdinalIgnoreCase)
+        ? Loc.T("widget.preset." + key.ToLowerInvariant()) : key;
+
     public static string Title(string key, bool greek) => (key, greek) switch
     {
         ("newsroom", true) => "Newsroom / Ειδήσεις",
