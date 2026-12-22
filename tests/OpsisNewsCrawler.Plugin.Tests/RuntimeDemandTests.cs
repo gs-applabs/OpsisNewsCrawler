@@ -24,7 +24,8 @@ public sealed class RuntimeDemandTests
                     WeatherInIcon = false, HazardInIcon = false, WeatherAlertsEnabled = false,
                     BreakingEnabled = false
                 };
-                config.Normalize();
+                config.Save(path);
+                config = AppConfig.ReadForImport(path);
                 foreach (var category in config.Categories)
                     foreach (var feed in category.Feeds) feed.Enabled = false;
                 config.Save(path);
@@ -83,7 +84,9 @@ public sealed class RuntimeDemandTests
                         WeatherInIcon = false, HazardInIcon = false, WeatherAlertsEnabled = false,
                         BreakingEnabled = true, MainSlotA = "news", MainSlotB = ""
                     };
-                    c.Normalize();
+                    var seed = Path.Combine(dir, "import-seed.json");
+                    c.Save(seed);
+                    c = AppConfig.ReadForImport(seed);
                     foreach (var category in c.Categories)
                         foreach (var feed in category.Feeds) feed.Enabled = false;
                     return c;
