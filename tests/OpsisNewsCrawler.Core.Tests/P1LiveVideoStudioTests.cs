@@ -40,6 +40,20 @@ public sealed class P1LiveVideoStudioTests
     }
 
     [Fact]
+    public void CanonicalStreamsKeepCaseSensitiveVideoIdsAndPaths()
+    {
+        var first = new LiveFeed("One", "https://youtu.be/Abcdefghijk");
+        var second = new LiveFeed("Two", "https://youtu.be/abcdefghijk");
+        Assert.True(LiveVideoStudio.CanAdd(new[] { first }, second.Url));
+        Assert.False(LiveVideoStudio.CanAdd(new[] { first }, "https://www.youtube.com/watch?v=Abcdefghijk"));
+        var feeds = new[] { first, second, new LiveFeed("Same", "https://www.youtube.com/watch?v=Abcdefghijk") };
+        Assert.Equal(2, LiveVideoStudio.CleanAll(feeds).Count);
+        Assert.Equal(2, LiveVideoPolicy.Select(feeds, "").Count);
+        Assert.True(LiveVideoStudio.CanAdd(new[] { new LiveFeed("A", "https://example.org/Live") }, "https://example.org/live"));
+        Assert.False(LiveVideoStudio.CanAdd(new[] { new LiveFeed("A", "https://EXAMPLE.org/Live") }, "https://example.org/Live"));
+    }
+
+    [Fact]
     public void RankingStillUsesOnlyExplicitUserConfiguredStreams()
     {
         var candidates = LiveVideoStudio.CleanAll(new[] {

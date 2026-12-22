@@ -39,6 +39,20 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void EveryBreakingEvidenceAndLiveControlIsTranslated()
+    {
+        var required = new[] { "evidence.groups", "evidence.none", "evidence.select", "evidence.caveat", "evidence.title", "evidence.note", "evidence.all", "evidence.two", "evidence.fewer", "evidence.filter", "evidence.refresh", "evidence.explain", "evidence.rankNote", "evidence.priority", "evidence.region", "evidence.keywords", "evidence.sample", "evidence.preview", "evidence.noStreams", "evidence.duplicate", "evidence.score", "evidence.penalty.opinion", "evidence.penalty.past", "evidence.penalty.schedule", "evidence.penalty.clickbait", "evidence.penalty.sports-showbiz", "evidence.penalty.question", "evidence.penalty.source-muted", "evidence.penalty.topic-muted", "evidence.penalty.rejected" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+            Assert.Contains("{0}", values["evidence.groups"]);
+            Assert.Contains("{0}", values["evidence.score"]);
+            Assert.Contains("{1}", values["evidence.score"]);
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]

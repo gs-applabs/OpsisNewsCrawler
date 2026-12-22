@@ -27,12 +27,11 @@ public sealed partial class SettingsPanel
         foreach (var a in breakingEvidenceRows)
         {
             var title = a.Item.Title.Length > 82 ? a.Item.Title[..82] + "…" : a.Item.Title;
-            breakingEvidenceList.AddRow($"{a.Score}/100 · {a.Publishers} {(Loc.IsGreek ? "ομάδες πηγών" : "source groups")} · {title}");
+            breakingEvidenceList.AddRow($"{a.Score}/100 · {Loc.T("evidence.groups", a.Publishers)} · {title}");
         }
         breakingEvidenceDetails.Text = breakingEvidenceRows.Count == 0
-            ? (Loc.IsGreek ? "Δεν υπάρχουν ακόμη αξιολογήσεις. Οι ειδήσεις αξιολογούνται με τις επόμενες ανανεώσεις."
-                : "No assessments yet. Breaking evaluation runs on the next news refresh.")
-            : (Loc.IsGreek ? "Επιλέξτε μια εγγραφή για αναλυτική αιτιολόγηση." : "Select an item for its scoring evidence.");
+            ? (Loc.T("evidence.none"))
+            : (Loc.T("evidence.select"));
     }
 
     private void ShowBreakingEvidenceDetails()
@@ -43,8 +42,7 @@ public sealed partial class SettingsPanel
         breakingEvidenceDetails.Text =
             BreakingWhy.Detailed(assessment, BreakingEngine.ParseSensitivity(host.Config.BreakingSensitivity)) +
             Environment.NewLine +
-            (Loc.IsGreek ? "Η βαθμολογία δεν πιστοποιεί ότι το γεγονός είναι αληθές."
-                : "The score does not certify that the story is true.");
+            (Loc.T("evidence.caveat"));
     }
 
     private Control BuildBreaking()
@@ -92,24 +90,21 @@ public sealed partial class SettingsPanel
 
         // P1: explain algorithm scores and independent publisher groups without
         // implying that a ranked story has been fact-checked or confirmed true.
-        var evidenceCard = new FlatCard(Loc.IsGreek ? "Τεκμηρίωση έκτακτων ειδήσεων" : "Breaking evidence");
+        var evidenceCard = new FlatCard(Loc.T("evidence.title"));
         var evidenceFlow = new FlowLayoutPanel
         {
             AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false
         };
-        evidenceFlow.Controls.Add(Note(Loc.IsGreek
-            ? "Ο δείκτης 0–100 είναι εκτίμηση προτεραιότητας, ΟΧΙ πιθανότητα αλήθειας ή ανεξάρτητη επαλήθευση."
-            : "The 0–100 score ranks priority. It is NOT a truth probability or independent fact-check.", 680));
+        evidenceFlow.Controls.Add(Note(Loc.T("evidence.note"), 680));
         evidenceFilter = new FlatComboBox { Width = 300 };
-        evidenceFilter.SetItems(Loc.IsGreek ? new[] { "Όλες οι αξιολογήσεις", "Δύο ή περισσότερες ομάδες πηγών", "Λιγότερες από δύο ομάδες πηγών" }
-            : new[] { "All assessments", "Two or more source groups", "Fewer than two source groups" }, 0);
-        evidenceFlow.Controls.Add(Row(Loc.IsGreek ? "Φίλτρο τεκμηρίωσης" : "Evidence filter", evidenceFilter, 230));
+        evidenceFilter.SetItems(new[] { Loc.T("evidence.all"), Loc.T("evidence.two"), Loc.T("evidence.fewer") }, 0);
+        evidenceFlow.Controls.Add(Row(Loc.T("evidence.filter"), evidenceFilter, 230));
         breakingEvidenceList = new FlatList { Width = 640, Height = 150 };
         evidenceFlow.Controls.Add(breakingEvidenceList);
         var evidenceButtons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
-        var refreshEvidence = new FlatButton { Text = Loc.IsGreek ? "Ενημέρωση αξιολογήσεων" : "Refresh assessments" };
+        var refreshEvidence = new FlatButton { Text = Loc.T("evidence.refresh") };
         refreshEvidence.Click += (_, _) => RefreshBreakingEvidence();
-        var detailsEvidence = new FlatButton { Text = Loc.IsGreek ? "Γιατί βαθμολογήθηκε έτσι;" : "Explain selected score" };
+        var detailsEvidence = new FlatButton { Text = Loc.T("evidence.explain") };
         detailsEvidence.Click += (_, _) => ShowBreakingEvidenceDetails();
         evidenceButtons.Controls.Add(refreshEvidence);
         evidenceButtons.Controls.Add(detailsEvidence);
@@ -134,23 +129,21 @@ public sealed partial class SettingsPanel
 
         // P1 live hub controls reuse the existing Opsis-styled flat inputs.
         // Metadata influences ranking of user-configured sources only.
-        inner.Controls.Add(Note(Loc.IsGreek
-            ? "Προτεραιότητα, γεωγραφική περιοχή και λέξεις-κλειδιά: δεν αποδεικνύουν αξιοπιστία ούτε επιβεβαιώνουν την άδεια αναμετάδοσης."
-            : "Priority, region and keywords rank your own feeds; they do not verify a channel or grant rebroadcasting rights.", 650));
+        inner.Controls.Add(Note(Loc.T("evidence.rankNote"), 650));
         livePriority = new FlatNumber();
         livePriority.Configure(-100, 100, 5);
         liveRegion = new FlatText { Width = 110 };
         liveKeywords = new FlatText { Width = 440 };
-        inner.Controls.Add(Row(Loc.IsGreek ? "Προτεραιότητα (-100 έως 100)" : "Priority (-100 to 100)", livePriority, 230));
-        inner.Controls.Add(Row(Loc.IsGreek ? "Περιοχή (GR, CY κ.λπ.)" : "Region (GR, CY etc.)", liveRegion, 230));
-        inner.Controls.Add(Row(Loc.IsGreek ? "Λέξεις-κλειδιά (με ;)" : "Keywords (separate with ;)", liveKeywords, 230));
+        inner.Controls.Add(Row(Loc.T("evidence.priority"), livePriority, 230));
+        inner.Controls.Add(Row(Loc.T("evidence.region"), liveRegion, 230));
+        inner.Controls.Add(Row(Loc.T("evidence.keywords"), liveKeywords, 230));
         livePriority.ValueChanged += (_, _) => CommitSelectedLiveMetadata();
         liveRegion.TextValueChanged += (_, _) => CommitSelectedLiveMetadata();
         liveKeywords.TextValueChanged += (_, _) => CommitSelectedLiveMetadata();
 
         livePreviewContext = new FlatText { Width = 440 };
-        inner.Controls.Add(Row(Loc.IsGreek ? "Δοκιμαστικός τίτλος (προαιρετικά)" : "Sample headline (optional)", livePreviewContext, 230));
-        var previewPriority = new FlatButton { Text = Loc.IsGreek ? "Προεπισκόπηση κατάταξης live" : "Preview live ranking" };
+        inner.Controls.Add(Row(Loc.T("evidence.sample"), livePreviewContext, 230));
+        var previewPriority = new FlatButton { Text = Loc.T("evidence.preview") };
         previewPriority.Click += (_, _) => PreviewLiveRanking();
         inner.Controls.Add(previewPriority);
         var removeLive = new FlatButton { Text = L("btn.removeLive") };
@@ -228,7 +221,7 @@ public sealed partial class SettingsPanel
         if (sample is { Length: > 500 }) sample = sample[..500];
         var ordered = LiveVideoPolicy.Select(workLive, string.IsNullOrWhiteSpace(sample) ? host.BreakingVideoContext : sample);
         liveStatus.Text = ordered.Count == 0
-            ? (Loc.IsGreek ? "Δεν υπάρχουν έγκυρες ενεργές ροές." : "No valid enabled streams.")
+            ? (Loc.T("evidence.noStreams"))
             : string.Join("  ·  ", ordered.Take(3).Select((x, i) => $"{i + 1}. {x.Name}"));
         // Read-only preview: no WebView2 is created and no stream is opened.
     }
@@ -246,7 +239,7 @@ public sealed partial class SettingsPanel
         }
         if (!LiveVideoStudio.CanAdd(workLive, url))
         {
-            liveStatus.Text = Loc.IsGreek ? "Η ροή υπάρχει ήδη ή συμπληρώθηκε το όριο των 64 ροών." : "Duplicate stream or 64-stream limit reached.";
+            liveStatus.Text = Loc.T("evidence.duplicate");
             return;
         }
         workLive.Add(LiveVideoStudio.Clean(new LiveFeed(name, url)));

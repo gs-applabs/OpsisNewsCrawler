@@ -17,7 +17,7 @@ public static class LiveVideoPolicy
                 Breaking.ToPlayableUrl(f.Url)!, Math.Clamp(f.Priority, -100, 100),
                 (f.Region ?? "").Trim().ToUpperInvariant(),
                 (f.EventKeywords ?? new()).Where(k => !string.IsNullOrWhiteSpace(k)).Take(20).ToArray()))
-            .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(x => x.Url, StringComparer.Ordinal) // URI host is canonicalized; paths and video IDs are case-sensitive
             .OrderByDescending(x => Score(x, context, regionKey))
             .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .Take(32).ToList();

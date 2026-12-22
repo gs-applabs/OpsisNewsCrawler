@@ -36,7 +36,7 @@ public static class LiveVideoStudio
         if (playable is null) return false;
         var feeds = existing.Take(MaxFeeds + 1).ToList();
         return feeds.Count < MaxFeeds && !feeds.Any(f => string.Equals(
-            Breaking.ToPlayableUrl(f.Url), playable, StringComparison.OrdinalIgnoreCase));
+            Breaking.ToPlayableUrl(f.Url), playable, StringComparison.Ordinal));
     }
 
     public static List<LiveFeed> CleanAll(IEnumerable<LiveFeed>? raw)
@@ -44,7 +44,7 @@ public static class LiveVideoStudio
         return (raw ?? Enumerable.Empty<LiveFeed>())
             .Where(f => f is not null && f.Url is { Length: > 0 and <= 2048 } &&
                 Breaking.ToPlayableUrl(f.Url) is not null)
-            .DistinctBy(f => Breaking.ToPlayableUrl(f.Url), StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(f => Breaking.ToPlayableUrl(f.Url), StringComparer.Ordinal)
             .Take(MaxFeeds).Select(Clean).ToList();
     }
 }

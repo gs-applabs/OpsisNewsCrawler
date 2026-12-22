@@ -13,11 +13,18 @@ public static class BreakingWhy
     public static string Detailed(BreakingAssessment assessment, BreakingSensitivity sensitivity)
     {
         ArgumentNullException.ThrowIfNull(assessment);
-        var score = $"Score {assessment.Score}/100 (threshold {BreakingEngine.Threshold(sensitivity)})";
+        var score = Loc.T("evidence.score", assessment.Score, BreakingEngine.Threshold(sensitivity));
         var why = Text(assessment.Reasons);
-        var negatives = assessment.Penalties.Count == 0 ? "" : " · -" + string.Join(", -", assessment.Penalties);
-        return $"{score} · {assessment.Publishers} independent publisher group(s)"
+        var negatives = assessment.Penalties.Count == 0 ? "" : " · -" + string.Join(", -", assessment.Penalties.Select(PenaltyText));
+        return score + " · " + Loc.T("evidence.groups", assessment.Publishers)
                + (why.Length > 0 ? " · " + why : "") + negatives;
+    }
+
+    private static string PenaltyText(string code)
+    {
+        var key = "evidence.penalty." + code;
+        var translated = Loc.T(key);
+        return translated == key ? code : translated;
     }
 
     private static string Sentence(BreakingReason r) => r.Code switch
