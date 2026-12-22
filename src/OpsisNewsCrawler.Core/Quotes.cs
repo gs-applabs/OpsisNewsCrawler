@@ -593,9 +593,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
         // Preserve the existing optional Yahoo path; it does not supply or require a key.
         var live = await FetchYahooAsync(instruments, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        // Compare available dated observations; never use a spot price as a futures reference.
-        var needFred = instruments.Where(i => !live.TryGetValue(i.Code, out var q) || q.Delayed || q.ChangePercent is null).ToList();
-        var daily = needFred.Count == 0 ? new Dictionary<string, MarketQuote>(StringComparer.Ordinal) : await FetchFredAsync(needFred, ct).ConfigureAwait(false);
+        // A futures contract is not the requested spot instrument. Always keep the official
+        // spot observation, and offer a separately identified optional futures reference.
+        var daily = await FetchFredAsync(instruments, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
 
         var results = new List<MarketQuote>();
@@ -603,9 +603,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
         {
             live.TryGetValue(inst.Code, out var p);
             daily.TryGetValue(inst.Code, out var f);
-            var best = p is null ? f : f is null ? p : p.AsOf >= f.AsOf ? p : f;
-            // A futures price and a spot observation are not the same instrument; never calculate change across them.
-            if (best is not null && results.All(r => r.InstrumentKey != best.InstrumentKey)) results.Add(best);
+            if (f is not null && results.All(r => r.InstrumentKey != f.InstrumentKey || r.Basis != f.Basis)) results.Add(f);
+            if (p is not null && (f is null || p.AsOf > f.AsOf) &&
+                results.All(r => r.InstrumentKey != p.InstrumentKey || r.Basis != p.Basis)) results.Add(p);
         }
         return results;
     }
@@ -616,7 +616,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
         ["DCOILBRENTEU"] = "BZ=F", ["DCOILWTICO"] = "CL=F", ["DHHNGSP"] = "NG=F"
     };
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote Quote, DateTimeOffset At)> yahooCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote? Quote, DateTimeOffset At)> yahooCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Opt-in and unofficial (see docs/DATA-SOURCES.md): one request per instrument, at most every 15 minutes, never in a burst. Empty when Yahoo is off or blocked.</summary>
     private async Task<Dictionary<string, MarketQuote>> FetchYahooAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
@@ -626,10 +626,16 @@ public sealed class FredEnergyProvider : IQuoteProvider
         var first = true;
         foreach (var inst in instruments.Where(i => YahooSymbols.ContainsKey(i.Code)))
         {
-            if (yahooCache.TryGetValue(inst.Code, out var cached) && DateTimeOffset.UtcNow - cached.At < YahooAccess.MinInterval) { result[inst.Code] = cached.Quote; continue; }
-            if (YahooAccess.IsBlocked || ct.IsCancellationRequested) break;
+            if (yahooCache.TryGetValue(inst.Code, out var cached) && DateTimeOffset.UtcNow - cached.At < YahooAccess.MinInterval)
+            {
+                if (cached.Quote is { } known) result[inst.Code] = known;
+                continue;
+            }
+            if (!YahooAccess.Enabled || YahooAccess.IsBlocked || ct.IsCancellationRequested) break;
             if (!first) await Task.Delay(1100, ct).ConfigureAwait(false);
             first = false;
+            if (!YahooAccess.Enabled || YahooAccess.IsBlocked || ct.IsCancellationRequested) break;
+            if (!FinanceSourcePolicy.TryReserveQuote(yahooCache, inst.Code, DateTimeOffset.UtcNow)) continue;
             try
             {
                 using var response = await YahooHistory.Http.GetAsync(string.Format(YahooHistory.ChartUrl, Uri.EscapeDataString(YahooSymbols[inst.Code])), ct).ConfigureAwait(false);
@@ -638,7 +644,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 var snap = YahooHistory.ParseSnapshot(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
                 if (snap is null || snap.Price <= 0) continue;
                 decimal? change = snap.PreviousClose is > 0 ? Math.Round((snap.Price - snap.PreviousClose.Value) / snap.PreviousClose.Value * 100, 2) : null;
-                var quote = new MarketQuote(inst.Symbol, inst.NameEn, snap.Price, change, snap.At, Delayed: true) { InstrumentKey = QuoteService.KeyOf(inst) };
+                if (snap.At > DateTimeOffset.UtcNow.AddMinutes(5)) continue;
+                var quote = new MarketQuote(YahooSymbols[inst.Code], inst.NameEn, snap.Price, change, snap.At, Delayed: true)
+                    { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.FuturesReference };
                 yahooCache[inst.Code] = (quote, DateTimeOffset.UtcNow);
                 result[inst.Code] = quote;
             }
@@ -698,10 +706,12 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 if (!fredWarned) { fredWarned = true; Log.Write("FRED did not return a CSV (bot check?): using the EIA daily prices for oil and gas."); }
                 return await FetchEia(inst, ct).ConfigureAwait(false);
             }
-            points = points.OrderBy(x => x.Day).ToList();
+            points = points.Where(x => x.Day.Date <= DateTime.UtcNow.Date).OrderBy(x => x.Day).ToList();
+            if (points.Count == 0) return await FetchEia(inst, ct).ConfigureAwait(false);
             var last = points[^1];
             decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;
-            var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true) { InstrumentKey = QuoteService.KeyOf(inst) };
+            var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true)
+                { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.Spot };
             // A successful HTTP/CSV result is not proof of freshness. Consult the existing alternative, at the same hourly cadence.
             if (!NeedsDailyAlternative(fred, DateTimeOffset.UtcNow)) return fred;
             return NewestDaily(fred, await FetchEia(inst, ct).ConfigureAwait(false));
@@ -906,6 +916,7 @@ public sealed class QuoteService
             .Where(i => i.Source != QuoteSource.Yahoo || YahooAccess.Enabled).ToList();   // Yahoo only when the user switched it on
         var observed = new Dictionary<string, MarketQuote>(StringComparer.OrdinalIgnoreCase);
         var displayed = new Dictionary<string, (MarketQuote Quote, bool Cached)>(StringComparer.OrdinalIgnoreCase);
+        var futuresReferences = new Dictionary<string, MarketQuote>(StringComparer.OrdinalIgnoreCase);
         var failed = new List<QuoteSource>();
         var stale = new Dictionary<QuoteSource, DateTimeOffset>();
 
@@ -952,11 +963,18 @@ public sealed class QuoteService
             var items = new List<NewsItem>();
             foreach (var inst in enabled) // keep the user's order
             {
-                if (!displayed.TryGetValue(KeyOf(inst), out var entry)) continue;
-                var item = ToItem(inst, entry.Quote, greek);
-                if (entry.Cached)
-                    item = item with { Title = "⚠ " + item.Title + " · " + entry.Quote.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) };
-                items.Add(item);
+                var key = KeyOf(inst);
+                var hasSpot = displayed.TryGetValue(key, out var entry);
+                if (hasSpot)
+                {
+                    var item = ToItem(inst, entry.Quote, greek);
+                    if (entry.Cached)
+                        item = item with { Title = "⚠ " + item.Title + " · " + entry.Quote.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) };
+                    items.Add(item);
+                }
+                if (futuresReferences.TryGetValue(key, out var reference) &&
+                    (!hasSpot || reference.AsOf > entry.Quote.AsOf))
+                    items.Add(ToItem(inst, reference, greek));
             }
             return items;
         }
@@ -972,17 +990,26 @@ public sealed class QuoteService
             if (wanted.Length == 0) continue;
             lastGood.TryGetValue(source, out var previous);
             var prior = previous?.Data ?? new List<MarketQuote>();
+            var spotQuotes = source == QuoteSource.Energy
+                ? quotes.Where(q => q.Basis == MarketPriceBasis.Spot).ToArray() : quotes.ToArray();
+            if (source == QuoteSource.Energy)
+                prior = prior.Where(q => q.Basis == MarketPriceBasis.Spot).ToList();
             var accepted = new List<MarketQuote>();
             var merged = new List<MarketQuote>();
             foreach (var inst in wanted)
             {
                 var key = KeyOf(inst);
-                var next = MatchQuote(inst, wanted, quotes, allowLegacyLive: true);
+                var next = MatchQuote(inst, wanted, spotQuotes, allowLegacyLive: true);
                 var old = MatchQuote(inst, wanted, prior);
+                if (source == QuoteSource.Energy &&
+                    MatchQuote(inst, wanted, quotes.Where(q => q.Basis == MarketPriceBasis.FuturesReference)) is { } reference)
+                    futuresReferences[key] = reference;
                 if (next is not null && (old is null || next.AsOf >= old.AsOf))
                 {
                     next = next with { InstrumentKey = key };
-                    observed[key] = next;
+                    // Keep old spot prices visible with their true date, not as actionable current valuations.
+                    if (source != QuoteSource.Energy || !FredEnergyProvider.NeedsDailyAlternative(next, clock.GetUtcNow()))
+                        observed[key] = next;
                     displayed[key] = (next, false);
                     accepted.Add(next);
                     merged.Add(next);
@@ -1006,7 +1033,7 @@ public sealed class QuoteService
             if (enabled.Any(i => i.Source == source))
                 RecordStatus(source, accepted, didFail || accepted.Count == 0);
             if (didFail || accepted.Count == 0) failed.Add(source);
-            if (displayed.Count > 0) progress?.Invoke(Build());
+            if (displayed.Count > 0 || futuresReferences.Count > 0) progress?.Invoke(Build());
         }
         LastFailed = failed;
         StaleSources = stale;
@@ -1043,7 +1070,9 @@ public sealed class QuoteService
             if (q.ChangeFromOpen) text += " " + Loc.T("q.sinceOpen");
         }
         // The 15-minute delay of the free Athens data is explained in the settings (Information), not on every price of the bar.
-        if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, DateTimeOffset.UtcNow))
+        if (q.Basis == MarketPriceBasis.FuturesReference)
+            text += " · " + q.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        else if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, DateTimeOffset.UtcNow))
             text += "  · ⚠ " + Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy"));
         else if (inst.Source == QuoteSource.Yahoo || ((inst.Source is QuoteSource.Metals or QuoteSource.Crypto) && q.Delayed))
             text += "  · " + q.AsOf.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
@@ -1054,6 +1083,8 @@ public sealed class QuoteService
                 : Loc.T("q.daily", q.AsOf.ToString("dd/MM")));
         }
         var title = inst.Symbol.Length > 0 && inst.Source is QuoteSource.Athens or QuoteSource.Euronext or QuoteSource.Currency or QuoteSource.Yahoo ? inst.Symbol : inst.DisplayName(greek);
+        if (q.Basis == MarketPriceBasis.FuturesReference)
+            title = q.Symbol + " · " + (greek ? "Συμβόλαια" : "Futures") + " (Yahoo)";
         return new NewsItem(text, "", title, q.AsOf, Summary: inst.DisplayName(greek), Kind: NewsItemKind.Quote, Trend: trend);
     }
 }

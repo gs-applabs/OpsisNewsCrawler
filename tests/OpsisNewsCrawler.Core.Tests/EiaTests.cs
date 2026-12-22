@@ -24,6 +24,7 @@ public class EiaTests
     {
         var q = EiaDaily.Latest(new QuoteInstrument(QuoteSource.Energy, "DCOILBRENTEU", "BRENT", "", "Brent", "$"), Html)!;
         Assert.Equal(126.55m, q.Price);
+        Assert.Equal(MarketPriceBasis.Spot, q.Basis);
         Assert.Equal(Math.Round((126.55m - 125.78m) / 125.78m * 100, 2), q.ChangePercent);
     }
 

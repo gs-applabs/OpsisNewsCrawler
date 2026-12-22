@@ -164,6 +164,44 @@ public sealed class QuoteBackoffTests : IDisposable
         Assert.Empty(service.LastQuotes);
     }
 
+    private sealed class EnergyProvider : IQuoteProvider
+    {
+        public QuoteSource Source => QuoteSource.Energy;
+        public IReadOnlyList<MarketQuote> Results = Array.Empty<MarketQuote>();
+        public Task<IReadOnlyList<MarketQuote>> FetchAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
+            => Task.FromResult(Results);
+    }
+
+    [Fact]
+    public async Task EnergyFuturesAreDisplayedSeparatelyAndNeverSubstituteForSpotValuation()
+    {
+        var clock = new Clock();
+        var provider = new EnergyProvider();
+        var service = new QuoteService(new QuoteStore(Path.Combine(folder, "energy.json")), new[] { provider }, clock);
+        var inst = new QuoteInstrument(QuoteSource.Energy, "DCOILBRENTEU", "BRENT", "Brent", "Brent", "$/bbl");
+        var key = QuoteService.KeyOf(inst);
+        var spot = new MarketQuote("BRENT", "Brent", 80m, 1m, clock.Now.AddDays(-1))
+            { InstrumentKey = key, Basis = MarketPriceBasis.Spot };
+        var futures = new MarketQuote("BZ=F", "Brent", 90m, -1m, clock.Now)
+            { InstrumentKey = key, Basis = MarketPriceBasis.FuturesReference };
+        provider.Results = new[] { futures, spot };
+        var rows = await service.FetchItemsAsync(new[] { inst }, false, default);
+        Assert.Equal(2, rows.Count);
+        Assert.Contains("Futures", rows[1].Source);
+        Assert.Equal("Brent", rows[0].Source);
+        Assert.Equal(80m, service.LatestByKey[key].Price);
+        Assert.Equal(80m, Assert.Single(service.LastQuotes).Quote.Price);
+        // After the daily observation becomes old it remains visible, but is no longer actionable.
+        clock.Now = clock.Now.AddDays(10);
+        provider.Results = new[] { spot, futures with { AsOf = clock.Now } };
+        Assert.Equal(2, (await service.FetchItemsAsync(new[] { inst }, false, default)).Count);
+        Assert.Empty(service.LatestByKey);
+        Assert.Empty(service.LastQuotes);
+        provider.Results = new[] { futures with { AsOf = clock.Now } };
+        Assert.Equal(2, (await service.FetchItemsAsync(new[] { inst }, false, default)).Count);
+        Assert.Empty(service.LatestByKey);
+    }
+
     [Fact] public async Task CancelledRunDoesNotCountAsAFailure()
     {
         var (service, _, _) = New();

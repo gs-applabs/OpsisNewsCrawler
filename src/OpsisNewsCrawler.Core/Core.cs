@@ -34,7 +34,10 @@ public sealed record MarketQuote(string Symbol, string Name, decimal Price, deci
     // Additive metadata preserves the positional constructor and old cache readability.
     // Symbols are display labels, not globally unique instrument identities.
     public string? InstrumentKey { get; init; }
+    public MarketPriceBasis Basis { get; init; }
 }
+
+public enum MarketPriceBasis { Unspecified, Spot, FuturesReference }
 
 /// <summary>
 /// Holds the ticker state (mode, scroll position, pause flag). Must be used from the UI thread.

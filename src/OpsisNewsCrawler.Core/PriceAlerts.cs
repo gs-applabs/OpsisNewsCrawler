@@ -64,7 +64,8 @@ public static class PriceAlertCheck
             bool ambiguous = false;
             foreach (var (instrument, candidate) in prices)
             {
-                if (!alert.Matches(instrument)) continue;
+                if (!alert.Matches(instrument) || candidate.Basis == MarketPriceBasis.FuturesReference) continue;
+                if (alert.Metric == "changePercent" && candidate.ChangeFromOpen) continue; // not a day-over-day change
                 // Implausible future observations are never eligible, including
                 // legacy alerts with no configured maximum observation age.
                 if (candidate.AsOf > now.AddMinutes(5)) continue;
