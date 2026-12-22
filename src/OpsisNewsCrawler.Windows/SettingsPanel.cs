@@ -282,6 +282,7 @@ public sealed partial class SettingsPanel : UserControl
         {
             CancelManualRequests();
             FlushPendingChanges();
+            CloseWidgetPreview();
             previewTimer.Stop();
             overviewTimer.Stop();
             sourceTimer.Stop();
@@ -342,6 +343,7 @@ public sealed partial class SettingsPanel : UserControl
             if (!yahooCataloguePrepared) ShowYahooCatalogue();
             UpdateSourceStatus(this, EventArgs.Empty);
         }
+        if (!PageVisible("widgets")) CloseWidgetPreview();
         if (PageVisible("weather")) EnsureWorldBrowser();
         if (PageVisible("sources")) EnsureWorldFeeds();
         if (PageVisible("help")) EnsureAboutText();

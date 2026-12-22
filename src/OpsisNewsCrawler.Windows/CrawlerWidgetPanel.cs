@@ -15,6 +15,11 @@ public sealed class CrawlerWidgetPanel : UserControl
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 30_000 };
     private readonly Label heading = new() { Dock = DockStyle.Top, Height = 36, AutoEllipsis = true };
     private readonly ListBox items = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, IntegralHeight = false };
+    private readonly Label emptyState = new()
+    {
+        Name = "widget-empty-state", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
+        Padding = new Padding(12), Visible = false, AccessibleRole = AccessibleRole.StaticText
+    };
     private readonly FlowLayoutPanel gallery = new()
     {
         Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown,
@@ -67,6 +72,7 @@ public sealed class CrawlerWidgetPanel : UserControl
         items.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { OpenSelected(); e.Handled = true; } };
         Controls.Add(items);
         Controls.Add(gallery);
+        Controls.Add(emptyState);
         Controls.Add(breakingBanner);
         Controls.Add(heading);
         gallery.Resize += (_, _) => ResizeGalleryCards();
@@ -151,6 +157,8 @@ public sealed class CrawlerWidgetPanel : UserControl
         heading.BackColor = surface;
         items.BackColor = surface;
         items.ForeColor = foreground;
+        emptyState.BackColor = surface;
+        emptyState.ForeColor = foreground;
         gallery.BackColor = highContrast ? SystemColors.Window : Theme.Background;
         breakingBanner.BackColor = accent;
         breakingBanner.ForeColor = highContrast ? SystemColors.HighlightText : GalleryColorContrast.Foreground(accent);
@@ -195,13 +203,17 @@ public sealed class CrawlerWidgetPanel : UserControl
         var galleryMode = (profile.Layout == "gallery" && WidgetStudio.CanUseGallery(kind))
             || (profile.Layout == "market-cards" && WidgetStudio.CanUseMarketCards(kind))
             || (profile.Layout == "weather-cards" && WidgetStudio.CanUseWeatherCards(kind));
-        items.Visible = !galleryMode;
-        gallery.Visible = galleryMode;
         var selectedIndex = items.SelectedIndex;
         var selected = selectedIndex >= 0 && selectedIndex < visible.Count ? visible[selectedIndex] : null;
         var topIndex = items.Items.Count > 0 ? items.TopIndex : -1;
         var top = topIndex >= 0 && topIndex < visible.Count ? visible[topIndex] : null;
         var next = host.WidgetSnapshot(kind).Take(profile.MaxItems).ToArray();
+        emptyState.Text = kind == "breaking" && !host.Config.BreakingEnabled
+            ? Loc.Pick("Η έκτακτη επικαιρότητα είναι απενεργοποιημένη.", "Breaking news is disabled.")
+            : Loc.Pick("Δεν υπάρχουν διαθέσιμα δεδομένα.", "No data available.");
+        emptyState.Visible = next.Length == 0;
+        items.Visible = next.Length > 0 && !galleryMode;
+        gallery.Visible = next.Length > 0 && galleryMode;
         var lines = next.Select(line => WidgetStudio.FormatLine(line.Title, HistoryFeedPresentation.IsHistory(line)?"":line.Source, line.PublishedAt,
             profile, allowTime: kind != "history")).ToArray();
         static bool SameStory(NewsItem a, NewsItem b) => a.Title == b.Title && a.Url == b.Url && a.Source == b.Source;
@@ -266,6 +278,7 @@ public sealed class CrawlerWidgetPanel : UserControl
         gallery.Font = next;
         items.Font = next;
         heading.Font = next;
+        emptyState.Font = next;
         prior?.Dispose();
         ResizeGalleryCards();
     }

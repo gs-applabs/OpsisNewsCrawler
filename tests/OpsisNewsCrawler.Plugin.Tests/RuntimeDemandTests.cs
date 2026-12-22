@@ -8,6 +8,63 @@ namespace OpsisNewsCrawler.Plugin.Tests;
 public sealed class RuntimeDemandTests
 {
     [Fact]
+    public void WidgetStudioPreviewUsesRealPanelAndReleasesItOnNavigation()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-preview-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var path = Path.Combine(dir, "config.json");
+                var config = new AppConfig
+                {
+                    BarsEnabled = false, CheckForUpdates = false, HistoryFromYahoo = false,
+                    WeatherInIcon = false, HazardInIcon = false, WeatherAlertsEnabled = false,
+                    BreakingEnabled = false
+                };
+                config.Normalize();
+                foreach (var category in config.Categories)
+                    foreach (var feed in category.Feeds) feed.Enabled = false;
+                config.Save(path);
+                using var host = new TickerHost(path, null, hostedByOpsis: true, languageFollowsHost: false);
+                host.Start();
+                using var form = new Form { Size = new Size(1100, 800), ShowInTaskbar = false };
+                using var panel = new SettingsPanel(host, showCloseButton: false) { Dock = DockStyle.Fill };
+                form.Controls.Add(panel);
+                form.Show();
+                Assert.True(panel.SelectPage("widgets"));
+                Application.DoEvents();
+                var surface = Assert.IsType<Panel>(Assert.Single(panel.Controls.Find("widget-preview-surface", true)));
+                Assert.Empty(surface.Controls);
+                var button = Assert.Single(panel.Controls.Find("widget-preview-open", true));
+                typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(button, new object[] { EventArgs.Empty });
+                Application.DoEvents();
+                var preview = Assert.IsType<CrawlerWidgetPanel>(Assert.Single(surface.Controls.Cast<Control>()));
+                Assert.Contains("news", host.ActiveRefreshServices);
+                Assert.False(host.Window.Visible);
+                Assert.True(panel.SelectPage("general"));
+                Application.DoEvents();
+                Assert.True(preview.IsDisposed);
+                Assert.Empty(surface.Controls);
+                Assert.Empty(host.ActiveRefreshServices);
+                host.Stop();
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try
+        {
+            Assert.True(thread.Join(60000), "Widget preview test timed out");
+            if (error is not null) throw new Exception("Widget preview regression", error);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void ImportedBarVisibilityChangesRealWindowsWithoutStoppingWidgetDemand()
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-import-" + Guid.NewGuid().ToString("N"));

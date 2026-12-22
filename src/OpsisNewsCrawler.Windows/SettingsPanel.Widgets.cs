@@ -14,12 +14,59 @@ public sealed partial class SettingsPanel
     private FlatCheckBox? newsTopicFilter;
     private List<string> newsWidgetCategoryIds = new();
 
+    private Panel? widgetPreviewSurface;
+
+    // The preview hosts the SAME control as the desktop plugin. It has no
+    // independent provider, persistent layout, or desktop window manager.
+    internal void CloseWidgetPreview()
+    {
+        if (widgetPreviewSurface is null || widgetPreviewSurface.IsDisposed) return;
+        foreach (Control control in widgetPreviewSurface.Controls.Cast<Control>().ToArray())
+            control.Dispose();
+        widgetPreviewSurface.Visible = false;
+    }
+
     private Control BuildWidgetStudio()
     {
         var page = NewPage(out var flow);
-        flow.Controls.Add(Note(Loc.IsGreek
-            ? "Ο Opsis διαχειρίζεται τη θέση, τις οθόνες και τη διάρκεια ζωής των widgets. Εδώ αλλάζετε μόνο τον τρόπο εμφάνισης των δεδομένων του Crawler."
-            : "Opsis owns widget placement, monitors and lifetime. Only the Crawler's data presentation is configured here.", 690));
+        flow.Controls.Add(Note(host.HostedByOpsis
+            ? Loc.Pick("Για τοποθέτηση στην επιφάνεια εργασίας: OPSIS Spectrum → Widgets → Πρόσθετα widgets εφαρμογών. Εδώ ρυθμίζετε και δοκιμάζετε το πραγματικό περιεχόμενο.",
+                "For desktop placement: OPSIS Spectrum → Widgets → Additional app widgets. Configure and test the actual content here.")
+            : Loc.Pick("Η ζωντανή προεπισκόπηση λειτουργεί και χωρίς τις μπάρες. Για μόνιμη τοποθέτηση στην επιφάνεια εργασίας χρησιμοποιήστε το OPSIS Spectrum.",
+                "Live preview also works with bars hidden. Use OPSIS Spectrum for persistent desktop placement."), 690));
+        var previewCard = new FlatCard(Loc.Pick("Ζωντανή προεπισκόπηση widget", "Live widget preview"));
+        var previewOptions = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        var previewKind = new FlatComboBox { Width = 260, Name = "widget-preview-kind" };
+        previewKind.SetItems(WidgetStudio.Kinds.Select(k => WidgetStudio.Title(k, Loc.IsGreek)), 0);
+        previewKind.AccessibleName = Loc.Pick("Επιλογή widget", "Select widget");
+        var openPreview = new FlatButton { Name = "widget-preview-open", Text = Loc.Pick("Εμφάνιση προεπισκόπησης", "Show preview") };
+        var closePreview = new FlatButton { Name = "widget-preview-close", Text = Loc.Pick("Κλείσιμο προεπισκόπησης", "Close preview") };
+        transientControls.Add(previewKind);
+        transientControls.Add(openPreview);
+        transientControls.Add(closePreview);
+        widgetPreviewSurface = new Panel
+        {
+            Name = "widget-preview-surface", Width = 600, Height = 260, Visible = false
+        };
+        openPreview.Click += (_, _) =>
+        {
+            if (!PageVisible("widgets")) return;
+            FlushPendingChanges();
+            if (previewKind.SelectedIndex < 0 || previewKind.SelectedIndex >= WidgetStudio.Kinds.Count ||
+                widgetPreviewSurface is null || widgetPreviewSurface.IsDisposed) return;
+            CloseWidgetPreview();
+            widgetPreviewSurface.Controls.Add(new CrawlerWidgetPanel(host, WidgetStudio.Kinds[previewKind.SelectedIndex]));
+            widgetPreviewSurface.Visible = true;
+        };
+        closePreview.Click += (_, _) => CloseWidgetPreview();
+        previewOptions.Controls.Add(previewKind);
+        var previewActions = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
+        previewActions.Controls.Add(openPreview);
+        previewActions.Controls.Add(closePreview);
+        previewOptions.Controls.Add(previewActions);
+        previewOptions.Controls.Add(widgetPreviewSurface);
+        previewCard.Controls.Add(previewOptions);
+        flow.Controls.Add(previewCard);
         // Presets update the five existing widget settings; Opsis still owns
         // monitor placement, widget windows and theme tokens.
         var presetRow = new FlowLayoutPanel
