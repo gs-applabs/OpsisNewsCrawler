@@ -29,7 +29,12 @@ public sealed record PluginFeedMetadata(string? OriginalKind, string? ImageId, s
 /// <summary>Another publisher's headline about the same story that the news provider folded into the kept headline (it counts as a confirmation, not as a second line).</summary>
 public sealed record StoryReport(string Source, string Host, DateTimeOffset At);
 /// <summary>A (delayed) price. ChangePercent is null when there is no reference price; ChangeFromOpen = measured against the first trade of the day instead of the previous close.</summary>
-public sealed record MarketQuote(string Symbol, string Name, decimal Price, decimal? ChangePercent, DateTimeOffset AsOf, bool Delayed = true, bool ChangeFromOpen = false);
+public sealed record MarketQuote(string Symbol, string Name, decimal Price, decimal? ChangePercent, DateTimeOffset AsOf, bool Delayed = true, bool ChangeFromOpen = false)
+{
+    // Additive metadata preserves the positional constructor and old cache readability.
+    // Symbols are display labels, not globally unique instrument identities.
+    public string? InstrumentKey { get; init; }
+}
 
 /// <summary>
 /// Holds the ticker state (mode, scroll position, pause flag). Must be used from the UI thread.

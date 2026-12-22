@@ -210,7 +210,7 @@ public sealed class YahooQuoteProvider : IQuoteProvider
                     store.Record(inst.StoreKey, day, snap.Price);
                     var prev = snap.PreviousClose;
                     decimal? change = prev is > 0 ? Math.Round((snap.Price - prev.Value) / prev.Value * 100, 2) : null;
-                    cache[inst.Code] = (new MarketQuote(inst.Symbol, inst.NameEn, snap.Price, change, snap.At, Delayed: true), DateTimeOffset.UtcNow);
+                    cache[inst.Code] = (new MarketQuote(inst.Symbol, inst.NameEn, snap.Price, change, snap.At, Delayed: true) { InstrumentKey = QuoteService.KeyOf(inst) }, DateTimeOffset.UtcNow);
                     changed = true;
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)

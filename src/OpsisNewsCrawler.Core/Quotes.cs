@@ -501,7 +501,7 @@ public sealed class AthensDelayedFileProvider : IQuoteProvider
                 }
                 decimal? change = prev is > 0 ? Math.Round((l.Price - prev.Value) / prev.Value * 100, 2) : null;
                 var asOf = DateTimeOffset.TryParse(l.At, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : DateTimeOffset.UtcNow;
-                results.Add(new MarketQuote(inst.Symbol, inst.NameEn, l.Price, change, asOf, Delayed: true, ChangeFromOpen: fromOpen));
+                results.Add(new MarketQuote(inst.Symbol, inst.NameEn, l.Price, change, asOf, Delayed: true, ChangeFromOpen: fromOpen) { InstrumentKey = QuoteService.KeyOf(inst) });
             }
             store.SaveIfDue();
             lastFile = newest.Url;
@@ -561,7 +561,7 @@ public sealed class GoldApiMetalsProvider : IQuoteProvider
             store.Record(inst.Code, day, price);
             var prev = store.PreviousClose(inst.Code, day);
             decimal? change = prev is > 0 ? Math.Round((price - prev.Value) / prev.Value * 100, 2) : null;
-            return new MarketQuote(inst.Symbol, inst.NameEn, price, change, asOf, Delayed: now - asOf > TimeSpan.FromMinutes(30));
+            return new MarketQuote(inst.Symbol, inst.NameEn, price, change, asOf, Delayed: now - asOf > TimeSpan.FromMinutes(30)) { InstrumentKey = QuoteService.KeyOf(inst) };
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException)
         {
@@ -605,7 +605,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
             daily.TryGetValue(inst.Code, out var f);
             var best = p is null ? f : f is null ? p : p.AsOf >= f.AsOf ? p : f;
             // A futures price and a spot observation are not the same instrument; never calculate change across them.
-            if (best is not null && results.All(r => r.Symbol != best.Symbol)) results.Add(best);
+            if (best is not null && results.All(r => r.InstrumentKey != best.InstrumentKey)) results.Add(best);
         }
         return results;
     }
@@ -638,7 +638,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 var snap = YahooHistory.ParseSnapshot(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
                 if (snap is null || snap.Price <= 0) continue;
                 decimal? change = snap.PreviousClose is > 0 ? Math.Round((snap.Price - snap.PreviousClose.Value) / snap.PreviousClose.Value * 100, 2) : null;
-                var quote = new MarketQuote(inst.Symbol, inst.NameEn, snap.Price, change, snap.At, Delayed: true);
+                var quote = new MarketQuote(inst.Symbol, inst.NameEn, snap.Price, change, snap.At, Delayed: true) { InstrumentKey = QuoteService.KeyOf(inst) };
                 yahooCache[inst.Code] = (quote, DateTimeOffset.UtcNow);
                 result[inst.Code] = quote;
             }
@@ -701,7 +701,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
             points = points.OrderBy(x => x.Day).ToList();
             var last = points[^1];
             decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;
-            var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true);
+            var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true) { InstrumentKey = QuoteService.KeyOf(inst) };
             // A successful HTTP/CSV result is not proof of freshness. Consult the existing alternative, at the same hourly cadence.
             if (!NeedsDailyAlternative(fred, DateTimeOffset.UtcNow)) return fred;
             return NewestDaily(fred, await FetchEia(inst, ct).ConfigureAwait(false));
@@ -780,7 +780,7 @@ public sealed class FrankfurterFxProvider : IQuoteProvider
                 if (now is null) continue;
                 var before = days.Count > 1 ? Pair(days[^2]) : null;
                 decimal? change = before is > 0 ? Math.Round((now.Value - before.Value) / before.Value * 100, 2) : null;
-                results.Add(new MarketQuote(p.Symbol, p.NameEn, now.Value, change, new DateTimeOffset(days[^1].Day, TimeSpan.Zero), Delayed: true));
+                results.Add(new MarketQuote(p.Symbol, p.NameEn, now.Value, change, new DateTimeOffset(days[^1].Day, TimeSpan.Zero), Delayed: true) { InstrumentKey = QuoteService.KeyOf(p) });
             }
             lastResult = results;
             lastKey = key;
@@ -803,7 +803,7 @@ public sealed class QuoteService
 {
     private readonly Dictionary<QuoteSource, Cached<List<MarketQuote>>> lastGood = new();
 
-    /// <summary>Sources that gave nothing in the last run and are shown from the stored copy: source → time of the stored data.</summary>
+    /// <summary>Sources with one or more displayed stored prices: source → oldest displayed fallback observation.</summary>
     public IReadOnlyDictionary<QuoteSource, DateTimeOffset> StaleSources { get; private set; } = new Dictionary<QuoteSource, DateTimeOffset>();
 
     private void LoadLastGood()
@@ -832,11 +832,13 @@ public sealed class QuoteService
     // A source that fails is not asked again at once: exponential backoff per source and list of wanted codes.
     private readonly Dictionary<QuoteSource, (int Failures, DateTimeOffset RetryAt, string Wanted)> cooling = new();
     private TimeProvider clock = TimeProvider.System;
+    private bool persistCache = true;
 
     internal QuoteService(QuoteStore store, IEnumerable<IQuoteProvider> providers, TimeProvider clock) : this(store)
     {
         this.providers = providers.ToList();
         this.clock = clock;
+        persistCache = false;
         lastGood.Clear();
     }
 
@@ -868,7 +870,22 @@ public sealed class QuoteService
     /// <summary>Every price of the last run, also of instruments that are only in the portfolio (key = <see cref="PortfolioPosition.Key"/> layout).</summary>
     public IReadOnlyDictionary<string, MarketQuote> LatestByKey { get; private set; } = new Dictionary<string, MarketQuote>();
 
-    private static string KeyOf(QuoteInstrument i) => $"{i.Source}|{(i.Market ?? "").ToUpperInvariant()}|{i.Code.ToUpperInvariant()}";
+    internal static string KeyOf(QuoteInstrument i) => $"{i.Source}|{(i.Market ?? "").ToUpperInvariant()}|{i.Code.ToUpperInvariant()}";
+
+    private static MarketQuote? MatchQuote(QuoteInstrument instrument, IReadOnlyList<QuoteInstrument> wanted,
+        IEnumerable<MarketQuote> quotes, bool allowLegacyLive = false)
+    {
+        var key = KeyOf(instrument);
+        var exact = quotes.Where(q => string.Equals(q.InstrumentKey, key, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(q => q.AsOf).FirstOrDefault();
+        if (exact is not null) return exact;
+        // Only a live, unambiguous response may use the old symbol-only contract.
+        // Old persisted cache entries cannot prove which market or ISIN they belong to.
+        if (!allowLegacyLive || wanted.Count(i => string.Equals(i.Symbol, instrument.Symbol, StringComparison.OrdinalIgnoreCase)) != 1) return null;
+        return quotes.Where(q => string.IsNullOrEmpty(q.InstrumentKey) &&
+                string.Equals(q.Symbol, instrument.Symbol, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(q => q.AsOf).FirstOrDefault();
+    }
 
     /// <summary>The prices of the last run with their instruments (for price alerts).</summary>
     public IReadOnlyList<(QuoteInstrument Instrument, MarketQuote Quote)> LastQuotes { get; private set; } = Array.Empty<(QuoteInstrument, MarketQuote)>();
@@ -887,7 +904,8 @@ public sealed class QuoteService
         // What is fetched: what the bars show plus what only the portfolio needs (one download serves both, the providers cache by this list).
         var fetchList = enabled.Concat(alsoNeeded ?? Enumerable.Empty<QuoteInstrument>()).GroupBy(KeyOf).Select(g => g.First())
             .Where(i => i.Source != QuoteSource.Yahoo || YahooAccess.Enabled).ToList();   // Yahoo only when the user switched it on
-        var answers = new Dictionary<QuoteSource, IReadOnlyList<MarketQuote>>();
+        var observed = new Dictionary<string, MarketQuote>(StringComparer.OrdinalIgnoreCase);
+        var displayed = new Dictionary<string, (MarketQuote Quote, bool Cached)>(StringComparer.OrdinalIgnoreCase);
         var failed = new List<QuoteSource>();
         var stale = new Dictionary<QuoteSource, DateTimeOffset>();
 
@@ -934,9 +952,11 @@ public sealed class QuoteService
             var items = new List<NewsItem>();
             foreach (var inst in enabled) // keep the user's order
             {
-                if (!answers.TryGetValue(inst.Source, out var quotes)) continue;
-                var q = quotes.FirstOrDefault(x => string.Equals(x.Symbol, inst.Symbol, StringComparison.OrdinalIgnoreCase));
-                if (q is not null) items.Add(ToItem(inst, q, greek));
+                if (!displayed.TryGetValue(KeyOf(inst), out var entry)) continue;
+                var item = ToItem(inst, entry.Quote, greek);
+                if (entry.Cached)
+                    item = item with { Title = "⚠ " + item.Title + " · " + entry.Quote.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) };
+                items.Add(item);
             }
             return items;
         }
@@ -947,45 +967,52 @@ public sealed class QuoteService
             var finished = await Task.WhenAny(pending).ConfigureAwait(false);
             pending.Remove(finished);
             var (source, quotes, didFail) = await finished.ConfigureAwait(false);
-            answers[source] = quotes;
-            if (enabled.Any(i => i.Source == source))
+            ct.ThrowIfCancellationRequested();
+            var wanted = fetchList.Where(i => i.Source == source).ToArray();
+            if (wanted.Length == 0) continue;
+            lastGood.TryGetValue(source, out var previous);
+            var prior = previous?.Data ?? new List<MarketQuote>();
+            var accepted = new List<MarketQuote>();
+            var merged = new List<MarketQuote>();
+            foreach (var inst in wanted)
             {
-                RecordStatus(source, quotes, didFail);
-                if (quotes.Count > 0)
+                var key = KeyOf(inst);
+                var next = MatchQuote(inst, wanted, quotes, allowLegacyLive: true);
+                var old = MatchQuote(inst, wanted, prior);
+                if (next is not null && (old is null || next.AsOf >= old.AsOf))
                 {
-                    var copy = new Cached<List<MarketQuote>>(DateTimeOffset.Now, quotes.ToList());
-                    lastGood[source] = copy;
-                    DataCache.Save("quotes-" + source, copy.Data);
+                    next = next with { InstrumentKey = key };
+                    observed[key] = next;
+                    displayed[key] = (next, false);
+                    accepted.Add(next);
+                    merged.Add(next);
                 }
-                else if (didFail && lastGood.TryGetValue(source, out var old))
+                else if (old is not null)
                 {
-                    // No answer: show the last prices we had, marked as not current, and say so on the bar.
-                    answers[source] = old.Data.Select(x => x with { Delayed = true }).ToList();
-                    stale[source] = old.At;
-                    progress?.Invoke(Build());
+                    // Partial failures and older replies may not erase or roll back a known observation.
+                    // This is for display only: not portfolio valuation or urgent price alerts.
+                    displayed[key] = (old with { Delayed = true }, true);
+                    merged.Add(old);
+                    if (enabled.Any(i => KeyOf(i) == key))
+                        stale[source] = stale.TryGetValue(source, out var at) && at < old.AsOf ? at : old.AsOf;
                 }
             }
-            if (didFail) failed.Add(source);
-            if (quotes.Count > 0) progress?.Invoke(Build());
+            if (accepted.Count > 0)
+            {
+                var copy = new Cached<List<MarketQuote>>(clock.GetUtcNow(), merged);
+                lastGood[source] = copy;
+                if (persistCache && enabled.Any(i => i.Source == source)) DataCache.Save("quotes-" + source, copy.Data);
+            }
+            if (enabled.Any(i => i.Source == source))
+                RecordStatus(source, accepted, didFail || accepted.Count == 0);
+            if (didFail || accepted.Count == 0) failed.Add(source);
+            if (displayed.Count > 0) progress?.Invoke(Build());
         }
         LastFailed = failed;
         StaleSources = stale;
-        var raw = new List<(QuoteInstrument, MarketQuote)>();
-        foreach (var inst in enabled)
-        {
-            if (stale.ContainsKey(inst.Source) || !answers.TryGetValue(inst.Source, out var list)) continue; // stored prices never raise price alerts
-            var found = list.FirstOrDefault(x => string.Equals(x.Symbol, inst.Symbol, StringComparison.OrdinalIgnoreCase));
-            if (found is not null) raw.Add((inst, found));
-        }
-        LastQuotes = raw;
-        var all = new Dictionary<string, MarketQuote>();
-        foreach (var inst in fetchList)
-        {
-            if (stale.ContainsKey(inst.Source) || !answers.TryGetValue(inst.Source, out var list2)) continue;
-            var found2 = list2.FirstOrDefault(x => string.Equals(x.Symbol, inst.Symbol, StringComparison.OrdinalIgnoreCase));
-            if (found2 is not null) all[KeyOf(inst)] = found2;
-        }
-        LatestByKey = all;
+        LastQuotes = enabled.Where(i => observed.ContainsKey(KeyOf(i)))
+            .Select(i => (i, observed[KeyOf(i)])).ToArray();
+        LatestByKey = observed;
         return Build();
     }
 

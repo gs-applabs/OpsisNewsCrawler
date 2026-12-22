@@ -279,7 +279,7 @@ public sealed class EuronextListProvider : IQuoteProvider
                 if (prev is null && row.Open is > 0) { prev = row.Open; fromOpen = true; }
                 decimal? change = prev is > 0 ? Math.Round((price.Value - prev.Value) / prev.Value * 100, 2) : null;
                 var asOf = DateTime.TryParseExact(data.Day, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? new DateTimeOffset(d, TimeSpan.Zero) : DateTimeOffset.UtcNow;
-                results.Add(new MarketQuote(inst.Symbol, inst.NameEn, price.Value, change, asOf, Delayed: true, ChangeFromOpen: fromOpen));
+                results.Add(new MarketQuote(inst.Symbol, inst.NameEn, price.Value, change, asOf, Delayed: true, ChangeFromOpen: fromOpen) { InstrumentKey = QuoteService.KeyOf(inst) });
             }
         }
         if (results.Count > 0) store.SaveIfDue();

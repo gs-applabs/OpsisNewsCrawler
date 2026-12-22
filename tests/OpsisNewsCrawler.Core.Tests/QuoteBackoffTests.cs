@@ -107,6 +107,63 @@ public sealed class QuoteBackoffTests : IDisposable
         Assert.Equal(1,accepted);
     }
 
+    private sealed class MarketProvider : IQuoteProvider
+    {
+        public QuoteSource Source => QuoteSource.Euronext;
+        public IReadOnlyList<MarketQuote> Results = Array.Empty<MarketQuote>();
+        public Task<IReadOnlyList<MarketQuote>> FetchAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
+            => Task.FromResult(Results);
+    }
+
+    private static QuoteInstrument Share(string market, string code) =>
+        new(QuoteSource.Euronext, code, "SAME", market, market, "€") { Market = market };
+
+    [Fact]
+    public async Task SameTickerInDifferentMarketsUsesItsOwnPriceAndPartialFallbackCannotTriggerAlerts()
+    {
+        var clock = new Clock();
+        var provider = new MarketProvider();
+        var service = new QuoteService(new QuoteStore(Path.Combine(folder, "market.json")), new[] { provider }, clock);
+        var paris = Share("XPAR", "FR0000000001");
+        var amsterdam = Share("XAMS", "NL0000000002");
+        var at = clock.Now;
+        var a = new MarketQuote("SAME", "Paris", 20m, 1m, at) { InstrumentKey = QuoteService.KeyOf(paris) };
+        var b = new MarketQuote("SAME", "Amsterdam", 90m, -1m, at) { InstrumentKey = QuoteService.KeyOf(amsterdam) };
+        provider.Results = new[] { b, a };
+        Assert.Equal(2, (await service.FetchItemsAsync(new[] { paris, amsterdam }, false, default)).Count);
+        Assert.Equal(20m, service.LatestByKey[QuoteService.KeyOf(paris)].Price);
+        Assert.Equal(90m, service.LatestByKey[QuoteService.KeyOf(amsterdam)].Price);
+        provider.Results = new[] { a with { AsOf = at.AddMinutes(1), Price = 21m } };
+        var partial = await service.FetchItemsAsync(new[] { paris, amsterdam }, false, default);
+        Assert.Equal(2, partial.Count);
+        Assert.StartsWith("⚠ ", partial[1].Title);
+        Assert.Equal(at, service.StaleSources[QuoteSource.Euronext]);
+        Assert.Single(service.LastQuotes);
+        Assert.False(service.LatestByKey.ContainsKey(QuoteService.KeyOf(amsterdam)));
+        provider.Results = new[] { a with { AsOf = at.AddDays(-1), Price = 1m }, b with { AsOf = at.AddMinutes(2) } };
+        var regressed = await service.FetchItemsAsync(new[] { paris, amsterdam }, false, default);
+        Assert.StartsWith("⚠ ", regressed[0].Title);
+        Assert.Contains("21,00", regressed[0].Title);
+        Assert.False(service.LatestByKey.ContainsKey(QuoteService.KeyOf(paris)));
+        Assert.Single(service.LastQuotes);
+        provider.Results = new[] { a with { AsOf = at.AddMinutes(3), Price = 22m }, b with { AsOf = at.AddMinutes(3) } };
+        await service.FetchItemsAsync(new[] { paris, amsterdam }, false, default);
+        Assert.Empty(service.StaleSources);
+        Assert.Equal(2, service.LastQuotes.Count);
+    }
+
+    [Fact]
+    public async Task AmbiguousLegacySymbolCannotBeAssignedToTwoDifferentHoldings()
+    {
+        var clock = new Clock();
+        var provider = new MarketProvider { Results = new[] { new MarketQuote("SAME", "Unknown", 99m, null, clock.Now) } };
+        var service = new QuoteService(new QuoteStore(Path.Combine(folder, "legacy.json")), new[] { provider }, clock);
+        var positions = new[] { Share("XPAR", "FR0000000001"), Share("XAMS", "NL0000000002") };
+        Assert.Empty(await service.FetchItemsAsync(positions, false, default));
+        Assert.Empty(service.LatestByKey);
+        Assert.Empty(service.LastQuotes);
+    }
+
     [Fact] public async Task CancelledRunDoesNotCountAsAFailure()
     {
         var (service, _, _) = New();

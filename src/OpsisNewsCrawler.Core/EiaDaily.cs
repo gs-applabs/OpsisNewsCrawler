@@ -48,6 +48,6 @@ public static class EiaDaily
         if (points.Count == 0) return null;
         var last = points[^1];
         decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;
-        return new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true);
+        return new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true) { InstrumentKey = QuoteService.KeyOf(inst) };
     }
 }
