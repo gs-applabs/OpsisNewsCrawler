@@ -9,18 +9,33 @@ public sealed partial class TickerHost
 {
     private readonly WeatherAlertService alertService = new();
     private readonly System.Windows.Forms.Timer alertTimer = new() { Interval = 30 * 60 * 1000 };
-    private HashSet<string> weatherAlertKeys = new();
+    private const string WeatherNoticePrefix = "weather-alert:";
+    private IReadOnlyList<NewsItem> weatherAlertItems = Array.Empty<NewsItem>();
     private string? weatherAlertCityId;
-    private bool HasCurrentWeatherWarning => started && NeedsWeatherAlerts &&
-        string.Equals(weatherAlertCityId, Config.ResolveAlertCity().Id, StringComparison.Ordinal) && weatherAlertKeys.Count > 0;
+    private DateTimeOffset weatherAlertObservedAt;
+    internal static bool IsWeatherNotice(NewsItem item) => item.Key?.StartsWith(WeatherNoticePrefix, StringComparison.Ordinal) == true;
+    private bool HasFreshWeatherForecast => started && NeedsWeatherAlerts &&
+        string.Equals(weatherAlertCityId, Config.ResolveAlertCity().Id, StringComparison.Ordinal) &&
+        DateTimeOffset.UtcNow - weatherAlertObservedAt <= TimeSpan.FromHours(1);
+    private bool HasCurrentWeatherWarning => HasFreshWeatherForecast && weatherAlertItems.Count > 0;
 
     private void ClearObsoleteWeatherWarning()
     {
-        if (started && NeedsWeatherAlerts && string.Equals(weatherAlertCityId, Config.ResolveAlertCity().Id, StringComparison.Ordinal)) return;
-        if (weatherAlertCityId is null && weatherAlertKeys.Count == 0) return;
+        if (HasFreshWeatherForecast) return;
+        if (weatherAlertCityId is null && weatherAlertItems.Count == 0) return;
         weatherAlertCityId = null;
-        weatherAlertKeys.Clear();
+        weatherAlertItems = Array.Empty<NewsItem>();
+        RemoveInactiveWeatherNotices();
         UpdateLiveIcon();
+        NewsWidgetUpdated?.Invoke();
+    }
+
+    private void RemoveInactiveWeatherNotices()
+    {
+        var activeKeys = weatherAlertItems.Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
+        if (breakingItems.RemoveAll(i => IsWeatherNotice(i) && !activeKeys.Contains(i.Key)) == 0) return;
+        if (breakingActive && breakingItems.Count == 0) EndBreaking();
+        else PushAll();
     }
     private WeatherAlertCheckpoint? weatherAlertCheckpoint;
     private WeatherAlertCheckpoint WeatherAlertHistory => weatherAlertCheckpoint ??=
@@ -47,15 +62,7 @@ public sealed partial class TickerHost
                 if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !NeedsWeatherAlerts) return;
                 // Ignore a result for a city changed while the forecast request was in flight.
                 if (Config.ResolveAlertCity().Id != city.Id) return;
-                var keys = found.Select(a => city.Id + ":" + a.Kind).ToHashSet(StringComparer.Ordinal);
-                var freshKeys = WeatherAlertHistory.Update(keys, DateTimeOffset.UtcNow).ToHashSet(StringComparer.Ordinal);
-                var fresh = found.Where(a => freshKeys.Contains(city.Id + ":" + a.Kind))
-                    .DistinctBy(a => a.Kind).ToList();
-                weatherAlertCityId = city.Id;
-                weatherAlertKeys = keys;
-                UpdateLiveIcon();
-                if (fresh.Count == 0) return;
-                AddWeatherAlertItems(city, fresh);
+                ApplyWeatherAlertForecast(city, found);
             }
             if (Window.IsHandleCreated && Window.InvokeRequired) Window.BeginInvoke(new Action(Apply)); else Apply();
         }
@@ -75,25 +82,56 @@ public sealed partial class TickerHost
     // Automatic forecast warnings link to the public hazard map, not an invented official bulletin.
     private const string WeatherWarningsUrl = "https://www.meteo.gr/alerts.cfm";
 
-    private void AddWeatherAlertItems(GreekCity city, IReadOnlyList<WeatherAlert> alerts)
+    private static NewsItem CreateWeatherNotice(GreekCity city, WeatherAlert alert, DateTimeOffset observedAt)
     {
         var name = Loc.IsGreek ? city.NameEl : city.NameEn;
-        foreach (var a in alerts)
-        {
-            var text = $"⚠ {name}: {Loc.Pick(a.TextEl, a.TextEn)}";
-            // A link makes the alert open something when clicked (the Hellenic weather warnings page) and end the alert.
-            breakingItems.Add(new NewsItem(text, WeatherWarningsUrl, Loc.T("pk.severe.weather"), DateTimeOffset.Now,
-                Summary: Loc.T("pk.automatic.warning.from.the"),
-                Kind: NewsItemKind.News, Trend: -1, Breaking: true));
-        }
+        var text = $"⚠ {name}: {Loc.Pick(alert.TextEl, alert.TextEn)}";
+        return new NewsItem(text, WeatherWarningsUrl, Loc.T("pk.severe.weather"), observedAt,
+            Summary: Loc.T("pk.automatic.warning.from.the"),
+            Kind: NewsItemKind.News, Trend: -1, Breaking: true,
+            Key: WeatherNoticePrefix + city.Id + ":" + alert.Kind);
+    }
+
+    // Runs on the host UI thread. The active forecast is shared with the widget,
+    // but only an enabled bar consumes the persistent announcement checkpoint.
+    internal void ApplyWeatherAlertForecast(GreekCity city, IReadOnlyList<WeatherAlert> alerts)
+    {
+        if (!started || !NeedsWeatherAlerts || city.Id != Config.ResolveAlertCity().Id) return;
+        weatherAlertObservedAt = DateTimeOffset.UtcNow;
+        weatherAlertCityId = city.Id;
+        weatherAlertItems = alerts.DistinctBy(a => a.Kind)
+            .Select(a => CreateWeatherNotice(city, a, weatherAlertObservedAt)).Take(30).ToArray();
+        RemoveInactiveWeatherNotices();
+        UpdateLiveIcon();
+        NewsWidgetUpdated?.Invoke();
+        AnnounceCurrentWeatherWarnings();
+    }
+
+    private void AnnounceCurrentWeatherWarnings()
+    {
+        if (!BarsOn || !HasFreshWeatherForecast) return;
+        var freshKeys = WeatherAlertHistory.Update(weatherAlertItems.Select(i => i.Key![WeatherNoticePrefix.Length..]),
+            DateTimeOffset.UtcNow).ToHashSet(StringComparer.Ordinal);
+        var fresh = weatherAlertItems.Where(i => freshKeys.Contains(i.Key![WeatherNoticePrefix.Length..])).ToArray();
+        if (fresh.Length == 0) return;
+        breakingItems.AddRange(fresh);
         breakingUntil = DateTimeOffset.Now.AddMinutes(Config.BreakingDurationMinutes);
         if (!breakingActive) StartBreaking(); else PlayAlertSound();
         PushAll();
     }
 
-    /// <summary>For testing: shows a sample severe-weather warning for the chosen city.</summary>
-    public void SimulateWeatherAlert() =>
-        AddWeatherAlertItems(Config.ResolveAlertCity(), new[] { new WeatherAlert("test", "Δοκιμαστική ειδοποίηση: ισχυροί άνεμοι, ριπές έως 80 km/h", "Test warning: strong winds, gusts up to 80 km/h", DateTimeOffset.Now) });
+    /// <summary>Shows a sample warning without writing the real forecast checkpoint.</summary>
+    public void SimulateWeatherAlert()
+    {
+        if (!BarsOn) return;
+        var item = CreateWeatherNotice(Config.ResolveAlertCity(), new WeatherAlert("test",
+            "Δοκιμαστική ειδοποίηση: ισχυροί άνεμοι, ριπές έως 80 km/h",
+            "Test warning: strong winds, gusts up to 80 km/h", DateTimeOffset.Now), DateTimeOffset.UtcNow);
+        breakingItems.Add(item);
+        breakingUntil = DateTimeOffset.Now.AddMinutes(Config.BreakingDurationMinutes);
+        if (!breakingActive) StartBreaking(); else PlayAlertSound();
+        PushAll();
+    }
 
     private void EndBreaking()
     {

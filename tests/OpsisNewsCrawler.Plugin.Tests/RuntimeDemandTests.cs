@@ -57,6 +57,27 @@ public sealed class RuntimeDemandTests
                 Assert.Equal(new[] { "news" }, host.ActiveRefreshServices);
                 host.SetWidgetVisible("breaking", false);
                 Assert.Empty(host.ActiveRefreshServices);
+                // The same forecast service now serves an explicitly visible breaking widget.
+                // Inject deterministic forecast results into the real UI-thread consumer.
+                host.Config.WeatherAlertsEnabled = true;
+                host.ApplyConfig();
+                Assert.Empty(host.ActiveRefreshServices);
+                host.SetWidgetVisible("breaking", true);
+                Assert.Equal(new[] { "news", "weather-alerts" }, host.ActiveRefreshServices);
+                var city = host.Config.ResolveAlertCity();
+                host.ApplyWeatherAlertForecast(city, new[] {
+                    new WeatherAlert("wind", "Άνεμος", "Wind", DateTimeOffset.UtcNow),
+                    new WeatherAlert("rain", "Βροχή", "Rain", DateTimeOffset.UtcNow) });
+                var warnings = host.WidgetSnapshot("breaking");
+                Assert.Equal(2, warnings.Count);
+                Assert.All(warnings, i => Assert.True(TickerHost.IsWeatherNotice(i)));
+                Assert.All(warnings, i => Assert.Equal("https://www.meteo.gr/alerts.cfm", i.Url));
+                Assert.False(host.Window.Visible);
+                Assert.False(File.Exists(path + ".weather-alerts.json"));
+                host.ApplyWeatherAlertForecast(city, Array.Empty<WeatherAlert>());
+                Assert.Empty(host.WidgetSnapshot("breaking"));
+                host.SetWidgetVisible("breaking", false);
+                Assert.Empty(host.ActiveRefreshServices);
                 Assert.True(host.RefreshAfterResumeAsync(TimeSpan.FromSeconds(6)).IsCompletedSuccessfully);
                 Assert.False(host.ResumeRefreshPending);
                 host.Stop();

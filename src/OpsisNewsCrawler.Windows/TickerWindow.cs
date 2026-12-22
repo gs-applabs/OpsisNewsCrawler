@@ -356,7 +356,7 @@ public sealed class TickerWindow : Form
             c.HazardClicked += item => HazardRequested?.Invoke(item, Bounds);
             c.ItemClicked += item =>
             {
-                if ((ModifierKeys & Keys.Control) != 0 && item.Kind == NewsItemKind.News)
+                if ((ModifierKeys & Keys.Control) != 0 && item.Kind == NewsItemKind.News && !TickerHost.IsWeatherNotice(item))
                 {
                     ItemSaveRequested?.Invoke(item); // Ctrl+click: keep it for later instead of opening it
                     return;
@@ -403,7 +403,7 @@ public sealed class TickerWindow : Form
             OpenUrl(item.Url);
             ItemOpened?.Invoke(item);
         });
-        if (item.Kind == NewsItemKind.News)
+        if (item.Kind == NewsItemKind.News && !TickerHost.IsWeatherNotice(item))
         {
             menu.Items.Add(Loc.T("menu.readLater"), null, (_, _) => ItemSaveRequested?.Invoke(item));
             menu.Items.Add(Loc.T("menu.markRead"), null, (_, _) => ItemMarkReadRequested?.Invoke(item));

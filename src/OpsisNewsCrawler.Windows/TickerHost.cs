@@ -480,11 +480,13 @@ public sealed partial class TickerHost : IDisposable
             {
                 // Opening an urgent headline acknowledges the alert: ALL current urgent items are marked as seen and the bar goes back to normal.
                 // (Before, the bar stayed red and showed nothing but the other urgent items - e.g. the same story from several sources - until the timeout.)
-                readStore.MarkReadMany(breakingItems.Select(i => i.Url).Prepend(item.Url));
+                // The forecast map URL is shared by many warnings; it is not an article identity.
+                readStore.MarkReadMany(breakingItems.Where(i => !IsWeatherNotice(i)).Select(i => i.Url)
+                    .Concat(IsWeatherNotice(item) ? Enumerable.Empty<string>() : new[] { item.Url }));
                 EndBreaking();
                 return;
             }
-            readStore.MarkRead(item.Url);
+            if (!IsWeatherNotice(item)) readStore.MarkRead(item.Url);
             if (Config.HideRead && allItems.Count > 0) PushAll();
         };
         w.SettingsRequested += () => SettingsRequested?.Invoke();
@@ -944,6 +946,7 @@ public sealed partial class TickerHost : IDisposable
         RunMaintenance("suite activity save", () => FlushActivityTimeline());
         RunMaintenance("performance", EvaluatePerformance);
         RunMaintenance("family feed", () => FamilyFeedBridge.Sync());
+        RunMaintenance("weather warning expiry", ClearObsoleteWeatherWarning);
     }
 
     private static void RunMaintenance(string operation, Action action)
@@ -959,11 +962,14 @@ public sealed partial class TickerHost : IDisposable
         foreach (var extra in ExtraWindows) extra.StartTicker();
         ReconcileDemand();
         UpdateMiniWeather();
+        AnnounceCurrentWeatherWarnings();
     }
 
     private void StopBars()
     {
         breakingTimer.Stop();
+        // Closing the strips must not leave the old red state latched on reopen.
+        EndBreaking();
         CloseLivePreview();
         weatherMap?.Close();
         weatherMap = null;
@@ -1175,7 +1181,7 @@ public sealed partial class TickerHost : IDisposable
     private bool NeedsStocks => Needs(SlotKind.Stocks) || marketWidgetUsers > 0 ||
         portfolioOpen || analysis is { IsDisposed: false } ||
         (BarsOn && Config.PriceAlerts.Any(a => a.Enabled));
-    private bool NeedsWeatherAlerts => BarsOn && Config.WeatherAlertsEnabled && Config.BreakingEnabled;
+    private bool NeedsWeatherAlerts => (BarsOn || BreakingWidgetDemand) && Config.WeatherAlertsEnabled && Config.BreakingEnabled;
 
     private readonly Dictionary<string, CancellationTokenSource> activeServices = new(StringComparer.Ordinal);
     private string newsDemandSignature = "";
@@ -1516,7 +1522,8 @@ public sealed partial class TickerHost : IDisposable
     {
         if (!started || !Config.BreakingEnabled) return Array.Empty<NewsItem>();
         var cutoff = DateTimeOffset.UtcNow.AddMinutes(-Config.BreakingMaxAgeMinutes);
-        return breakingWidgetItems.Where(i => i.PublishedAt >= cutoff && !readStore.IsRead(i.Url))
+        return (HasCurrentWeatherWarning ? weatherAlertItems : Enumerable.Empty<NewsItem>())
+            .Concat(breakingWidgetItems.Where(i => i.PublishedAt >= cutoff && !readStore.IsRead(i.Url)))
             .Concat(BarsOn && breakingActive ? breakingItems : Enumerable.Empty<NewsItem>())
             .DistinctBy(i => (i.Title, i.Url)).Take(30).ToArray();
     }
@@ -1555,9 +1562,12 @@ public sealed partial class TickerHost : IDisposable
                 item.Title, item.PublishedAt, item.Url, item.Why));
         var isNew = urgent.Where(i => !readStore.IsRead("breaking:" + i.Url)).ToList();
         readStore.MarkReadMany(isNew.Select(i => "breaking:" + i.Url)); // one immediate durable commit for this batch
-        // Price and weather alerts have no link: they stay on the bar next to the urgent headlines.
-        breakingItems = urgent.Concat(breakingItems.Where(i => string.IsNullOrEmpty(i.Url))).ToList();
-        breakingUntil = DateTimeOffset.Now.AddMinutes(Config.BreakingDurationMinutes);
+        // A forecast notice has a shared map link, but is not an RSS article.
+        // Repeated RSS refreshes must not drop it or perpetually extend the alert.
+        if (breakingActive || isNew.Count > 0)
+            breakingItems = urgent.Concat(breakingItems.Where(i => string.IsNullOrEmpty(i.Url) || IsWeatherNotice(i))).ToList();
+        if (isNew.Count > 0)
+            breakingUntil = DateTimeOffset.Now.AddMinutes(Config.BreakingDurationMinutes);
         if (!breakingActive && isNew.Count > 0) StartBreaking();
         else if (breakingActive)
         {
