@@ -69,7 +69,10 @@ public static class WeatherAlerts
     }
 
     /// <summary>Reads the "hourly" object of an Open-Meteo answer and applies <see cref="Evaluate"/>. Null when the answer cannot be read.</summary>
-    public static List<WeatherAlert>? ParseAndEvaluate(string json)
+    public static List<WeatherAlert>? ParseAndEvaluate(string json) => ParseAndEvaluate(json, null);
+
+    // Keep deterministic fixture parsing available; live data must additionally cover the actual forecast horizon.
+    public static List<WeatherAlert>? ParseAndEvaluate(string json, DateTimeOffset? now)
     {
         try
         {
@@ -96,6 +99,9 @@ public static class WeatherAlerts
                 times.Add(timestamp);
             }
             if (times.Count == 0) return null;
+            if (now is { } current &&
+                (times[0] < current.AddHours(-1) || times[0] > current.AddHours(1) ||
+                 times[^1] > current.AddHours(12) || times[^1] < current)) return null;
             List<double>? Numbers(string name)
             {
                 if (!hourly.TryGetProperty(name, out var arr) || arr.ValueKind != JsonValueKind.Array ||
@@ -137,7 +143,7 @@ public sealed class WeatherAlertService
         {
             using var limit = QuoteHttp.Limit(ct, 20);
             var json = await http.GetStringAsync(url, limit.Token).ConfigureAwait(false);
-            return WeatherAlerts.ParseAndEvaluate(json);
+            return WeatherAlerts.ParseAndEvaluate(json, DateTimeOffset.UtcNow);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException)
         {

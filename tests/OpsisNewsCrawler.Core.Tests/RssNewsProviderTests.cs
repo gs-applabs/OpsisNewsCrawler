@@ -73,6 +73,16 @@ public sealed class RssNewsProviderTests
     }
 
     [Fact]
+    public async Task TestingAnUndatedFeedDoesNotReportYearOneAsNewestPublication()
+    {
+        using var provider = new RssNewsProvider(new CountingFeedHandler());
+        var tested = await provider.TestAsync("https://example.com/feed");
+        Assert.True(tested.Ok);
+        Assert.Equal(1, tested.Count);
+        Assert.Null(tested.Newest);
+    }
+
+    [Fact]
     public void Parse_IgnoresEntriesWithoutHttpLinks()
     {
         const string rss = "<rss><channel><item><title>Invalid</title><link>javascript:alert(1)</link></item></channel></rss>";

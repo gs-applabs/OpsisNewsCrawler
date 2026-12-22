@@ -153,8 +153,10 @@ public sealed class RssNewsProvider : IDisposable
         var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var feeds = sources.Where(s => !string.IsNullOrWhiteSpace(s.Url))
             .DistinctBy(s => s.Url, StringComparer.OrdinalIgnoreCase).ToList();
-        var perFeed = await Task.WhenAll(feeds.Select(source => WithBudgetAsync(source.Url,
+        var downloaded = await Task.WhenAll(feeds.Select(source => WithBudgetAsync(source.Url,
             () => FetchOneAsync(source, maxPerFeed, cancellationToken, reuseWithin, failures.Enqueue), cancellationToken))).ConfigureAwait(false);
+        var now = clock.GetUtcNow();
+        var perFeed = downloaded.Select(items => FilterAndOrder(items, maxAgeHours, false, now)).ToArray();
 
         // Round-robin, so every source is visible in the ticker instead of the busiest one winning.
         var result = new List<NewsItem>();
@@ -170,12 +172,13 @@ public sealed class RssNewsProvider : IDisposable
             if (!folded.TryGetValue(index, out var list)) folded[index] = list = new List<StoryReport>();
             if (list.Count < 12) list.Add(new StoryReport(copy.Source, host, copy.PublishedAt));
         }
-        for (var i = 0; i < maxPerFeed; i++)
+        // Keep round-robin ordering among dated stories, then among undated ones.
+        // Undated duplicates cannot mask a report with a known publication time.
+        var candidates = Enumerable.Range(0, Math.Max(0, maxPerFeed))
+            .SelectMany(i => perFeed.Where(feed => i < feed.Count).Select(feed => feed[i]))
+            .OrderBy(item => item.PublishedAt == DateTimeOffset.MinValue);
+        foreach (var item in candidates)
         {
-            foreach (var feed in perFeed)
-            {
-                if (i >= feed.Count) continue;
-                var item = feed[i];
                 var titleKey = NormalizeTitle(item.Title);
                 if (!seenUrls.Add(CanonicalizeUrl(item.Url))) continue;
                 // Different publishers frequently syndicate the same story with different URLs.
@@ -197,7 +200,6 @@ public sealed class RssNewsProvider : IDisposable
                 if (titleKey.Length >= 18) titleIndex[titleKey] = result.Count;
                 seenWords.Add((words, result.Count));
                 result.Add(item);
-            }
         }
         foreach (var (index, reports) in folded) result[index] = result[index] with { StoryReports = reports };
         cancellationToken.ThrowIfCancellationRequested();
@@ -211,9 +213,9 @@ public sealed class RssNewsProvider : IDisposable
     {
         var cutoff = now.AddHours(-Math.Clamp(maxAgeHours, 1, 720));
         var result = items.Where(item => item.PublishedAt == DateTimeOffset.MinValue || item.PublishedAt >= cutoff).ToList();
-        if (newestFirst)
-            result = result.OrderByDescending(item => item.PublishedAt == DateTimeOffset.MinValue
-                ? DateTimeOffset.MinValue : item.PublishedAt).ToList();
+        result = newestFirst
+            ? result.OrderByDescending(item => item.PublishedAt).ToList()
+            : result.OrderBy(item => item.PublishedAt == DateTimeOffset.MinValue).ToList();
         return result;
     }
 
@@ -253,10 +255,11 @@ public sealed class RssNewsProvider : IDisposable
             if (response.Content.Headers.ContentLength is > MaxFeedBytes) return new FeedTestResult(false, 0, null, "feed too large");
             var bytes = await ReadBoundedAsync(await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false), MaxFeedBytes, deadline.Token).ConfigureAwait(false);
             Interlocked.Add(ref downloadedBytes, bytes.LongLength);
-            var items = Parse(bytes, "", 50);
+            var items = Parse(bytes, "", 50, clock.GetUtcNow());
             return items.Count == 0
                 ? new FeedTestResult(false, 0, null, "no stories found")
-                : new FeedTestResult(true, items.Count, items.Max(i => i.PublishedAt), "");
+                : new FeedTestResult(true, items.Count, items.Where(i => i.PublishedAt != DateTimeOffset.MinValue)
+                    .Select(i => (DateTimeOffset?)i.PublishedAt).Max(), "");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -337,7 +340,7 @@ public sealed class RssNewsProvider : IDisposable
             var bytes = await ReadBoundedAsync(await response.Content.ReadAsStreamAsync(deadline.Token).ConfigureAwait(false), MaxFeedBytes, deadline.Token).ConfigureAwait(false);
             Interlocked.Add(ref downloadedBytes, bytes.LongLength);
 
-            var parsed = Parse(bytes, source.Name, Math.Max(maxItems, CachedItemsPerFeed));
+            var parsed = Parse(bytes, source.Name, Math.Max(maxItems, CachedItemsPerFeed), clock.GetUtcNow());
             ct.ThrowIfCancellationRequested();
             lock (state)
             {
@@ -379,7 +382,10 @@ public sealed class RssNewsProvider : IDisposable
         }
     }
 
-    public static List<NewsItem> Parse(byte[] xml, string sourceName, int maxItems)
+    public static List<NewsItem> Parse(byte[] xml, string sourceName, int maxItems) =>
+        Parse(xml, sourceName, maxItems, DateTimeOffset.UtcNow);
+
+    internal static List<NewsItem> Parse(byte[] xml, string sourceName, int maxItems, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(xml);
         if (xml.LongLength > MaxFeedBytes) throw new InvalidDataException("RSS payload exceeds the 5 MB limit");
@@ -400,6 +406,10 @@ public sealed class RssNewsProvider : IDisposable
             doc = XDocument.Load(reader);
         }
 
+        // A well-formed HTML/XML error page is not a successful empty feed.
+        // Retain last good content when a provider returns such a page with HTTP 200.
+        if (doc.Root?.Name.LocalName is not ("rss" or "feed" or "RDF"))
+            throw new XmlException("Unrecognized RSS/Atom document root");
         var items = new List<NewsItem>();
         var entries = doc.Descendants().Where(e => e.Name.LocalName is "item" or "entry");
         foreach (var entry in entries)
@@ -410,7 +420,7 @@ public sealed class RssNewsProvider : IDisposable
 
             if (title.Length > MaxTitleLength) title = title[..MaxTitleLength].TrimEnd() + "…";
             var date = NewsDatePolicy.Normalize(ParseDate(ChildValue(entry, "pubDate") ?? ChildValue(entry, "published")
-                                 ?? ChildValue(entry, "updated") ?? ChildValue(entry, "date")), DateTimeOffset.UtcNow);
+                                 ?? ChildValue(entry, "updated") ?? ChildValue(entry, "date")), now);
             var summary = ExtractSummary(entry, title);
             var image = ExtractImage(entry);
             items.Add(new NewsItem(title, link, sourceName, date ?? DateTimeOffset.MinValue, summary, image));

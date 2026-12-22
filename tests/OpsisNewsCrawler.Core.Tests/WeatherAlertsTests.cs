@@ -75,6 +75,16 @@ public class WeatherAlertsTests
     }
 
     [Fact]
+    public void CachedForecastFromWrongDayCannotBeTreatedAsCurrent()
+    {
+        const string json = "{\"hourly\":{\"time\":[\"2026-10-19T09:00\",\"2026-10-19T10:00\"],\"temperature_2m\":[20,21],\"precipitation\":[0,15],\"wind_gusts_10m\":[10,20],\"weather_code\":[1,3]}}";
+        var at = new DateTimeOffset(2026, 10, 19, 9, 15, 0, TimeSpan.Zero);
+        Assert.NotNull(WeatherAlerts.ParseAndEvaluate(json, at));
+        Assert.Null(WeatherAlerts.ParseAndEvaluate(json, at.AddDays(1)));
+        Assert.Null(WeatherAlerts.ParseAndEvaluate(json, at.AddDays(-1)));
+    }
+
+    [Fact]
     public void Parse_ReadsOpenMeteoAnswer()
     {
         const string json = "{\"utc_offset_seconds\":10800,\"hourly\":{\"time\":[\"2026-10-19T09:00\",\"2026-10-19T10:00\"],\"temperature_2m\":[20,21],\"precipitation\":[0,15],\"wind_gusts_10m\":[10,20],\"weather_code\":[1,3]}}";

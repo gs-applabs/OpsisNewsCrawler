@@ -44,6 +44,45 @@ public sealed class FeedEngine029Tests
         Assert.False(result.Ok);
     }
 
+    [Fact]
+    public async Task HtmlSuccessDoesNotReplaceLastGoodFeedOrConditionalValidator()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        int phase = 0;
+        using var handler = new Script(_ => phase == 0 ? Ok(Rss(clock.GetUtcNow().AddHours(-1)), "\"valid\"")
+            : phase == 1 ? Ok("<html><body>Temporary gateway error</body></html>", "\"invalid\"")
+            : new HttpResponseMessage(HttpStatusCode.NotModified));
+        using var provider = new RssNewsProvider(handler, null, clock);
+        var feed = new FeedSource("Source", "https://news.example/rss");
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        phase = 1;
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        Assert.Contains("Source", provider.LastFailedFeeds);
+        Assert.Equal(1, Assert.Single(provider.Health()).ConsecutiveFailures);
+        phase = 2;
+        clock.Advance(TimeSpan.FromSeconds(31));
+        Assert.Single(await provider.FetchAsync(new[] { feed }, 5));
+        Assert.Contains(handler.Seen[2].Headers.IfNoneMatch, tag => tag.Tag == "\"valid\"");
+        Assert.Equal(0, Assert.Single(provider.Health()).ConsecutiveFailures);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OldOrUndatedDuplicateCannotHideRecentArticle(bool undated)
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        using var handler = new Script(req => req.RequestUri!.Host.StartsWith("old")
+            ? Ok(undated ? Rss(clock.GetUtcNow()).Replace("<pubDate>" + clock.GetUtcNow().ToString("R") + "</pubDate>", "")
+                : Rss(clock.GetUtcNow().AddDays(-10)))
+            : Ok(Rss(clock.GetUtcNow().AddHours(-1))));
+        using var provider = new RssNewsProvider(handler, null, clock);
+        var feeds = new[] { new FeedSource("Old", "https://old.example/rss"), new FeedSource("New", "https://new.example/rss") };
+        var item = Assert.Single(await provider.FetchAsync(feeds, 5, maxAgeHours: 24));
+        Assert.Equal("New", item.Source);
+        Assert.Equal(clock.GetUtcNow().AddHours(-1).ToUnixTimeSeconds(), item.PublishedAt.ToUnixTimeSeconds());
+    }
+
     // ---- N36 ----
     [Fact]
     public async Task ConditionalRequestsAreSentAndA304KeepsTheStoriesWithoutParsing()
