@@ -92,6 +92,21 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void EconomicCalendarControlsAndDiagnosticsExistInEveryLanguage()
+    {
+        var required = new[] { "econR5.updateBls", "econR5.updateEuro", "econR5.freeDiv", "econR5.athens", "econR5.autoOff", "econR5.hourly", "econR5.hourlyBoth", "econR5.hourlyDiv", "econR5.hourlyAll", "econR5.autoLabel", "econR5.nextDays", "econR5.previousDays", "econR5.allImpact", "econR5.level", "econR5.backup", "econR5.related", "econR5.export", "econR5.allCountries", "econR5.noEvents", "econR5.imported", "econR5.noRelated", "econR5.importTrusted", "econR5.downloading", "econR5.releases", "econR5.refused", "econR5.downloadFailed" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+            Assert.Contains("{0}", values["econR5.nextDays"]);
+            Assert.Contains("{0}", values["econR5.releases"]);
+            Assert.Contains("{1}", values["econR5.releases"]);
+            Assert.Contains("{2}", values["econR5.releases"]);
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]
