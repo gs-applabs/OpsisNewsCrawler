@@ -18,9 +18,18 @@ public static partial class EconomicCalendar
     }
 
     /// <summary>One explicitly requested calendar day, public free JSON endpoint, no credentials or redirects.</summary>
-    public static async Task<IReadOnlyList<EconomicEvent>> FetchFreeDividendsAsync(DateOnly date,
+    public static Task<IReadOnlyList<EconomicEvent>> FetchFreeDividendsAsync(DateOnly date,
+        CancellationToken ct = default, HttpMessageHandler? handler = null)
+        => FetchFreeDividendsAsync(date, DateOnly.FromDateTime(DateTime.UtcNow), ct, handler);
+
+    // Explicit clock only for deterministic internal testing; the public entry
+    // always uses UTC today, regardless of which caller or handler is used.
+    internal static async Task<IReadOnlyList<EconomicEvent>> FetchFreeDividendsAsync(DateOnly date, DateOnly utcToday,
         CancellationToken ct = default, HttpMessageHandler? handler = null)
     {
+        ct.ThrowIfCancellationRequested();
+        if (!IsFreeDividendDate(date, utcToday))
+            throw new ArgumentOutOfRangeException(nameof(date), "Date outside the free dividend window.");
         var day = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));

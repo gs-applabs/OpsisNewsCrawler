@@ -230,7 +230,7 @@ public sealed class Analytics030Tests
                 case "bls": await EconomicCalendar.FetchBlsObservationsAsync(handler: handler); break;
                 case "eurostat": await EconomicCalendar.FetchEurostatObservationsAsync(handler: handler); break;
                 case "schedule": await EconomicCalendar.FetchUpdateAsync(false, handler: handler); break;
-                default: await EconomicCalendar.FetchFreeDividendsAsync(new DateOnly(2026, 12, 1), handler: handler); break;
+                default: await EconomicCalendar.FetchFreeDividendsAsync(new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 1), handler: handler); break;
             }
         });
     }
@@ -278,15 +278,52 @@ public sealed class Analytics030Tests
         const string json = """{"ex_date":"2026-12-01","count":4,"dividends":[{"symbol":"ABC","amount":1.75,"pay_date":"2026-12-15","status":"declared","special":false},{"symbol":"ABC","amount":0.5,"pay_date":"2026-12-15","status":"declared","special":true},{"symbol":"XYZ","amount":3,"status":"estimated"},{"symbol":"BAD&","amount":2,"status":"declared"}]}""";
         var day = new DateOnly(2026,12,1);
         var handler = new CalendarFixtureHandler(json);
-        var rows = await EconomicCalendar.FetchFreeDividendsAsync(day,handler:handler);
+        var rows = await EconomicCalendar.FetchFreeDividendsAsync(day,day,handler:handler);
         Assert.Equal(EconomicCalendar.FreeDividendEndpoint+"2026-12-01",handler.RequestUrl);
         Assert.Equal(4,rows.Count);
         Assert.Equal(4,rows.Select(e=>e.Id).Distinct().Count());
         Assert.All(rows,e=>{Assert.StartsWith("sd-",e.Id);Assert.Equal("SmarterDividends",e.Source);Assert.Equal("https://smarterdividends.com/ex-dividend-dates/2026-12-01",e.Url);Assert.Null(e.Unit);});
-        Assert.Equal(rows,EconomicCalendar.Merge(rows,await EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler(json))));
-        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler(json.Replace("\"count\":4","\"count\":3"))));
-        Assert.Empty(await EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler("""{"ex_date":"2026-12-01","count":0,"dividends":[]}""")));
-        await Assert.ThrowsAsync<HttpRequestException>(()=>EconomicCalendar.FetchFreeDividendsAsync(day,handler:new CalendarFixtureHandler("{}",System.Net.HttpStatusCode.Forbidden)));
+        Assert.Equal(rows,EconomicCalendar.Merge(rows,await EconomicCalendar.FetchFreeDividendsAsync(day,day,handler:new CalendarFixtureHandler(json))));
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchFreeDividendsAsync(day,day,handler:new CalendarFixtureHandler(json.Replace("\"count\":4","\"count\":3"))));
+        Assert.Empty(await EconomicCalendar.FetchFreeDividendsAsync(day,day,handler:new CalendarFixtureHandler("""{"ex_date":"2026-12-01","count":0,"dividends":[]}""")));
+        await Assert.ThrowsAsync<HttpRequestException>(()=>EconomicCalendar.FetchFreeDividendsAsync(day,day,handler:new CalendarFixtureHandler("{}",System.Net.HttpStatusCode.Forbidden)));
+    }
+
+    [Theory]
+    [InlineData(-8)]
+    [InlineData(31)]
+    public async Task FreeDividendPublicEntryRejectsOutsideWindowBeforeNetwork(int offset)
+    {
+        var day = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(offset < 0 ? -9 : 32);
+        using var handler = new CalendarFixtureHandler("{}");
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            EconomicCalendar.FetchFreeDividendsAsync(day, handler: handler));
+        Assert.Null(handler.RequestUrl);
+    }
+
+    [Theory]
+    [InlineData(-8,false)]
+    [InlineData(-7,true)]
+    [InlineData(30,true)]
+    [InlineData(31,false)]
+    public async Task FreeDividendRequestAdmitsOnlyInclusiveWindow(int offset,bool allowed)
+    {
+        var today = new DateOnly(2026,12,23);
+        var day = today.AddDays(offset);
+        var iso = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        using var handler = new CalendarFixtureHandler(
+            System.Text.Json.JsonSerializer.Serialize(new { ex_date = iso, count = 0, dividends = Array.Empty<object>() }));
+        if (allowed)
+        {
+            Assert.Empty(await EconomicCalendar.FetchFreeDividendsAsync(day, today, handler: handler));
+            Assert.Equal(EconomicCalendar.FreeDividendEndpoint + iso, handler.RequestUrl);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+                EconomicCalendar.FetchFreeDividendsAsync(day, today, handler: handler));
+            Assert.Null(handler.RequestUrl);
+        }
     }
 
     [Fact]
