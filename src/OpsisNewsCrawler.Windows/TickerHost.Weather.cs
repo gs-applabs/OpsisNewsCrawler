@@ -103,7 +103,7 @@ public sealed partial class TickerHost
     private static NewsItem CreateWeatherNotice(GreekCity city, WeatherAlert alert, DateTimeOffset observedAt)
     {
         var name = Loc.IsGreek ? city.NameEl : city.NameEn;
-        var text = $"⚠ {name}: {Loc.Pick(alert.TextEl, alert.TextEn)}";
+        var text=$"⚠ {name}: {Loc.Pick(alert.TextEl,alert.TextEn)} · {Loc.T("hazard.detail.time")}: {alert.From.ToLocalTime():dd/MM/yyyy HH:mm}";
         return new NewsItem(text, WeatherWarningsUrl, Loc.T("pk.severe.weather"), observedAt,
             Summary: Loc.T("pk.automatic.warning.from.the"),
             Kind: NewsItemKind.News, Trend: -1, Breaking: true,
@@ -209,7 +209,8 @@ public sealed partial class TickerHost
     private bool weatherFailed;
     private HashSet<string> retainedWeatherCities = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset? weatherDataAt;
-    private string weatherPresentationAge = "";
+    private string weatherPresentationAge="";
+    public event Action? WeatherUpdated;
 
     // The existing one-minute maintenance tick checks only local state.
     // Rebuild visible rows solely when current/retained/unavailable changes.
@@ -224,9 +225,10 @@ public sealed partial class TickerHost
         if (!NeedsWeatherForBars) return;
         var signature = WeatherPresentationAge(DateTimeOffset.UtcNow);
         if (string.Equals(signature, weatherPresentationAge, StringComparison.Ordinal)) return;
-        weatherPresentationAge = signature;
+        weatherPresentationAge=signature;
         PushAll();
         UpdateMiniWeather();
+        WeatherUpdated?.Invoke();
     }
     private TickerWindow? miniWeather;
     private readonly TickerState miniState = new();
@@ -250,7 +252,7 @@ public sealed partial class TickerHost
                 var retained = retainedWeatherCities.Contains(reading.CityId) || !HostWeatherFreshness.IsCurrent(reading, now);
                 var state = retained ? Loc.T("pk.stored.data") : "";
                 var provider = string.IsNullOrWhiteSpace(reading.Source) ? "" : reading.Source;
-                var reported = reading.At.ToLocalTime().ToString("dd/MM HH:mm");
+                var reported=reading.At.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
                 var detail = string.Join(" · ", new[] { item.Title, state, provider, reported }.Where(s => !string.IsNullOrWhiteSpace(s)));
                 return item with { Title = detail };
             }).ToArray();
@@ -302,6 +304,7 @@ public sealed partial class TickerHost
                 PushAll();
                 UpdateMiniWeather();
                 UpdateLiveIcon();
+                WeatherUpdated?.Invoke();
             }
             if (Window.IsHandleCreated && Window.InvokeRequired) Window.BeginInvoke(new Action(Apply)); else Apply();
             if (started && epoch == startEpoch && (readings.Count == 0 || failed)) _ = RetryWeatherLater();
@@ -321,8 +324,8 @@ public sealed partial class TickerHost
                 PushAll();
                 UpdateMiniWeather();
                 UpdateLiveIcon();
-                NewsWidgetUpdated?.Invoke();
-                _ = RetryWeatherLater();
+                WeatherUpdated?.Invoke();
+                _=RetryWeatherLater();
             }
         }
         finally

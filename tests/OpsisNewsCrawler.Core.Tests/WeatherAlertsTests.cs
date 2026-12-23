@@ -93,4 +93,20 @@ public class WeatherAlertsTests
         Assert.Single(alerts!, a => a.Kind == "rain");
         Assert.Null(WeatherAlerts.ParseAndEvaluate("{}"));
     }
+
+    [Fact]
+    public void LiveForecastNeedsTwelveConsecutiveCompleteHoursBeforeClearingWarnings()
+    {
+        string Json(DateTimeOffset[] hours,double?[] temp)=>System.Text.Json.JsonSerializer.Serialize(new{hourly=new{
+            time=hours.Select(h=>h.ToString("yyyy-MM-ddTHH:mm")).ToArray(),temperature_2m=temp,
+            precipitation=Enumerable.Repeat(0,hours.Length),wind_gusts_10m=Enumerable.Repeat(20,hours.Length),
+            weather_code=Enumerable.Repeat(1,hours.Length)}});
+        var hours=Hours(12);var values=Enumerable.Repeat<double?>(20,12).ToArray();
+        Assert.Empty(WeatherAlerts.ParseAndEvaluate(Json(hours,values),hours[0].AddMinutes(15),true)!);
+        Assert.Null(WeatherAlerts.ParseAndEvaluate(Json(hours.Take(2).ToArray(),values.Take(2).ToArray()),hours[0],true));
+        values[6]=null;
+        Assert.Null(WeatherAlerts.ParseAndEvaluate(Json(hours,values),hours[0],true));
+        values[6]=20;hours[5]=hours[5].AddMinutes(30);
+        Assert.Null(WeatherAlerts.ParseAndEvaluate(Json(hours,values),hours[0],true));
+    }
 }

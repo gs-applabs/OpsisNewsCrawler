@@ -15,7 +15,9 @@ public static class HostWeatherFreshness
         return age >= TimeSpan.FromMinutes(-5) && age <= maximumAge &&
                double.IsFinite(reading.TemperatureC) &&
                reading.TemperatureC is >= -100 and <= 70 &&
-               double.IsFinite(reading.WindKmh) && reading.WindKmh is >= 0 and <= 400;
+               double.IsFinite(reading.WindKmh)&&reading.WindKmh is >=0 and <=400&&
+               reading.Code is >=0 and <=99&&reading.HumidityPercent is >=-1 and <=100&&
+               reading.WindFromDegrees is >=-1 and <=360;
     }
 
     /// <summary>Hourly MET Norway model steps remain valid within their hour; other current readings have a 30-minute limit.</summary>

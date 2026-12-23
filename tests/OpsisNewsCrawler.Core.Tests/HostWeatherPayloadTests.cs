@@ -49,6 +49,8 @@ public sealed class HostWeatherPayloadTests
         Assert.Null(reading.GustsKmh);
         Assert.Null(reading.PrecipitationMm);
         Assert.Null(reading.CloudPercent);
+        Assert.Equal(-1,reading.HumidityPercent);
+        Assert.Equal(-1,reading.WindFromDegrees);
     }
 
     [Fact]

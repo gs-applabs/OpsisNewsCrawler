@@ -33,9 +33,10 @@ internal sealed class WeatherMapForm : MapDetailForm
             var kind = WeatherInfo.KindOf(r.Code);
             rows.Add("<b>" + H(WeatherInfo.KindName(kind, greek)) + "</b>  " + r.TemperatureC.ToString("0.0", culture) + " °C");
             if (r.FeelsLikeC is { } feels) rows.Add(H(Loc.T("weather.feels")) + ": " + feels.ToString("0.0", culture) + " °C");
-            rows.Add(H(Loc.T("weather.wind")) + ": " + r.WindKmh.ToString("0", culture) + " km/h " + H(Loc.T(new[] { "wind.n", "wind.ne", "wind.e", "wind.se", "wind.s", "wind.sw", "wind.w", "wind.nw" }[WeatherInfo.CompassIndex(r.WindFromDegrees)])));
+            rows.Add(H(Loc.T("weather.wind"))+": "+r.WindKmh.ToString("0",culture)+" km/h"+
+                (r.WindFromDegrees>=0?" "+H(Loc.T(new[]{"wind.n","wind.ne","wind.e","wind.se","wind.s","wind.sw","wind.w","wind.nw"}[WeatherInfo.CompassIndex(r.WindFromDegrees)])):""));
             if (r.GustsKmh is { } gusts) rows.Add(H(Loc.T("weather.gusts")) + ": " + gusts.ToString("0", culture) + " km/h");
-            rows.Add(H(Loc.T("weather.humidity")) + ": " + r.HumidityPercent + "%");
+            if(r.HumidityPercent>=0)rows.Add(H(Loc.T("weather.humidity"))+": "+r.HumidityPercent+"%");
             if (r.PrecipitationMm is { } rain) rows.Add(H(Loc.T("weather.rain")) + ": " + rain.ToString("0.0", culture) + " mm");
             if (r.CloudPercent is { } cloud) rows.Add(H(Loc.T("weather.cloud")) + ": " + cloud + "%");
             if (r.PressureHpa is { } pressure) rows.Add(H(Loc.T("weather.pressure")) + ": " + pressure.ToString("0", culture) + " hPa");

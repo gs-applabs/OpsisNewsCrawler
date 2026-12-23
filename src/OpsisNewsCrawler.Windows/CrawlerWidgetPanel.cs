@@ -80,7 +80,8 @@ public sealed class CrawlerWidgetPanel : UserControl
         Theme.Changed += ApplyTheme;
         Theme.HostAccentChanged += ApplyTheme;
         if (kind is "news" or "breaking") host.NewsWidgetUpdated += RequestRefresh;
-        if (kind == "markets") host.QuotesUpdated += RequestRefresh;
+        if(kind=="markets")host.QuotesUpdated+=RequestRefresh;
+        if(kind=="weather")host.WeatherUpdated+=RequestRefresh;
         Loc.Changed += RefreshSafe;
         if (kind == "history") PluginFeeds.Changed += RequestRefresh;
         timer.Tick += (_, _) =>
@@ -523,7 +524,8 @@ public sealed class CrawlerWidgetPanel : UserControl
             Theme.Changed -= ApplyTheme;
             Theme.HostAccentChanged -= ApplyTheme;
             if (kind is "news" or "breaking") host.NewsWidgetUpdated -= RequestRefresh;
-            if (kind == "markets") host.QuotesUpdated -= RequestRefresh;
+            if(kind=="markets")host.QuotesUpdated-=RequestRefresh;
+            if(kind=="weather")host.WeatherUpdated-=RequestRefresh;
             Loc.Changed -= RefreshSafe;
             if (kind == "history") PluginFeeds.Changed -= RequestRefresh;
             ClearGallery();

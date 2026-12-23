@@ -120,7 +120,8 @@ agios-nikolaos|Άγιος Νικόλαος|Agios Nikolaos|35.1900|25.7160
     public static string[] DefaultSelection => new[] { "athens", "thessaloniki", "patras", "heraklion" };
 }
 
-/// <summary>What the weather is like right now in one city.</summary>
+/// <summary>Current city weather. HumidityPercent and WindFromDegrees use -1
+/// for unavailable fields; zero is a measurement, not a missing value.</summary>
 public sealed record WeatherReading(string CityId, double TemperatureC, int HumidityPercent, double WindKmh, int WindFromDegrees, int Code, bool IsDay, DateTimeOffset At,
     double? FeelsLikeC = null, double? PrecipitationMm = null, int? CloudPercent = null, double? PressureHpa = null, double? GustsKmh = null, string? Source = null);
 
@@ -179,12 +180,12 @@ public static class WeatherInfo
             switch (id)
             {
                 case "wind":
-                    parts.Add(Loc.T("weather.wind") + " " + w.WindKmh.ToString("0", culture) + " km/h " + Loc.T(CompassKeys[CompassIndex(w.WindFromDegrees)]));
+                    parts.Add(Loc.T("weather.wind") + " " + w.WindKmh.ToString("0", culture) + " km/h" + (w.WindFromDegrees>=0?" "+Loc.T(CompassKeys[CompassIndex(w.WindFromDegrees)]):""));
                     break;
                 case "gusts" when w.GustsKmh is { } gusts:
                     parts.Add(Loc.T("weather.gusts") + " " + gusts.ToString("0", culture) + " km/h");
                     break;
-                case "humidity":
+                case "humidity" when w.HumidityPercent>=0:
                     parts.Add(Loc.T("weather.humidity") + " " + w.HumidityPercent + "%");
                     break;
                 case "feels" when w.FeelsLikeC is { } feels:
@@ -241,21 +242,7 @@ public sealed class WeatherService
         {
             using var limit = QuoteHttp.Limit(ct, 20);
             var json = await http.GetStringAsync(url, limit.Token).ConfigureAwait(false);
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            // One place: an object; several places: an array of objects in the order asked.
-            var nodes = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToList() : new List<JsonElement> { root };
-            for (var i = 0; i < nodes.Count && i < cities.Count; i++)
-            {
-                if (!nodes[i].TryGetProperty("current", out var cur)) continue;
-                double D(string n) => cur.GetProperty(n).GetDouble();
-                double? O(string n) => cur.TryGetProperty(n, out var e) && e.ValueKind == JsonValueKind.Number ? e.GetDouble() : null;
-                if (!cur.TryGetProperty("time", out var t) || t.ValueKind != JsonValueKind.String ||
-                    !TryParseUtcObservation(t.GetString(), out var at)) continue;
-                results.Add(new WeatherReading(cities[i].Id, D("temperature_2m"), (int)Math.Round(D("relative_humidity_2m")), D("wind_speed_10m"),
-                    (int)Math.Round(D("wind_direction_10m")), (int)D("weather_code"), cur.GetProperty("is_day").GetInt32() == 1, at,
-                    O("apparent_temperature"), O("precipitation"), O("cloud_cover") is { } cloud ? (int)Math.Round(cloud) : null, O("pressure_msl"), O("wind_gusts_10m"), "Open-Meteo"));
-            }
+            results.AddRange(ParseOpenMeteo(json,cities,DateTimeOffset.UtcNow));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -286,6 +273,48 @@ public sealed class WeatherService
         lastKey = key;
         lastFetch = DateTimeOffset.UtcNow;
         return results;
+    }
+
+    /// <summary>Validate positional multi-city response and every node. Grid
+    /// coordinates may differ slightly; a wrong/short response is not relabelled.</summary>
+    internal static IReadOnlyList<WeatherReading> ParseOpenMeteo(string json,IReadOnlyList<GreekCity> cities,DateTimeOffset now)
+    {
+        if(cities.Count==0)return Array.Empty<WeatherReading>();
+        try
+        {
+            using var doc=JsonDocument.Parse(json);
+            var root=doc.RootElement;
+            var nodes=root.ValueKind==JsonValueKind.Array?root.EnumerateArray().ToArray():
+                root.ValueKind==JsonValueKind.Object?new[]{root}:Array.Empty<JsonElement>();
+            if(nodes.Length!=cities.Count)return Array.Empty<WeatherReading>();
+            static double? Number(JsonElement node,string key,double min,double max)=>
+                node.ValueKind==JsonValueKind.Object&&node.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Number&&
+                v.TryGetDouble(out var n)&&double.IsFinite(n)&&n>=min&&n<=max?n:null;
+            var result=new List<WeatherReading>();
+            for(int i=0;i<nodes.Length;i++)
+            {
+                var node=nodes[i];var city=cities[i];
+                if(Number(node,"latitude",-90,90) is not { } lat||Number(node,"longitude",-180,180) is not { } lon||
+                    Math.Abs(lat-city.Lat)>0.25||Math.Abs(lon-city.Lon)>0.25||
+                    !node.TryGetProperty("current",out var cur)||cur.ValueKind!=JsonValueKind.Object)continue;
+                if(Number(cur,"temperature_2m",-100,70) is not { } temp||
+                    Number(cur,"wind_speed_10m",0,400) is not { } wind||
+                    Number(cur,"weather_code",0,99) is not { } code||code!=Math.Truncate(code)||
+                    !cur.TryGetProperty("time",out var t)||t.ValueKind!=JsonValueKind.String||
+                    !TryParseUtcObservation(t.GetString(),out var at))continue;
+                int OptionalInt(string key,int max)=>Number(cur,key,0,max) is { } value?(int)Math.Round(value):-1;
+                var day=Number(cur,"is_day",0,1);
+                var reading=new WeatherReading(city.Id,temp,OptionalInt("relative_humidity_2m",100),wind,
+                    OptionalInt("wind_direction_10m",360),(int)code,
+                    day is 0 or 1?day==1:SunPosition.IsDay(at.UtcDateTime,city.Lat,city.Lon),at,
+                    Number(cur,"apparent_temperature",-120,100),Number(cur,"precipitation",0,500),
+                    Number(cur,"cloud_cover",0,100) is { } cloud?(int)Math.Round(cloud):null,
+                    Number(cur,"pressure_msl",800,1200),Number(cur,"wind_gusts_10m",0,500),"Open-Meteo");
+                if(HostWeatherFreshness.IsCurrent(reading,now))result.Add(reading);
+            }
+            return result;
+        }
+        catch(JsonException){return Array.Empty<WeatherReading>();}
     }
 
     /// <summary>Only a complete, still-current snapshot may bypass provider refresh.</summary>

@@ -72,7 +72,7 @@ public static class WeatherAlerts
     public static List<WeatherAlert>? ParseAndEvaluate(string json) => ParseAndEvaluate(json, null);
 
     // Keep deterministic fixture parsing available; live data must additionally cover the actual forecast horizon.
-    public static List<WeatherAlert>? ParseAndEvaluate(string json, DateTimeOffset? now)
+    public static List<WeatherAlert>? ParseAndEvaluate(string json, DateTimeOffset? now,bool requireCompleteHorizon=false)
     {
         try
         {
@@ -98,7 +98,9 @@ public static class WeatherAlerts
                 if (times.Count > 0 && timestamp <= times[^1]) return null;
                 times.Add(timestamp);
             }
-            if (times.Count == 0) return null;
+            if(times.Count==0)return null;
+            if(requireCompleteHorizon&&(times.Count!=12||times.Zip(times.Skip(1)).Any(p=>p.Second-p.First!=TimeSpan.FromHours(1))))
+                return null;
             if (now is { } current &&
                 (times[0] < current.AddHours(-1) || times[0] > current.AddHours(1) ||
                  times[^1] > current.AddHours(12) || times[^1] < current)) return null;
@@ -118,6 +120,11 @@ public static class WeatherAlerts
             // A completely missing observation category is not a valid all-clear forecast.
             if (!temperature.Any(double.IsFinite) || !precipitation.Any(d => double.IsFinite(d) && d >= 0) ||
                 !gusts.Any(d => double.IsFinite(d) && d >= 0) || !rawCodes.Any(d => d >= 0 && d <= 99 && d == Math.Truncate(d))) return null;
+            // A partial series cannot establish that an existing warning ended.
+            if(requireCompleteHorizon&&(temperature.Any(t=>!double.IsFinite(t)||t is <-100 or >70)||
+                precipitation.Any(t=>!double.IsFinite(t)||t is <0 or >500)||
+                gusts.Any(t=>!double.IsFinite(t)||t is <0 or >500)||
+                rawCodes.Any(t=>!double.IsFinite(t)||t is <0 or >99||t!=Math.Truncate(t))))return null;
             var codes = rawCodes.Select(d => d >= 0 && d <= 99 && d == Math.Truncate(d) ? (int)d : 0).ToList();
             return Evaluate(times, temperature, precipitation, gusts, codes);
         }
@@ -138,12 +145,13 @@ public sealed class WeatherAlertService
     {
         var url = "https://api.open-meteo.com/v1/forecast?latitude=" + city.Lat.ToString("0.####", CultureInfo.InvariantCulture) +
                   "&longitude=" + city.Lon.ToString("0.####", CultureInfo.InvariantCulture) +
-                  "&hourly=temperature_2m,precipitation,wind_gusts_10m,weather_code&forecast_hours=12&wind_speed_unit=kmh&timezone=auto";
+                  "&hourly=temperature_2m,precipitation,wind_gusts_10m,weather_code&forecast_hours=12&wind_speed_unit=kmh&timezone=GMT";
         try
         {
             using var limit = QuoteHttp.Limit(ct, 20);
             var json = await http.GetStringAsync(url, limit.Token).ConfigureAwait(false);
-            return WeatherAlerts.ParseAndEvaluate(json, DateTimeOffset.UtcNow);
+            ct.ThrowIfCancellationRequested();
+            return WeatherAlerts.ParseAndEvaluate(json,DateTimeOffset.UtcNow,requireCompleteHorizon:true);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException or FormatException)
         {

@@ -128,4 +128,19 @@ public sealed class HostWeatherFreshnessTests
         Assert.Equal(0, HostWeatherFreshness.DisplayState(reading, false, Now.AddMinutes(121)));
         Assert.Equal(2, HostWeatherFreshness.DisplayState(reading with { Source = "MET Norway" }, false, Now.AddMinutes(45)));
     }
+
+    [Fact]
+    public void OpenMeteoRejectsWrongCityRowsAndDoesNotInventOptionalMeasurements()
+    {
+        var a=GreekCities.Find("athens")!;var p=GreekCities.Find("patras")!;
+        object Node(GreekCity city,double code=1)=>new{latitude=city.Lat,longitude=city.Lon,current=new{
+            time=Now.ToString("yyyy-MM-ddTHH:mm"),temperature_2m=20,wind_speed_10m=12,weather_code=code}};
+        string Json(params object[] rows)=>System.Text.Json.JsonSerializer.Serialize(rows);
+        Assert.Empty(WeatherService.ParseOpenMeteo(Json(Node(p),Node(a)),new[]{a,p},Now));
+        Assert.Empty(WeatherService.ParseOpenMeteo(Json(Node(a)),new[]{a,p},Now));
+        var result=WeatherService.ParseOpenMeteo(Json(Node(a),Node(p,1.5)),new[]{a,p},Now);
+        var reading=Assert.Single(result);
+        Assert.Equal("athens",reading.CityId);Assert.Equal(-1,reading.HumidityPercent);Assert.Equal(-1,reading.WindFromDegrees);
+        Assert.Null(reading.PrecipitationMm);
+    }
 }

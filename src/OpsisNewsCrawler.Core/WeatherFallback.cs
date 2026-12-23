@@ -97,17 +97,23 @@ public sealed class MetNoWeather
             var data = pick.Value.GetProperty("data");
             var d = data.GetProperty("instant").GetProperty("details");
             double? N(string n) => d.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
-            if (N("air_temperature") is not { } temp) return null;
-            var symbol = ""; double precip = 0;
+            if(N("air_temperature") is not { } temp||!double.IsFinite(temp)||temp is <-100 or >70||
+                N("wind_speed") is not { } wind||!double.IsFinite(wind)||wind is <0 or >111.111111)return null;
+            var symbol="";double? precip=null;
             if (data.TryGetProperty("next_1_hours", out var n1))
             {
                 if (n1.TryGetProperty("summary", out var s) && s.TryGetProperty("symbol_code", out var sc)) symbol = sc.GetString() ?? "";
                 if (n1.TryGetProperty("details", out var nd) && nd.TryGetProperty("precipitation_amount", out var pa) && pa.ValueKind == JsonValueKind.Number) precip = pa.GetDouble();
             }
-            var cloud = N("cloud_area_fraction");
-            return new WeatherReading(city.Id, temp, (int)Math.Round(N("relative_humidity") ?? 0), (N("wind_speed") ?? 0) * 3.6, (int)Math.Round(N("wind_from_direction") ?? 0),
-                WmoFromSymbol(symbol, cloud), SunPosition.IsDay(pickTime.UtcDateTime, city.Lat, city.Lon), pickTime, null, precip, cloud is { } c ? (int)Math.Round(c) : null,
-                N("air_pressure_at_sea_level"), N("wind_speed_of_gust") is { } g ? g * 3.6 : null, "MET Norway");
+            double? Range(double? v,double min,double max)=>v is { } value&&double.IsFinite(value)&&value>=min&&value<=max?value:null;
+            var cloud=Range(N("cloud_area_fraction"),0,100);
+            if(string.IsNullOrWhiteSpace(symbol)&&cloud is null)return null;
+            return new WeatherReading(city.Id,temp,
+                Range(N("relative_humidity"),0,100) is { } hum?(int)Math.Round(hum):-1,wind*3.6,
+                Range(N("wind_from_direction"),0,360) is { } dir?(int)Math.Round(dir):-1,
+                WmoFromSymbol(symbol,cloud),SunPosition.IsDay(pickTime.UtcDateTime,city.Lat,city.Lon),pickTime,null,
+                Range(precip,0,500),cloud is { } c?(int)Math.Round(c):null,
+                Range(N("air_pressure_at_sea_level"),800,1200),Range(N("wind_speed_of_gust"),0,138.888888) is { } g?g*3.6:null,"MET Norway");
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
     }

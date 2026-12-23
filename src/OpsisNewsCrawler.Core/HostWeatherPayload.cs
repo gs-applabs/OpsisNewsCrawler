@@ -31,10 +31,12 @@ public static class HostWeatherPayload
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at))
                 return null;
             var humidity = TryNumber(root, "humidity", out var hum) && hum is >= 0 and <= 100
-                ? (int)Math.Round(hum) : 0;
+                ? (int)Math.Round(hum) : -1;
             var dir = TryNumber(root, "windDir", out var dirVal) && dirVal is >= 0 and <= 360
-                ? (int)Math.Round(dirVal) : 0;
-            var day = root.TryGetProperty("isDay", out var d) && d.ValueKind == JsonValueKind.True;
+                ? (int)Math.Round(dirVal) : -1;
+            var day=root.TryGetProperty("isDay",out var d)&&d.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ?d.ValueKind==JsonValueKind.True
+                :GreekCities.Find(cityId) is { } city&&SunPosition.IsDay(at.UtcDateTime,city.Lat,city.Lon);
             string? source = root.TryGetProperty("source", out var s) && s.ValueKind == JsonValueKind.String
                 ? s.GetString() : "Opsis WeatherHub";
             if (source?.Length > 64) source = source[..64];
