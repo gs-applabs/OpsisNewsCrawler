@@ -56,6 +56,44 @@ public sealed class Forms029Tests
         Assert.True(compare.Controls.Count >= 3);
     });
     [Fact]
+    public void EvidenceSplitControlRequiresSubsetAndUsesActualSelectionInRtl() => OnSta(() =>
+    {
+        var previous=Loc.Language;
+        try
+        {
+            Loc.SetLanguage("ar");
+            var now=DateTimeOffset.UtcNow;
+            var reports=new[]{
+                new NewsItem("First report","https://example.org/a","A",now),
+                new NewsItem("Second report","https://example.net/b","B",now.AddMinutes(-1))
+            };
+            var cluster=new StoryCluster(reports[0].Url,reports[0].Title,now,reports,2);
+            IReadOnlyList<NewsItem>? selected=null;
+            using var form=new P3EvidenceForm(cluster,rows=>{selected=rows;return true;})
+                {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(-4000,0)};
+            form.Show();Application.DoEvents();
+            var list=Assert.IsType<ListView>(Assert.Single(form.Controls.Find("story-evidence-reports",true)));
+            var button=Assert.Single(form.Controls.Find("story-evidence-split",true));
+            Assert.True(form.RightToLeftLayout);
+            Assert.True(list.RightToLeftLayout);
+            Assert.Equal(Loc.T("storyR5.split"),button.Text);
+            Assert.False(button.Enabled);
+            list.Items[0].Selected=true;Application.DoEvents();
+            Assert.True(button.Enabled);
+            list.Items[1].Selected=true;Application.DoEvents();
+            Assert.False(button.Enabled);
+            list.Items[0].Selected=false;Application.DoEvents();
+            Assert.True(button.Enabled);
+            typeof(Control).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(button,new object[]{EventArgs.Empty});
+            Assert.NotNull(selected);
+            Assert.Equal(reports[1],Assert.Single(selected!));
+            form.Close();
+        }
+        finally {Loc.SetLanguage(previous);}
+    });
+
+    [Fact]
     public void YahooSearchCancelsOnQueryChangeAndDiscardsOldResult() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-yahoo-ui-" + Guid.NewGuid().ToString("N"));

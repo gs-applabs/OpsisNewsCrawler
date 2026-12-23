@@ -74,6 +74,11 @@ public sealed class P2FeaturesTests
         Assert.Equal(StoryGrouping.ReportId(a),StoryGrouping.ReportId(a with {Url="https://EXAMPLE.org/News#section"}));
         Assert.Equal(2,StoryExplorer.Cluster(new[]{a,b}).Count);
         Assert.Single(StoryExplorer.Cluster(new[]{a,a}));
+        var datedA=a with {PublishedAt=Day};
+        var datedB=b with {PublishedAt=Day.AddMinutes(-1)};
+        var group=Assert.Single(StoryExplorer.Cluster(new[]{datedA,datedB}));
+        Assert.Equal(2,StoryAnalysis.Timeline(group).Count);
+        Assert.Equal(2,FactCheckSupport.Review(group).Links.Count);
         Assert.Empty(StoryGrouping.Normalize(new Dictionary<string,string>{{"invalid","invalid"}}));
     }
 

@@ -54,6 +54,9 @@ public sealed class AnalyticsForm : Form
         MinimumSize = new Size(720, 460);
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleMode = AutoScaleMode.Dpi;
+        RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
+        RightToLeftLayout = Loc.IsRtl;
+        lines.RightToLeftLayout = Loc.IsRtl;
         views.SetItems(new[]
         {
             Loc.T("analyticsR5.people"), Loc.T("analyticsR5.relations"), Loc.T("analyticsR5.coverage"),

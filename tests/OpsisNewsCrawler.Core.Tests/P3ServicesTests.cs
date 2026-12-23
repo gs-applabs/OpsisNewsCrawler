@@ -80,5 +80,6 @@ public sealed class P3ServicesTests
         var review = FactCheckSupport.Review(cluster);
         Assert.Equal("External", Assert.Single(review.Reports).Title);
         Assert.Equal("https://example.org/story", Assert.Single(review.Links));
+        Assert.Equal(1,review.PublisherGroups);
     }
 }

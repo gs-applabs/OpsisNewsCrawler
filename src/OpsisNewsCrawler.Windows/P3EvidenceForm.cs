@@ -10,7 +10,7 @@ public sealed class P3EvidenceForm : Form
     private readonly ListView reportList=new()
     {
         Dock=DockStyle.Fill,FullRowSelect=true,MultiSelect=true,View=View.Details,
-        AccessibleName=Loc.T("storyR5.compare")
+        Name="story-evidence-reports",AccessibleName=Loc.T("storyR5.compare")
     };
     private readonly IReadOnlyList<NewsItem> reports;
     private readonly TableLayoutPanel details=new() { Dock=DockStyle.Bottom,Height=150,ColumnCount=2,RowCount=1 };
@@ -27,6 +27,9 @@ public sealed class P3EvidenceForm : Form
         StartPosition=FormStartPosition.CenterParent;
         Size=new Size(920,570); MinimumSize=new Size(630,380);
         Font=new Font("Segoe UI",9.5f); AutoScaleMode=AutoScaleMode.Dpi;
+        RightToLeft=Loc.IsRtl?RightToLeft.Yes:RightToLeft.No;
+        RightToLeftLayout=Loc.IsRtl;
+        reportList.RightToLeftLayout=Loc.IsRtl;
         var header=new Label {Dock=DockStyle.Top,Height=72,AutoEllipsis=true,
             Text=cluster.Headline+"\n"+
                  Loc.T("storyR5.evidenceCaution",review.PublisherGroups)};
@@ -48,8 +51,9 @@ public sealed class P3EvidenceForm : Form
         Controls.Add(reportList);Controls.Add(details);
         if(splitReports is not null)
         {
-            var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=48,AutoScroll=true,WrapContents=false};
-            var split=new FlatButton {Text=Loc.T("storyR5.split"),AutoSize=true,Enabled=false};
+            var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=Math.Max(48,Font.Height*3),AutoScroll=true,WrapContents=false};
+            var split=new FlatButton {Name="story-evidence-split",Text=Loc.T("storyR5.split"),Enabled=false};
+            split.Width=Math.Max(180,TextRenderer.MeasureText(split.Text,split.Font).Width+32);
             split.AccessibleName=split.Text;
             reportList.SelectedIndexChanged+=(_,_)=>split.Enabled=reportList.SelectedIndices.Count>0 &&
                 reportList.SelectedIndices.Count<cluster.Reports.Count;

@@ -85,6 +85,9 @@ public sealed class P2InsightsForm : Form
         MinimumSize=new Size(720,460);
         Font=new Font("Segoe UI",9.5f);
         AutoScaleMode=AutoScaleMode.Dpi;
+        RightToLeft=Loc.IsRtl?RightToLeft.Yes:RightToLeft.No;
+        RightToLeftLayout=Loc.IsRtl;
+        lines.RightToLeftLayout=Loc.IsRtl;
         lines.Columns.Add(Loc.T("intelR5.event"),690);
         lines.Columns.Add(Loc.T("intelR5.source"),290);
         lines.AccessibleRole=AccessibleRole.List;
@@ -157,9 +160,11 @@ public sealed class P2InsightsForm : Form
         evidence.Click+=(_,_)=>CompareSelectedStory();
         mergeStories.Text=Loc.T("storyR5.merge");
         mergeStories.AccessibleName=mergeStories.Text;
+        mergeStories.Width=Math.Max(180,TextRenderer.MeasureText(mergeStories.Text,mergeStories.Font).Width+32);
         mergeStories.Click+=(_,_)=>MergeSelectedStories();
         resetStories.Text=Loc.T("storyR5.reset");
         resetStories.AccessibleName=resetStories.Text;
+        resetStories.Width=Math.Max(180,TextRenderer.MeasureText(resetStories.Text,resetStories.Font).Width+32);
         resetStories.Click+=(_,_)=>ResetSelectedStories();
         newTransaction.Text=Loc.T("intelR5.addTrade");
         newTransaction.Click+=(_,_)=>AddTransaction();
@@ -422,7 +427,7 @@ public sealed class P2InsightsForm : Form
 
     private void ShowStoryTimeline()
     {
-        var index=lines.SelectedIndices.Count>0?lines.SelectedIndices[0]:-1;
+        var index=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
         if(index<0 || index>=displayedClusters.Count){summary.Text=Loc.T("intelDetail.selectCluster");return;}
         var entries=StoryAnalysis.Timeline(displayedClusters[index]).Take(30)
             .Select(t=>$"{t.At.ToLocalTime():dd/MM HH:mm}  {t.Source}  —  {t.Title}");
@@ -496,7 +501,7 @@ public sealed class P2InsightsForm : Form
 
     private void CompareSelectedStory()
     {
-        var index=lines.SelectedIndices.Count>0?lines.SelectedIndices[0]:-1;
+        var index=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
         if(index<0||index>=visible.Count||views.SelectedIndex!=1)return;
         if(index>=displayedClusters.Count)return;
         var cluster=displayedClusters[index];

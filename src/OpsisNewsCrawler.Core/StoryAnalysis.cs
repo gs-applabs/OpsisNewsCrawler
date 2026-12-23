@@ -21,7 +21,7 @@ public static class StoryAnalysis
     {
         ArgumentNullException.ThrowIfNull(cluster);
         return cluster.Reports.Where(r => r.PublishedAt > DateTimeOffset.MinValue.AddYears(1))
-            .GroupBy(r => string.IsNullOrWhiteSpace(r.Url) ? r.Source + "|" + r.Title : r.Url, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(StoryGrouping.ReportId, StringComparer.Ordinal)
             .Select(g => g.OrderBy(r => r.PublishedAt).First())
             .OrderBy(r => r.PublishedAt).ThenBy(r => r.Source, StringComparer.OrdinalIgnoreCase)
             .Select(r => new StoryTimelineEntry(r.PublishedAt, r.Source, r.Title, r.Url)).ToArray();
