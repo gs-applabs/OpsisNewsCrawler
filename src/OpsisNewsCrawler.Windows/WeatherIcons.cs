@@ -24,7 +24,13 @@ internal static class WeatherIcons
 
         var cloud = darkSurface ? Color.FromArgb(208, 214, 224) : Color.FromArgb(120, 132, 150);
         var darkCloud = darkSurface ? Color.FromArgb(150, 158, 172) : Color.FromArgb(88, 98, 114);
-        switch (kind)
+        // Runtime unknown state must not draw a real sun/cloud condition.
+        if (icon == LiveIconState.UnavailableWeather)
+        {
+            using var unknown = new Pen(cloud, 9f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawLine(unknown, 25, 50, 75, 50);
+        }
+        else switch (kind)
         {
             case WeatherKind.Clear:
                 if (night) Moon(g, 50, 50, 30); else Sun(g, 50, 50, 21);

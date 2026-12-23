@@ -105,4 +105,27 @@ public sealed class HostWeatherFreshnessTests
         Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a with { At = now.AddMinutes(-31) } }, now.AddMinutes(-1), now));
         Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a }, now.AddMinutes(-10), now));
     }
+
+    [Fact]
+    public void LiveIconRejectsAnotherCityRetainedAndExpiredReadings()
+    {
+        var a = Reading("athens", 20, Now.AddMinutes(-5));
+        var p = Reading("patras", 25, Now);
+        Assert.Equal(a, HostWeatherFreshness.ForLiveIcon("ATHENS", new[] { p, a }, Array.Empty<string>(), Now));
+        Assert.Null(HostWeatherFreshness.ForLiveIcon("athens", new[] { p }, Array.Empty<string>(), Now));
+        Assert.Null(HostWeatherFreshness.ForLiveIcon("athens", new[] { a }, new[] { "ATHENS" }, Now));
+        Assert.Null(HostWeatherFreshness.ForLiveIcon("athens", new[] { a }, Array.Empty<string>(), Now.AddMinutes(31)));
+        Assert.Null(HostWeatherFreshness.ForLiveIcon(null, new[] { a }, Array.Empty<string>(), Now));
+    }
+
+    [Fact]
+    public void PresentationAgesWithoutAnyProviderReply()
+    {
+        var reading = Reading("athens", 20, Now);
+        Assert.Equal(2, HostWeatherFreshness.DisplayState(reading, false, Now));
+        Assert.Equal(1, HostWeatherFreshness.DisplayState(reading, true, Now));
+        Assert.Equal(1, HostWeatherFreshness.DisplayState(reading, false, Now.AddMinutes(31)));
+        Assert.Equal(0, HostWeatherFreshness.DisplayState(reading, false, Now.AddMinutes(121)));
+        Assert.Equal(2, HostWeatherFreshness.DisplayState(reading with { Source = "MET Norway" }, false, Now.AddMinutes(45)));
+    }
 }

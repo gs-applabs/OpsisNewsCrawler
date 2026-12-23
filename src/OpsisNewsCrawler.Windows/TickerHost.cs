@@ -660,6 +660,7 @@ public sealed partial class TickerHost : IDisposable
         EvaluatePerformance();                      // the setting "Performance" may have changed
         ApplyRefreshIntervals();
         PushAll();
+        UpdateLiveIcon();
         if (started)
         {
             ReconcileDemand();
@@ -947,6 +948,7 @@ public sealed partial class TickerHost : IDisposable
         RunMaintenance("performance", EvaluatePerformance);
         RunMaintenance("family feed", () => FamilyFeedBridge.Sync());
         RunMaintenance("weather warning expiry", ClearObsoleteWeatherWarning);
+        RunMaintenance("weather presentation age", ReconcileWeatherPresentationAge);
     }
 
     private static void RunMaintenance(string operation, Action action)
@@ -959,6 +961,7 @@ public sealed partial class TickerHost : IDisposable
     {
         // Restore current content before the first visible frame, including after hidden settings imports.
         PushAll();
+        UpdateLiveIcon();
         Window.StartTicker();
         SecondWindow?.StartTicker();
         foreach (var extra in ExtraWindows) extra.StartTicker();
@@ -1041,6 +1044,7 @@ public sealed partial class TickerHost : IDisposable
         // A stopped host can still have windows opened through settings.
         // Cleanup is idempotent and must close those as well.
         started = false;
+        UpdateLiveIcon();
         CloseStandaloneWidgets();
         StopActivityTimeline();
         CancelResumeRefresh();

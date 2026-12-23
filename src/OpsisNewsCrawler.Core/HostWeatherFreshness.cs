@@ -56,6 +56,22 @@ public static class HostWeatherFreshness
         return result;
     }
 
+    /// <summary>The animated icon is explicitly for the first configured city.
+    /// No substitution of another city, cached failed refresh, or obsolete measurement.</summary>
+    public static WeatherReading? ForLiveIcon(string? firstCity, IEnumerable<WeatherReading> readings,
+        IEnumerable<string> retainedCities, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(firstCity) ||
+            retainedCities.Contains(firstCity, StringComparer.OrdinalIgnoreCase)) return null;
+        return readings.Where(r => string.Equals(r.CityId, firstCity, StringComparison.OrdinalIgnoreCase) &&
+            IsCurrent(r, now)).OrderByDescending(r => r.At).FirstOrDefault();
+    }
+
+    /// <summary>Presentation state for existing bars: 0 unavailable, 1 retained, 2 current.
+    /// No network or timestamp replacement. Used for minute-level age transitions.</summary>
+    public static int DisplayState(WeatherReading reading, bool retained, DateTimeOffset now)
+        => !IsFresh(reading, now, TimeSpan.FromHours(2)) ? 0 : retained || !IsCurrent(reading, now) ? 1 : 2;
+
     /// <summary>Previous data is display-only, not an all-clear or fresh report.</summary>
     public static bool IsRetainedOnly(WeatherReading reading, DateTimeOffset now, TimeSpan? liveAge = null) =>
         !(liveAge is { } age ? IsFresh(reading, now, age) : IsCurrent(reading, now));

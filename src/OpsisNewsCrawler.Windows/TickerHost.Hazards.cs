@@ -91,16 +91,20 @@ public sealed partial class TickerHost
     private void UpdateLiveIcon()
     {
         if (disposed) return;
-        var icon = LiveIconState.WeatherIcon;
+        var icon = LiveIconState.UnavailableWeather;
         var tip = new List<string>();
         var first = Config.WeatherCities.FirstOrDefault();
-        var reading = weatherReadings.FirstOrDefault(r => string.Equals(r.CityId, first, StringComparison.OrdinalIgnoreCase)) ?? weatherReadings.FirstOrDefault();
+        var reading = started && Config.WeatherInIcon
+            ? HostWeatherFreshness.ForLiveIcon(first, weatherReadings, retainedWeatherCities, DateTimeOffset.UtcNow)
+            : null;
         if (reading is not null)
         {
             icon = (int)WeatherInfo.KindOf(reading.Code) + (reading.IsDay ? 0 : 10);
             var city = GreekCities.Find(reading.CityId);
-            tip.Add((city is null ? "" : (Loc.IsGreek ? city.NameEl : city.NameEn) + " ") + reading.TemperatureC.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("el-GR")) + " °C");
+            tip.Add((city is null ? "" : (Loc.IsGreek ? city.NameEl : city.NameEn) + " ") + reading.TemperatureC.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " °C · " + reading.At.ToLocalTime().ToString("dd/MM HH:mm"));
         }
+        else if (started && Config.WeatherInIcon)
+            tip.Add(Loc.T(string.IsNullOrWhiteSpace(first) ? "ph.noCities" : "ph.weatherUnavailable"));
         var level = 0;
         if (Config.HazardInIcon)
         {

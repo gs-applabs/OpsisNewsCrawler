@@ -6,7 +6,10 @@ namespace OpsisNewsCrawler.Windows;
 /// </summary>
 public static class LiveIconState
 {
-    private static int weatherIcon = 1;   // WeatherKind, +10 at night; 1 = partly cloudy until the first reading arrives
+    public const int UnavailableWeather = -1;
+    // The static brand artwork keeps its original default until a runtime host
+    // publishes an explicit observation or unavailable state.
+    private static int weatherIcon = 1;
     private static int hazardLevel;
     private static string tip = "";
 
@@ -24,7 +27,7 @@ public static class LiveIconState
 
     public static void Set(int weatherIcon, int hazardLevel, string tip)
     {
-        weatherIcon = Math.Clamp(weatherIcon, 0, 19);
+        weatherIcon = Math.Clamp(weatherIcon, UnavailableWeather, 19);
         hazardLevel = Math.Clamp(hazardLevel, 0, 3);
         var changed = weatherIcon != LiveIconState.weatherIcon || hazardLevel != LiveIconState.hazardLevel;
         LiveIconState.weatherIcon = weatherIcon;

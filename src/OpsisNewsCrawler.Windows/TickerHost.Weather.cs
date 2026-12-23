@@ -209,6 +209,25 @@ public sealed partial class TickerHost
     private bool weatherFailed;
     private HashSet<string> retainedWeatherCities = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset? weatherDataAt;
+    private string weatherPresentationAge = "";
+
+    // The existing one-minute maintenance tick checks only local state.
+    // Rebuild visible rows solely when current/retained/unavailable changes.
+    private string WeatherPresentationAge(DateTimeOffset now) =>
+        string.Join("|", weatherReadings.Where(r => Config.WeatherCities.Contains(r.CityId, StringComparer.OrdinalIgnoreCase))
+            .OrderBy(r => r.CityId, StringComparer.OrdinalIgnoreCase)
+            .Select(r => r.CityId + ":" + HostWeatherFreshness.DisplayState(r, retainedWeatherCities.Contains(r.CityId), now)));
+
+    private void ReconcileWeatherPresentationAge()
+    {
+        UpdateLiveIcon();
+        if (!NeedsWeatherForBars) return;
+        var signature = WeatherPresentationAge(DateTimeOffset.UtcNow);
+        if (string.Equals(signature, weatherPresentationAge, StringComparison.Ordinal)) return;
+        weatherPresentationAge = signature;
+        PushAll();
+        UpdateMiniWeather();
+    }
     private TickerWindow? miniWeather;
     private readonly TickerState miniState = new();
 
@@ -271,6 +290,7 @@ public sealed partial class TickerHost
                 weatherFailed = failed;
                 weatherReadings = readings;
                 retainedWeatherCities = missingFresh.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                weatherPresentationAge = WeatherPresentationAge(now);
                 if (fresh.Count > 0)
                     weatherDataAt = fresh.Max(r => r.At);
                 if (!failed && fresh.Count > 0 && shared.Count == 0)
@@ -297,6 +317,7 @@ public sealed partial class TickerHost
                 hasWeather = true;
                 weatherFailed = true;
                 retainedWeatherCities = weatherReadings.Select(r => r.CityId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                weatherPresentationAge = WeatherPresentationAge(DateTimeOffset.UtcNow);
                 PushAll();
                 UpdateMiniWeather();
                 UpdateLiveIcon();
