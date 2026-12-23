@@ -217,7 +217,7 @@ public sealed class AnalyticsForm : Form
                 case View.Trend:
                     trend = NewsAnalytics.Trend(news, box.Value, DateTimeOffset.Now);
                     foreach (var t in trend)
-                        Add(t.Start.ToLocalTime().ToString("dd/MM HH:mm"), new string('■', Math.Min(40, t.Reports)) + $"  {t.Reports} / {t.Publishers}");
+                        Add(t.Start.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), Loc.T("intelDetail.reports", t.Reports, t.Publishers, ""));
                     note.Text = string.IsNullOrWhiteSpace(box.Value)
                         ? Loc.T("analyticsDetail.termPrompt")
                         : Loc.T("analyticsDetail.termCounts");
@@ -389,7 +389,11 @@ public sealed class AnalyticsForm : Form
     private void RefreshMarketPresentation()
     {
         if (IsDisposed || Disposing || !Visible || drawing != View.Heatmap) return;
-        if (InvokeRequired) { if (IsHandleCreated) BeginInvoke(new Action(RefreshMarketPresentation)); return; }
+        if (InvokeRequired)
+        {
+            if (IsHandleCreated) try { BeginInvoke(new Action(RefreshMarketPresentation)); } catch (InvalidOperationException) { }
+            return;
+        }
         Reload();
     }
 
@@ -440,78 +444,137 @@ public sealed class AnalyticsForm : Form
     private void PaintMap(Graphics g)
     {
         var area = canvas.ClientRectangle;
-        if (area.Width < 40 || area.Height < 40) return;
-        var counts = places.GroupBy(p => p.ContinentKey).ToDictionary(x => x.Key, x => x.Sum(p => p.Reports), StringComparer.OrdinalIgnoreCase);
+        if (area.Width < 80 || area.Height < 70) return;
+        var hc = SystemInformation.HighContrast;
+        var counts = places.GroupBy(p => p.ContinentKey)
+            .ToDictionary(x => x.Key, x => x.Sum(p => p.Reports), StringComparer.OrdinalIgnoreCase);
         var most = Math.Max(1, counts.Values.DefaultIfEmpty(0).Max());
-        var scale = Math.Min((area.Width - 16) / 360f, (area.Height - 16) / 180f);
-        var left = (area.Width - 360 * scale) / 2;
-        var top = (area.Height - 180 * scale) / 2;
+        var continents = Continents.Order.ToArray();
+        int columns = Math.Clamp(area.Width / Math.Max(150, Font.Height * 8), 1, Math.Max(1, continents.Length));
+        int rowHeight = Font.Height + 9;
+        int legendHeight = ((continents.Length + columns - 1) / columns) * rowHeight + 8;
+        var map = new Rectangle(8, 8, area.Width - 16, area.Height - legendHeight - 16);
+        if (map.Width < 40 || map.Height < 30) return;
+        var scale = Math.Min(map.Width / 360f, map.Height / 180f);
+        var left = map.Left + (map.Width - 360 * scale) / 2;
+        var top = map.Top + (map.Height - 180 * scale) / 2;
         PointF At(double lon, double lat) => new(left + (float)(lon + 180) * scale, top + (float)(90 - lat) * scale);
-        using var pen = new Pen(Theme.Border);
-        foreach (var continent in Continents.Order)
+        using var grid = new Pen(hc ? SystemColors.GrayText : Color.FromArgb(95, Theme.Border)) { DashStyle = DashStyle.Dot };
+        foreach (int lon in new[] {-120,-60,0,60,120}) g.DrawLine(grid, At(lon,-90), At(lon,90));
+        foreach (int lat in new[] {-60,-30,0,30,60}) g.DrawLine(grid, At(-180,lat), At(180,lat));
+        using var border = new Pen(hc ? SystemColors.WindowText : Theme.Border);
+        for (int i = 0; i < continents.Length; i++)
         {
+            var continent = continents[i];
             var key = Continents.Key(continent);
             counts.TryGetValue(key, out var n);
-            var fill = n == 0 || SystemInformation.HighContrast ? Theme.Background : Blend(Theme.Background, Theme.Accent, 0.25 + 0.65 * n / most);
-            var all = new List<PointF>();
+            var fill = hc ? SystemColors.Window : n == 0 ? Theme.Background : Blend(Theme.Background, Theme.Accent, 0.18 + 0.70 * n / most);
+            using var brush = new SolidBrush(fill);
             foreach (var outline in Continents.Outline(continent))
             {
-                var points = outline.Select(p => At(p.Lon, p.Lat)).ToArray();
+                var points = outline.Select(p => At(p.Lon,p.Lat)).ToArray();
                 if (points.Length < 3) continue;
-                using var brush = new SolidBrush(fill);
                 g.FillPolygon(brush, points);
-                g.DrawPolygon(pen, points);
-                all.AddRange(points);
+                g.DrawPolygon(border, points);
             }
-            if (n > 0 && all.Count > 0)   // the number is written too, so the meaning never depends on colour alone
-                TextRenderer.DrawText(g, Loc.T("continent." + key) + ": " + n, Font, Point.Round(new PointF(all.Average(p => p.X) - 40, all.Average(p => p.Y) - 8)), Ink);
+            int col = i % columns;
+            if (Loc.IsRtl) col = columns - 1 - col;
+            int width = Math.Max(1,(area.Width-16)/columns);
+            var cell = new Rectangle(8+col*width,map.Bottom+8+i/columns*rowHeight,width,rowHeight);
+            using var swatch = new SolidBrush(hc ? SystemColors.WindowText : fill);
+            var sample = new Rectangle(cell.Left+2,cell.Top+3,12,Math.Max(8,rowHeight-8));
+            g.FillRectangle(swatch,sample);g.DrawRectangle(border,sample);
+            TextRenderer.DrawText(g,Loc.T("continent."+key)+" · "+n,Font,
+                new Rectangle(cell.Left+20,cell.Top,Math.Max(1,cell.Width-24),cell.Height),Ink,
+                TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         }
     }
 
     /// <summary>N13: names on a circle, a line for every pair that shares headlines (wider = more).</summary>
     private void PaintGraph(Graphics g)
     {
-        var names = relations.SelectMany(r => new[] { r.A, r.B }).Distinct().Take(14).ToList();
-        if (names.Count == 0) return;
-        var area = canvas.ClientRectangle;
-        var centre = new PointF(area.Width / 2f, area.Height / 2f);
-        var rx = Math.Max(60, area.Width / 2f - 140);
-        var ry = Math.Max(40, area.Height / 2f - 30);
-        var at = names.Select((n, i) => (n, p: new PointF(centre.X + rx * (float)Math.Cos(2 * Math.PI * i / names.Count), centre.Y + ry * (float)Math.Sin(2 * Math.PI * i / names.Count))))
-            .ToDictionary(x => x.n, x => x.p);
-        foreach (var link in relations)
+        var area=Rectangle.Inflate(canvas.ClientRectangle,-10,-10);
+        if(area.Width<160||area.Height<45)return;
+        int rowHeight=Math.Max(Font.Height+9,26*DeviceDpi/96);
+        int perSide=Math.Clamp(area.Height/rowHeight,1,7);
+        var names=relations.SelectMany(r=>new[]{r.A,r.B}).GroupBy(n=>n,StringComparer.Ordinal)
+            .OrderByDescending(group=>relations.Where(r=>r.A==group.Key||r.B==group.Key).Sum(r=>r.Reports))
+            .ThenBy(group=>group.Key,StringComparer.CurrentCulture).Select(group=>group.Key).Take(perSide*2).ToArray();
+        if(names.Length==0)return;
+        int leftCount=(names.Length+1)/2;
+        int labelWidth=Math.Min(area.Width/3,Math.Max(90,180*DeviceDpi/96));
+        var at=new Dictionary<string,(Rectangle Label,Point Anchor)>(StringComparer.Ordinal);
+        for(int i=0;i<names.Length;i++)
         {
-            if (!at.TryGetValue(link.A, out var a) || !at.TryGetValue(link.B, out var b)) continue;
-            using var pen = new Pen(Theme.Accent, Math.Min(6, 1 + link.Reports / 2f));
-            g.DrawLine(pen, a, b);
+            bool left=i<leftCount;
+            int index=left?i:i-leftCount;
+            int count=left?leftCount:names.Length-leftCount;
+            int y=area.Top+(int)((index+0.5)*area.Height/Math.Max(1,count))-rowHeight/2;
+            var bounds=new Rectangle(left?area.Left:area.Right-labelWidth,y,labelWidth,rowHeight-4);
+            at[names[i]]=(bounds,new Point(left?bounds.Right:bounds.Left,bounds.Top+bounds.Height/2));
         }
-        foreach (var (name, p) in at)
+        var hc=SystemInformation.HighContrast;
+        foreach(var link in relations.OrderBy(r=>r.Reports))
         {
-            using var dot = new SolidBrush(Ink);
-            g.FillEllipse(dot, p.X - 4, p.Y - 4, 8, 8);
-            var size = TextRenderer.MeasureText(name, Font);
-            var x = p.X < centre.X ? p.X - size.Width - 4 : p.X + 6;
-            TextRenderer.DrawText(g, name, Font, new Point((int)Math.Clamp(x, 0, Math.Max(0, area.Width - size.Width)), (int)p.Y - size.Height / 2), Ink);
+            if(!at.TryGetValue(link.A,out var a)||!at.TryGetValue(link.B,out var b))continue;
+            using var pen=new Pen(hc?SystemColors.WindowText:Color.FromArgb(145,Theme.Accent),Math.Min(6,1+link.Reports/2f));
+            var mid=area.Left+area.Width/2;
+            g.DrawBezier(pen,a.Anchor,new Point(mid,a.Anchor.Y),new Point(mid,b.Anchor.Y),b.Anchor);
+        }
+        using var fill=new SolidBrush(hc?SystemColors.Window:Theme.Surface);
+        using var border=new Pen(hc?SystemColors.WindowText:Theme.Border);
+        foreach(var (name,node) in at)
+        {
+            g.FillRectangle(fill,node.Label);g.DrawRectangle(border,node.Label);
+            TextRenderer.DrawText(g,name,Font,Rectangle.Inflate(node.Label,-5,-2),Ink,
+                TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         }
     }
 
     /// <summary>N14: headlines per time bucket as bars, with the count on each.</summary>
     private void PaintTrend(Graphics g)
     {
-        if (trend.Count == 0) return;
-        var area = Rectangle.Inflate(canvas.ClientRectangle, -16, -24);
-        if (area.Width < 40 || area.Height < 30) return;
-        var most = Math.Max(1, trend.Max(t => t.Reports));
-        var step = area.Width / (float)trend.Count;
-        for (var i = 0; i < trend.Count; i++)
+        if(trend.Count==0)return;
+        var area=canvas.ClientRectangle;
+        int top=Font.Height+12,bottom=Font.Height*2+10;
+        var plot=new Rectangle(45,top,area.Width-60,area.Height-top-bottom);
+        if(plot.Width<40||plot.Height<25)return;
+        int most=Math.Max(1,trend.Max(t=>Math.Max(t.Reports,t.Publishers)));
+        var hc=SystemInformation.HighContrast;
+        using var grid=new Pen(hc?SystemColors.GrayText:Theme.Border){DashStyle=DashStyle.Dot};
+        using var reports=new SolidBrush(hc?SystemColors.WindowText:Theme.Accent);
+        using var publisher=new Pen(hc?SystemColors.WindowText:Theme.Text,2f){DashStyle=DashStyle.Dash};
+        using var dots=new SolidBrush(hc?SystemColors.WindowText:Theme.Text);
+        for(int i=0;i<=4;i++)
         {
-            var height = area.Height * trend[i].Reports / (float)most;
-            var bar = new RectangleF(area.Left + i * step + 4, area.Bottom - height, Math.Max(4, step - 8), height);
-            using var brush = new SolidBrush(Theme.Accent);
-            g.FillRectangle(brush, bar);
-            TextRenderer.DrawText(g, trend[i].Reports.ToString(), Font, new Point((int)bar.X, (int)Math.Max(0, bar.Y - 18)), Ink);
-            TextRenderer.DrawText(g, trend[i].Start.ToLocalTime().ToString("HH:mm"), Font, new Point((int)bar.X, area.Bottom + 2), Ink);
+            int value=(int)Math.Round(most*i/4d);
+            float y=plot.Bottom-(float)value/most*plot.Height;
+            g.DrawLine(grid,plot.Left,y,plot.Right,y);
+            TextRenderer.DrawText(g,value.ToString(),Font,new Rectangle(0,(int)y-Font.Height/2,plot.Left-4,Font.Height),Ink,
+                TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
         }
+        float step=plot.Width/(float)trend.Count;
+        var nodes=new List<PointF>();
+        int labelEvery=Math.Max(1,(int)Math.Ceiling((Font.Height*5)/step));
+        for(int i=0;i<trend.Count;i++)
+        {
+            float x=plot.Left+(i+0.5f)*step;
+            float height=plot.Height*trend[i].Reports/(float)most;
+            float width=Math.Max(2,step*0.62f);
+            if(height>0)g.FillRectangle(reports,x-width/2,plot.Bottom-height,width,height);
+            nodes.Add(new PointF(x,plot.Bottom-plot.Height*trend[i].Publishers/(float)most));
+            if(i%labelEvery==0)
+            {
+                var time=trend[i].Start.ToLocalTime();
+                TextRenderer.DrawText(g,time.ToString("dd/MM")+"\n"+time.ToString("HH:mm"),Font,
+                    new Rectangle((int)x-Font.Height*3,plot.Bottom+3,Font.Height*6,bottom-3),Ink,
+                    TextFormatFlags.HorizontalCenter|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix);
+            }
+        }
+        if(nodes.Count>1)g.DrawLines(publisher,nodes.ToArray());
+        foreach(var p in nodes)g.FillEllipse(dots,p.X-3,p.Y-3,6,6);
+        TextRenderer.DrawText(g,Loc.T("analyticsDetail.termCounts"),Font,new Rectangle(8,1,area.Width-16,top-2),Ink,
+            TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
     }
 
     private static string IndicatorName(string id) => id switch

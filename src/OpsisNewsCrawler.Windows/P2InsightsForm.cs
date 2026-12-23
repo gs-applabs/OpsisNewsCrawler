@@ -429,9 +429,59 @@ public sealed class P2InsightsForm : Form
     {
         var index=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
         if(index<0 || index>=displayedClusters.Count){summary.Text=Loc.T("intelDetail.selectCluster");return;}
-        var entries=StoryAnalysis.Timeline(displayedClusters[index]).Take(30)
-            .Select(t=>$"{t.At.ToLocalTime():dd/MM HH:mm}  {t.Source}  —  {t.Title}");
-        MessageBox.Show(this,string.Join(Environment.NewLine,entries),Loc.T("intelDetail.timelineTimes"));
+        var entries=StoryAnalysis.Timeline(displayedClusters[index]).Take(50).ToArray();
+        var hc=SystemInformation.HighContrast;
+        using var timeline=new Form
+        {
+            Name="story-timeline",Text=Loc.T("intelDetail.timelineTimes"),StartPosition=FormStartPosition.CenterParent,
+            Size=new Size(880,560),MinimumSize=new Size(540,360),AutoScaleMode=AutoScaleMode.Dpi,Font=Font,
+            RightToLeft=RightToLeft,RightToLeftLayout=RightToLeftLayout,
+            BackColor=hc?SystemColors.Window:Theme.Background,ForeColor=hc?SystemColors.WindowText:Theme.Text
+        };
+        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(10)};
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,Font.Height*2+12));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent,64));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent,36));
+        var header=new Label{Dock=DockStyle.Fill,Text=displayedClusters[index].Headline,AutoEllipsis=true,UseMnemonic=false};
+        var rows=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,HideSelection=false,
+            MultiSelect=false,RightToLeftLayout=Loc.IsRtl,AccessibleName=timeline.Text,Name="story-timeline-rows",
+            BackColor=hc?SystemColors.Window:Theme.Surface,ForeColor=hc?SystemColors.WindowText:Theme.Text};
+        rows.Columns.Add(Loc.T("hazard.detail.time"),160);
+        rows.Columns.Add(Loc.T("mood.col.source"),170);
+        rows.Columns.Add(Loc.T("mood.col.headline"),420);
+        foreach(var entry in entries) rows.Items.Add(new ListViewItem(new[]{entry.At.ToLocalTime().ToString("dd/MM/yyyy HH:mm"),entry.Source,entry.Title}));
+        var detail=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,WordWrap=true,
+            AccessibleName=Loc.T("intelR5.source"),BackColor=rows.BackColor,ForeColor=rows.ForeColor,
+            Text=entries.Length==0?Loc.T("analyticsR5.notEnough"):Loc.T("intelDetail.timelineTimes")};
+        void ShowEntry()
+        {
+            int i=rows.SelectedIndices.Count==1?rows.SelectedIndices[0]:-1;
+            if(i<0||i>=entries.Length)return;
+            var entry=entries[i];
+            detail.Text=entry.At.ToLocalTime().ToString("dd/MM/yyyy HH:mm")+" · "+entry.Source+Environment.NewLine+Environment.NewLine+
+                entry.Title+Environment.NewLine+entry.Url;
+            detail.SelectionStart=0;
+        }
+        void OpenEntry()
+        {
+            int i=rows.SelectedIndices.Count==1?rows.SelectedIndices[0]:-1;
+            if(i<0||i>=entries.Length||!NetGuard.IsPublicHttpUrl(entries[i].Url))return;
+            try{Process.Start(new ProcessStartInfo(entries[i].Url){UseShellExecute=true});}
+            catch(Exception ex) when(ex is InvalidOperationException or Win32Exception){}
+        }
+        rows.SelectedIndexChanged+=(_,_)=>ShowEntry();
+        rows.DoubleClick+=(_,_)=>OpenEntry();
+        rows.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){OpenEntry();e.Handled=true;}};
+        rows.ClientSizeChanged+=(_,_)=>
+        {
+            int width=Math.Max(320,rows.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4);
+            rows.Columns[0].Width=Math.Max(130,width*23/100);rows.Columns[1].Width=Math.Max(95,width*21/100);
+            rows.Columns[2].Width=Math.Max(120,width-rows.Columns[0].Width-rows.Columns[1].Width);
+        };
+        layout.Controls.Add(header,0,0);layout.Controls.Add(rows,0,1);layout.Controls.Add(detail,0,2);
+        timeline.Controls.Add(layout);
+        timeline.ShowDialog(this);
     }
 
     private void OpenSelected()

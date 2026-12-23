@@ -256,7 +256,7 @@ public sealed partial class SettingsPanel
         QuoteSource.Metals => Loc.T("pk.metals.gold.api.com"),
         QuoteSource.Crypto => Loc.T("pk.crypto.gold.api.com"),
         QuoteSource.Currency => Loc.T("pk.currencies.ecb.once.a"),
-        QuoteSource.Energy => "EIA / FRED · " + Loc.T("q.daily", ""),
+        QuoteSource.Energy => "EIA / FRED",
         QuoteSource.Yahoo => "Yahoo Finance",
         _ => source.ToString()
     };

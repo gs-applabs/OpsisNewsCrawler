@@ -101,8 +101,9 @@ internal sealed class CandleChart : Control
     {
         get
         {
-            var h = Math.Max(10, Height - 14 - 30);
-            return new(70, 14, Math.Max(10, Width - 70 - 14), ShowMacd ? (int)(h * 0.68) : h);
+            int side=Math.Max(64,Font.Height*4+8), margin=Math.Max(12,DeviceDpi*12/96);
+            var h=Math.Max(1,Height-margin-Font.Height*2-12);
+            return new(side,margin,Math.Max(1,Width-side-margin),ShowMacd?Math.Max(1,(int)(h*0.65)):h);
         }
     }
 
@@ -149,6 +150,7 @@ internal sealed class CandleChart : Control
         var first = candles.Count - count;
         if (ShowBands) EnsureBands();
         var plot = Plot;
+        if(plot.Width<20||plot.Height<20)return;
         double lo = double.MaxValue, hi = double.MinValue;
         for (var i = first; i < candles.Count; i++)
         {
@@ -210,12 +212,12 @@ internal sealed class CandleChart : Control
         {
             var c = candles[i];
             var x = plot.Left + (float)((i - first + 0.5) * slot);
-            var color = c.Close >= c.Open ? ChartColors.Up : ChartColors.Down;
+            var color = SystemInformation.HighContrast ? SystemColors.WindowText : c.Close >= c.Open ? ChartColors.Up : ChartColors.Down;
             using var pen = new Pen(c.Exact ? color : Color.FromArgb(150, color), 1.4f);
             g.DrawLine(pen, x, Y((double)c.High), x, Y((double)c.Low));
             var top = Y((double)Math.Max(c.Open, c.Close)); var bottom = Y((double)Math.Min(c.Open, c.Close));
             var rect = new RectangleF(x - body / 2, top, body, Math.Max(1.5f, bottom - top));
-            if (c.Exact) { using var brush = new SolidBrush(color); g.FillRectangle(brush, rect); }
+            if (c.Exact && (!SystemInformation.HighContrast || c.Close < c.Open)) { using var brush = new SolidBrush(color); g.FillRectangle(brush, rect); }
             else g.DrawRectangle(pen, rect.X, rect.Y, rect.Width, rect.Height);   // hollow: only sampled, not the exact open/high/low
             if (i == hover) { using var hl = new Pen(Color.FromArgb(120, Theme.Text), 1) { DashStyle = DashStyle.Dash }; g.DrawLine(hl, x, plot.Top, x, plot.Bottom); }
         }
@@ -321,8 +323,17 @@ internal sealed class LineChart : Control
         using var border = new Pen(Theme.Border);
         g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
         var finite = a.Concat(b).Where(double.IsFinite).ToArray();
-        if (finite.Length < 2) return;
-        var plot = new Rectangle(56, 12, Math.Max(10, Width - 56 - 12), Math.Max(10, Height - 12 - 34));
+        var hc=SystemInformation.HighContrast;
+        var ink=hc?SystemColors.WindowText:Theme.Text;
+        if (finite.Length == 0)
+        {
+            TextRenderer.DrawText(g,Loc.T("analyticsR5.notEnough"),Font,ClientRectangle,ink,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak);
+            return;
+        }
+        int side=Math.Max(60,Font.Height*4+8),legendHeight=Font.Height*2+16;
+        var plot = new Rectangle(side,12,Width-side-14,Height-12-legendHeight);
+        if(plot.Width<20||plot.Height<20)return;
         var lo = finite.Min(); var hi = finite.Max();
         if (hi - lo < 1) { hi += 1; lo -= 1; }
         float Y(double v) => plot.Bottom - (float)((v - lo) / (hi - lo) * plot.Height);
@@ -331,28 +342,32 @@ internal sealed class LineChart : Control
             {
                 var v = lo + (hi - lo) * k / 3; var y = Y(v);
                 g.DrawLine(grid, plot.Left, y, plot.Right, y);
-                TextRenderer.DrawText(g, v.ToString("0"), Font, new Rectangle(2, (int)y - 9, plot.Left - 6, 18), Theme.TextMuted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, v.ToString(hi-lo<10?"0.00":"0.#"), Font, new Rectangle(2,(int)y-Font.Height/2,plot.Left-6,Font.Height),ink,TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
             }
-        void Draw(IReadOnlyList<double> s, Color c, float w)
+        void Draw(IReadOnlyList<double> s, Color c, float w,bool dashed)
         {
-            if (s.Count < 2) return;
-            using var pen = new Pen(c, w);
-            foreach (var (start, length) in FiniteRuns(s))
+            if(s.Count==0)return;
+            using var pen=new Pen(c,w){DashStyle=dashed?DashStyle.Dash:DashStyle.Solid};
+            using var brush=new SolidBrush(c);
+            foreach(var (start,length) in FiniteRuns(s))
             {
-                var pts = Enumerable.Range(start, length).Select(i =>
-                    new PointF(plot.Left + (float)(i * (double)plot.Width / (s.Count - 1)), Y(s[i]))).ToArray();
-                if (pts.Length > 1) g.DrawLines(pen, pts);
+                var pts=Enumerable.Range(start,length).Select(i=>new PointF(
+                    s.Count==1?plot.Left+plot.Width/2f:plot.Left+(float)(i*(double)plot.Width/(s.Count-1)),Y(s[i]))).ToArray();
+                if(pts.Length>1)g.DrawLines(pen,pts);
+                else if(pts.Length==1)g.FillEllipse(brush,pts[0].X-3,pts[0].Y-3,6,6);
             }
         }
-        Draw(b, Theme.TextMuted, 1.4f);
-        Draw(a, Theme.Accent, 2.2f);
-        var x = plot.Left;
-        foreach (var (name, color) in new[] { (NameA, Theme.Accent), (NameB, Theme.TextMuted) })
+        var first=hc?SystemColors.WindowText:Theme.Accent;
+        var second=hc?SystemColors.WindowText:Theme.TextMuted;
+        Draw(b,second,1.7f,true);Draw(a,first,2.2f,false);
+        int row=0;
+        foreach(var (name,color,dashed) in new[]{(NameA,first,false),(NameB,second,true)})
         {
-            using (var brush = new SolidBrush(color)) g.FillRectangle(brush, x, plot.Bottom + 14, 14, 4);
-            var w = TextRenderer.MeasureText(name, Font).Width;
-            TextRenderer.DrawText(g, name, Font, new Rectangle(x + 20, plot.Bottom + 7, w + 8, 18), Theme.Text, TextFormatFlags.Left | TextFormatFlags.NoPrefix);
-            x += w + 52;
+            int y=plot.Bottom+6+row++*Font.Height;
+            using var marker=new Pen(color,2){DashStyle=dashed?DashStyle.Dash:DashStyle.Solid};
+            g.DrawLine(marker,plot.Left,y+Font.Height/2,plot.Left+19,y+Font.Height/2);
+            TextRenderer.DrawText(g,name,Font,new Rectangle(plot.Left+25,y,Math.Max(1,plot.Width-25),Font.Height),
+                ink,TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         }
     }
 }
@@ -384,29 +399,32 @@ internal sealed class FearGreedGauge : Control
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Theme.Surface);
-        var radius = Math.Max(40, Math.Min((Width - 40) / 2, Height - 112));
+        if(Width<100||Height<100)return;
+        var hc=SystemInformation.HighContrast;
+        var ink=hc?SystemColors.WindowText:Theme.Text;
+        var radius = Math.Max(20, Math.Min((Width - 40) / 2, Height - 95));
         var size = radius * 2;
         var arc = new Rectangle((Width - size) / 2, 20, size, size);
         var colors = new[] { Color.FromArgb(214, 66, 66), Color.FromArgb(232, 140, 60), Color.FromArgb(220, 200, 70), Color.FromArgb(140, 200, 80), Color.FromArgb(46, 170, 98) };
         for (var i = 0; i < 5; i++)
         {
-            using var pen = new Pen(colors[i], 22) { StartCap = LineCap.Flat, EndCap = LineCap.Flat };
+            using var pen = new Pen(hc?SystemColors.WindowText:colors[i], Math.Clamp(radius/7f,8,22)) { StartCap = LineCap.Flat, EndCap = LineCap.Flat };
             g.DrawArc(pen, arc, 180 + i * 36 + 1, 34);
         }
         var cx = arc.Left + arc.Width / 2f; var cy = arc.Top + arc.Height / 2f;
         if (score is { } s)
         {
             var angle = Math.PI * (1 - s / 100.0);
-            var r = arc.Width / 2f - 34;
-            using var needle = new Pen(Theme.Text, 3f) { EndCap = LineCap.Round };
+            var r = Math.Max(4,arc.Width/2f-Math.Clamp(radius/5f,14,34));
+            using var needle = new Pen(ink,3f) { EndCap = LineCap.Round };
             g.DrawLine(needle, cx, cy, cx + (float)(Math.Cos(angle) * r), cy - (float)(Math.Sin(angle) * r));
-            using var hub = new SolidBrush(Theme.Text);
+            using var hub = new SolidBrush(ink);
             g.FillEllipse(hub, cx - 7, cy - 7, 14, 14);
             using var scoreFont = new Font("Segoe UI Semibold", 26f);
-            TextRenderer.DrawText(g, s.ToString("0"), scoreFont, new Rectangle((int)cx - 70, (int)cy + 8, 140, 46), Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, s.ToString("0"), scoreFont, new Rectangle((int)cx - 70, (int)cy + 8, 140, 46), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
         }
         using var labelFont = new Font("Segoe UI Semibold", 11f);
-        TextRenderer.DrawText(g, label, labelFont, new Rectangle(0, (int)cy + (score is null ? 10 : 54), Width, 28), score is null ? Theme.TextMuted : Theme.Accent,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, label, labelFont, new Rectangle(0, (int)cy + (score is null ? 10 : 54), Width, 28), hc?SystemColors.WindowText:score is null?Theme.TextMuted:Theme.Accent,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 }

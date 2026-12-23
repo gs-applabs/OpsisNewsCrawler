@@ -14,8 +14,10 @@ public sealed class P3EvidenceForm : Form
     };
     private readonly IReadOnlyList<NewsItem> reports;
     private readonly TableLayoutPanel details=new() { Dock=DockStyle.Bottom,Height=150,ColumnCount=2,RowCount=1 };
-    private readonly Label left=new() { Dock=DockStyle.Fill,AutoEllipsis=true,Padding=new Padding(8),UseMnemonic=false };
-    private readonly Label right=new() { Dock=DockStyle.Fill,AutoEllipsis=true,Padding=new Padding(8),UseMnemonic=false };
+    private readonly TextBox left=new() { Name="story-evidence-left",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,
+        ScrollBars=ScrollBars.Vertical,WordWrap=true,Margin=new Padding(8),BorderStyle=BorderStyle.FixedSingle };
+    private readonly TextBox right=new() { Name="story-evidence-right",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,
+        ScrollBars=ScrollBars.Vertical,WordWrap=true,Margin=new Padding(8),BorderStyle=BorderStyle.FixedSingle };
 
     public P3EvidenceForm(StoryCluster cluster) : this(cluster,null) { }
 
@@ -50,7 +52,19 @@ public sealed class P3EvidenceForm : Form
         reportList.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){Open();e.Handled=true;}};
         details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
         details.Controls.Add(left,0,0);details.Controls.Add(right,1,0);
+        left.AccessibleName=Loc.T("storyR5.compare")+" 1";right.AccessibleName=Loc.T("storyR5.compare")+" 2";
+        right.Visible=false;details.SetColumnSpan(left,2);
         left.Text=Loc.T("storyR5.selectReports");
+        void Fit()
+        {
+            details.Height=Math.Clamp(ClientSize.Height*38/100,100,Math.Max(100,ClientSize.Height-180));
+            int width=Math.Max(200,reportList.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4);
+            int source=Math.Max(95,width*19/100),time=Math.Max(96,width*17/100),correction=Math.Max(80,width*14/100);
+            reportList.Columns[0].Width=source;reportList.Columns[2].Width=time;reportList.Columns[3].Width=correction;
+            reportList.Columns[1].Width=Math.Max(140,width-source-time-correction);
+        }
+        reportList.ClientSizeChanged+=(_,_)=>Fit();
+        Shown+=(_,_)=>Fit();
         reportList.SelectedIndexChanged+=(_,_)=>ShowSelected();
         Controls.Add(reportList);Controls.Add(details);
         if(splitReports is not null || observedChanges is not null)
@@ -115,18 +129,33 @@ public sealed class P3EvidenceForm : Form
         reportList.BackColor=Theme.Surface;reportList.ForeColor=Theme.Text;
         details.BackColor=Theme.Surface;details.ForeColor=Theme.Text;
         left.ForeColor=right.ForeColor=Theme.Text;
+        left.BackColor=right.BackColor=Theme.Surface;
+        if(SystemInformation.HighContrast)
+        {
+            BackColor=header.BackColor=reportList.BackColor=details.BackColor=left.BackColor=right.BackColor=SystemColors.Window;
+            ForeColor=header.ForeColor=reportList.ForeColor=details.ForeColor=left.ForeColor=right.ForeColor=SystemColors.WindowText;
+        }
     }
 
     /// <summary>N18: one or two selected reports side by side, only their RSS headline and summary (no full article is copied).</summary>
     private void ShowSelected()
     {
         var chosen=reportList.SelectedIndices.Cast<int>().Where(i=>i>=0&&i<reports.Count).Take(2).ToList();
-        left.Text=chosen.Count>0?Describe(reports[chosen[0]]):"";
-        right.Text=chosen.Count>1?Describe(reports[chosen[1]]):"";
+        details.SuspendLayout();
+        try
+        {
+            right.Visible=false;
+            details.SetColumnSpan(left,chosen.Count>1?1:2);
+            left.Text=chosen.Count>0?Describe(reports[chosen[0]]):Loc.T("storyR5.selectReports");
+            right.Text=chosen.Count>1?Describe(reports[chosen[1]]):"";
+            left.SelectionStart=right.SelectionStart=0;
+            right.Visible=chosen.Count>1;
+        }
+        finally{details.ResumeLayout(true);}
     }
 
     private static string ReportTime(NewsItem item) =>
-        item.PublishedAt==DateTimeOffset.MinValue?"—":item.PublishedAt.ToLocalTime().ToString("dd/MM HH:mm");
+        item.PublishedAt==DateTimeOffset.MinValue?"—":item.PublishedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
 
     private static string Describe(NewsItem item)
     {
