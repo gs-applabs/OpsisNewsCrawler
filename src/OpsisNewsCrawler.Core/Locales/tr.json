@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "Araçları karşılaştır",
   "analysis.compare.select": "En fazla beş araç seçin. En az iki araç için iki ortak tarih gerekir.",
   "analysis.compare.note": "İlk ortak tarihte baz 100. Kendi para biriminde yalnızca fiyat değişimi; temettü, kur dönüşümü veya uydurma fiyat yoktur.",
-  "analysis.compare.dates": "Ortak tarihler: {0} · {1} – {2}"
+  "analysis.compare.dates": "Ortak tarihler: {0} · {1} – {2}",
+  "analysis.compare.price": "Kayıtlı fiyat değişimi",
+  "analysis.compare.split": "Bölünme düzeltilmiş fiyat getirisi",
+  "analysis.compare.total": "Brüt toplam getiri",
+  "analysis.compare.corporateNote": "Kullanıcının sağladığı düzeltilmemiş kapanış fiyatları ve beyan edilen eksiksiz şirket işlemleri. Brüt temettüler hak kullanım günü kapanışında yeniden yatırılır; vergi, ücret ve kur dönüşümü hariçtir. Kapsam bağımsız doğrulanmamıştır.",
+  "analysis.compare.corporateImport": "Fiyatları ve şirket işlemlerini içe aktar",
+  "analysis.compare.corporateConfirm": "Asıl kaynağı, düzeltilmemiş fiyatları ve dönemin tam işlem kapsamını onaylayın. Aynı aracın kayıtlı geçmişi değiştirilir.",
+  "analysis.compare.corporateEmpty": "İçe aktarılmış şirket işlemi geçmişi yok. Kaynağı belirtilen JSON geçmişini içe aktarın."
 }

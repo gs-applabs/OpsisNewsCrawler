@@ -292,4 +292,44 @@ public sealed class NewsIntelligenceTests
         Assert.Null(MarketMetrics.CompareAligned(new[]{("A","A",a),("B","B",(IReadOnlyList<DatedClose>)conflicted)}));
         Assert.Null(MarketMetrics.CompareAligned(Enumerable.Range(0,6).Select(i=>(i.ToString(),i.ToString(),a))));
     }
+
+    private static MarketCorporateHistory CorporateFixture()
+    {
+        var d=new DateOnly(2020,1,6);
+        return new MarketCorporateHistory
+        {
+            InstrumentKey="Athens|XATH|EXAMPLE",Label="Example",Currency="EUR",Source="Test fixture",
+            PriceBasis="unadjusted",CompleteCorporateActions=true,CoverageStart=d,CoverageEnd=d.AddDays(2),
+            Prices=new(){new(d,100),new(d.AddDays(1),50),new(d.AddDays(2),45)},
+            Actions=new(){new(d.AddDays(1),2,0),new(d.AddDays(2),1,5)}
+        };
+    }
+
+    [Fact]
+    public void CorporateReturnCorrectsSplitAndGrossDividendWithoutChangingRawPrices()
+    {
+        var h=CorporateFixture();
+        Assert.True(CorporateReturnHistory.IsValid(h));
+        Assert.Equal(new[]{100m,100m,90m},CorporateReturnHistory.Indexed(h,false)!.Select(x=>x.Close));
+        Assert.Equal(new[]{100m,100m,100m},CorporateReturnHistory.Indexed(h,true)!.Select(x=>x.Close));
+        Assert.Equal(50m,h.Prices[1].Close);
+        var sameDay=h with{Actions=new(){new(h.Prices[1].Day,2,1)}};
+        Assert.Equal(102m,CorporateReturnHistory.Indexed(sameDay,true)![1].Close);
+    }
+
+    [Fact]
+    public void CorporateReturnRejectsUnknownBasisMissingCoverageAndConflicts()
+    {
+        var h=CorporateFixture();
+        Assert.Null(CorporateReturnHistory.Indexed(h with{PriceBasis="adjusted"},true));
+        Assert.Null(CorporateReturnHistory.Indexed(h with{CompleteCorporateActions=false},true));
+        Assert.Null(CorporateReturnHistory.Indexed(h with{Actions=new(){new(h.CoverageEnd.AddDays(1),2,0)}},true));
+        Assert.Null(CorporateReturnHistory.Indexed(h with{Actions=new(){new(h.Prices[1].Day,2,0),new(h.Prices[1].Day,3,0)}},true));
+        Assert.Null(CorporateReturnHistory.Indexed(h with{Currency=""},true));
+        Assert.Null(CorporateReturnHistory.Indexed(h with{Prices=h.Prices.AsEnumerable().Reverse().ToList()},true));
+        var json=System.Text.Json.JsonSerializer.Serialize(new AppConfig{CorporateReturnHistories=new(){h}});
+        var restored=System.Text.Json.JsonSerializer.Deserialize<AppConfig>(json)!;
+        restored.Normalize();
+        Assert.Equal(100m,CorporateReturnHistory.Indexed(Assert.Single(restored.CorporateReturnHistories),true)![^1].Close);
+    }
 }

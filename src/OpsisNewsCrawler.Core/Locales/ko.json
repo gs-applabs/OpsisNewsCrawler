@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "종목 비교",
   "analysis.compare.select": "최대 5개 종목을 선택하세요. 최소 두 종목에 두 개 이상의 공통 날짜가 필요합니다.",
   "analysis.compare.note": "첫 공통 날짜를 100으로 설정합니다. 각 종목의 통화 기준 가격 변동만 표시하며 배당, 환율 변환, 임의 가격은 제외합니다.",
-  "analysis.compare.dates": "공통 날짜: {0} · {1} – {2}"
+  "analysis.compare.dates": "공통 날짜: {0} · {1} – {2}",
+  "analysis.compare.price": "저장 가격 변동",
+  "analysis.compare.split": "주식 분할 조정 가격 수익률",
+  "analysis.compare.total": "세전 총수익률",
+  "analysis.compare.corporateNote": "사용자가 제공한 미조정 종가와 완전하다고 선언한 기업행위 범위입니다. 세전 배당금을 배당락일 종가에 재투자하며 세금, 수수료, 환율은 제외합니다. 완전성은 독립 검증되지 않았습니다.",
+  "analysis.compare.corporateImport": "가격 및 기업행위 가져오기",
+  "analysis.compare.corporateConfirm": "원본 출처, 미조정 가격 및 기간 내 기업행위의 완전성을 확인하세요. 동일 종목의 저장 기록이 교체됩니다.",
+  "analysis.compare.corporateEmpty": "가져온 기업행위 기록이 없습니다. 출처가 명시된 JSON 기록을 가져오세요."
 }

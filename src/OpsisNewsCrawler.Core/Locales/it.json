@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "Confronta strumenti",
   "analysis.compare.select": "Seleziona fino a cinque strumenti. Almeno due richiedono due date comuni.",
   "analysis.compare.note": "Base 100 alla prima data comune. Solo variazione del prezzo nella propria valuta, senza dividendi, conversioni o prezzi inventati.",
-  "analysis.compare.dates": "Date comuni: {0} · {1} – {2}"
+  "analysis.compare.dates": "Date comuni: {0} · {1} – {2}",
+  "analysis.compare.price": "Variazione dei prezzi salvati",
+  "analysis.compare.split": "Rendimento rettificato per frazionamenti",
+  "analysis.compare.total": "Rendimento totale lordo",
+  "analysis.compare.corporateNote": "Chiusure non rettificate e copertura completa dichiarata dall’utente. Dividendi lordi reinvestiti alla chiusura della data ex; senza imposte, costi o cambi. Copertura non verificata indipendentemente.",
+  "analysis.compare.corporateImport": "Importa prezzi e operazioni societarie",
+  "analysis.compare.corporateConfirm": "Conferma fonte, prezzi non rettificati e copertura completa del periodo. Lo storico salvato dello stesso strumento verrà sostituito.",
+  "analysis.compare.corporateEmpty": "Nessuno storico societario importato. Importa uno storico JSON con fonte."
 }

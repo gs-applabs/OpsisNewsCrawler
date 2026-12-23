@@ -18,6 +18,113 @@ public sealed record Comparison(double SeriesPercent, double BenchmarkPercent, i
 public sealed record IndexedPriceLine(string Key,string Label,IReadOnlyList<double> Values);
 public sealed record IndexedPriceComparison(IReadOnlyList<DateOnly> Days,IReadOnlyList<IndexedPriceLine> Lines);
 
+/// <summary>One explicitly supplied corporate action on its effective trading
+/// date. SplitRatio is new shares per old share. CashDividend is per post-split
+/// share in the history's stated currency; no payment-date/calendar inference.</summary>
+public sealed record MarketCorporateAction(DateOnly Day,decimal SplitRatio=1m,decimal CashDividend=0m);
+
+/// <summary>Explicitly sourced unadjusted closing prices and corporate actions.
+/// The importer attests completeness for the stated interval; the app does not
+/// claim independently verified coverage or infer an empty action list.</summary>
+public sealed record MarketCorporateHistory
+{
+    public string InstrumentKey {get;init;}="";
+    public string Label {get;init;}="";
+    public string Currency {get;init;}="";
+    public string Source {get;init;}="";
+    public string? SourceUrl {get;init;}
+    public string PriceBasis {get;init;}="";
+    public bool CompleteCorporateActions {get;init;}
+    public DateOnly CoverageStart {get;init;}
+    public DateOnly CoverageEnd {get;init;}
+    public List<DatedClose> Prices {get;init;}=new();
+    public List<MarketCorporateAction> Actions {get;init;}=new();
+}
+
+public static class CorporateReturnHistory
+{
+    public const int MaxHistories=40,MaxPrices=400,MaxActions=400,MaxImportBytes=1_000_000;
+    private const decimal MaxValue=1_000_000_000_000m;
+
+    public static bool IsValid(MarketCorporateHistory? h)
+    {
+        if(h is null||h.PriceBasis!="unadjusted"||!h.CompleteCorporateActions||
+            string.IsNullOrWhiteSpace(h.InstrumentKey)||h.InstrumentKey.Length>160||
+            string.IsNullOrWhiteSpace(h.Label)||h.Label.Length>160||
+            string.IsNullOrWhiteSpace(h.Source)||h.Source.Length>200||
+            h.Currency is not {Length:3}||!h.Currency.All(c=>c is >= 'A' and <= 'Z')||
+            (h.SourceUrl is {Length:>0}&&(h.SourceUrl.Length>1000||!NetGuard.IsPublicHttpUrl(h.SourceUrl)))||
+            h.Prices is null||h.Actions is null||h.Prices.Count is <2 or >MaxPrices||h.Actions.Count>MaxActions||
+            h.CoverageStart<new DateOnly(1900,1,1)||h.CoverageEnd> DateOnly.FromDateTime(DateTime.UtcNow)||
+            h.CoverageEnd<=h.CoverageStart)return false;
+        var parts=h.InstrumentKey.Split('|',3);
+        if(parts.Length!=3||!Enum.TryParse<QuoteSource>(parts[0],true,out var source)||
+            source is not (QuoteSource.Athens or QuoteSource.Euronext or QuoteSource.Yahoo)||
+            string.IsNullOrWhiteSpace(parts[2])||parts[2].Contains('|'))return false;
+        var days=new HashSet<DateOnly>();
+        DateOnly? previous=null;
+        foreach(var p in h.Prices)
+        {
+            if(p.Close<=0||p.Close>MaxValue||p.Day<h.CoverageStart||p.Day>h.CoverageEnd||
+                (previous is { } last&&p.Day<=last)||!days.Add(p.Day))return false;
+            previous=p.Day;
+        }
+        // Coverage endpoints are observed sessions, not inferred dates.
+        if(h.Prices[0].Day!=h.CoverageStart||h.Prices[^1].Day!=h.CoverageEnd)return false;
+        var actionDays=new HashSet<DateOnly>();
+        foreach(var a in h.Actions)
+        {
+            if(a is null||!days.Contains(a.Day)||a.Day<=h.CoverageStart||
+                a.SplitRatio is <0.0001m or >10000m||a.CashDividend<0||a.CashDividend>MaxValue||
+                (a.SplitRatio==1m&&a.CashDividend==0m)||!actionDays.Add(a.Day))return false;
+        }
+        return true;
+    }
+
+    public static MarketCorporateHistory Read(string path)
+    {
+        var history=BoundedLocalFile.ReadJson<MarketCorporateHistory>(path,MaxImportBytes,
+            new System.Text.Json.JsonSerializerOptions{MaxDepth=20,PropertyNameCaseInsensitive=true});
+        if(!IsValid(history))throw new InvalidDataException("Invalid unadjusted history or corporate-action coverage.");
+        if(Indexed(history!,true) is null||Indexed(history!,false) is null)
+            throw new InvalidDataException("Corporate-action index cannot be calculated.");
+        return history!;
+    }
+
+    public static List<MarketCorporateHistory> Normalize(IEnumerable<MarketCorporateHistory>? histories)=>
+        (histories??Array.Empty<MarketCorporateHistory>()).Where(IsValid)
+            .GroupBy(h=>h.InstrumentKey,StringComparer.OrdinalIgnoreCase).Select(g=>g.Last())
+            .Take(MaxHistories).ToList();
+
+    /// <summary>Start at 100 on the first observed close. On each later date,
+    /// price-only factor = split × close / prior close; gross total-return
+    /// factor = split × (close + cash per post-split share) / prior close.
+    /// This models gross dividend reinvestment at that session's close, not
+    /// personal cash flows, taxes, fees, FX, or dividend payment dates.</summary>
+    public static IReadOnlyList<DatedClose>? Indexed(MarketCorporateHistory h,bool includeDividends)
+    {
+        if(!IsValid(h))return null;
+        var actions=h.Actions.ToDictionary(a=>a.Day);
+        var values=new List<DatedClose>{new(h.Prices[0].Day,100m)};
+        decimal index=100m;
+        try
+        {
+            for(int i=1;i<h.Prices.Count;i++)
+            {
+                var point=h.Prices[i];
+                actions.TryGetValue(point.Day,out var action);
+                decimal ratio=action?.SplitRatio??1m;
+                decimal cash=includeDividends?(action?.CashDividend??0m):0m;
+                index*=ratio*(point.Close+cash)/h.Prices[i-1].Close;
+                if(index<=0)return null;
+                values.Add(new DatedClose(point.Day,index));
+            }
+        }
+        catch(OverflowException){return null;}
+        return values;
+    }
+}
+
 /// <summary>A holding's weight inside its own currency (N25); different currencies are never added together.</summary>
 public sealed record AllocationRow(string Name, string Currency, decimal Value, double PercentOfCurrency);
 

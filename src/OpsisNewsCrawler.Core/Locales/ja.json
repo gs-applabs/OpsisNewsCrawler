@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "銘柄の比較",
   "analysis.compare.select": "最大5銘柄を選択してください。2銘柄以上に2日以上の共通日付が必要です。",
   "analysis.compare.note": "最初の共通日を100とします。各銘柄の通貨での価格変動のみ。配当、為替換算、架空の価格は含みません。",
-  "analysis.compare.dates": "共通日付: {0} · {1} – {2}"
+  "analysis.compare.dates": "共通日付: {0} · {1} – {2}",
+  "analysis.compare.price": "保存価格の変動",
+  "analysis.compare.split": "株式分割調整後の価格収益率",
+  "analysis.compare.total": "税引前トータルリターン",
+  "analysis.compare.corporateNote": "利用者が提供する未調整終値と完全と申告された企業行動の範囲。税引前配当を権利落ち日の終値で再投資し、税・手数料・為替は除外します。完全性は独立検証されていません。",
+  "analysis.compare.corporateImport": "価格と企業行動をインポート",
+  "analysis.compare.corporateConfirm": "元の情報源、未調整価格、期間内の完全な企業行動を確認してください。同一銘柄の保存履歴が置き換わります。",
+  "analysis.compare.corporateEmpty": "インポートされた企業行動履歴がありません。出典付きJSON履歴をインポートしてください。"
 }

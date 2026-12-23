@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "比较金融工具",
   "analysis.compare.select": "最多选择五个工具。至少两个工具需要两个共同日期。",
   "analysis.compare.note": "首个共同日期为100。仅显示各工具本币价格变化，不含股息、汇率换算或虚构价格。",
-  "analysis.compare.dates": "共同日期：{0} · {1} – {2}"
+  "analysis.compare.dates": "共同日期：{0} · {1} – {2}",
+  "analysis.compare.price": "已保存价格变动",
+  "analysis.compare.split": "拆股调整后价格收益率",
+  "analysis.compare.total": "税前总回报",
+  "analysis.compare.corporateNote": "用户提供的未调整收盘价及声明完整的公司行动覆盖。税前股息按除息日收盘价再投资，不含税费或汇率换算。覆盖完整性未经独立验证。",
+  "analysis.compare.corporateImport": "导入价格和公司行动",
+  "analysis.compare.corporateConfirm": "确认原始来源、未调整价格及该期间的完整公司行动覆盖。同一工具已保存的历史将被替换。",
+  "analysis.compare.corporateEmpty": "没有导入的公司行动历史。请导入注明来源的 JSON 历史。"
 }

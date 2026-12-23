@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "Comparar instrumentos",
   "analysis.compare.select": "Selecione até cinco instrumentos. Pelo menos dois precisam de duas datas comuns.",
   "analysis.compare.note": "Base 100 na primeira data comum. Apenas variação de preço na sua moeda, sem dividendos, conversão cambial ou preços inventados.",
-  "analysis.compare.dates": "Datas comuns: {0} · {1} – {2}"
+  "analysis.compare.dates": "Datas comuns: {0} · {1} – {2}",
+  "analysis.compare.price": "Variação dos preços guardados",
+  "analysis.compare.split": "Retorno ajustado por desdobramentos",
+  "analysis.compare.total": "Retorno total bruto",
+  "analysis.compare.corporateNote": "Fechos não ajustados e cobertura completa declarada pelo utilizador. Dividendos brutos reinvestidos ao fecho da data ex-dividendo, sem impostos, comissões ou câmbio. Cobertura não verificada de forma independente.",
+  "analysis.compare.corporateImport": "Importar preços e eventos societários",
+  "analysis.compare.corporateConfirm": "Confirme a fonte, os preços não ajustados e a cobertura completa do período. O histórico guardado do mesmo instrumento será substituído.",
+  "analysis.compare.corporateEmpty": "Sem históricos societários importados. Importe um histórico JSON com fonte."
 }

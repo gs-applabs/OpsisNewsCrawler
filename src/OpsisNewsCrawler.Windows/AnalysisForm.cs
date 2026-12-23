@@ -25,7 +25,12 @@ internal sealed class AnalysisForm : Form
     private FlatComboBox chartInstrument = null!, chartRange = null!;
     private CandleChart chart = null!;
     private FlatList compareInstruments=null!;
-    private FlatComboBox compareRange=null!;
+    private FlatComboBox compareRange=null!,compareMode=null!;
+    private FlatButton importCorporate=null!,removeCorporate=null!;
+    private Label compareNote=null!;
+    private readonly HashSet<string> selectedCorporate=new(StringComparer.OrdinalIgnoreCase);
+    private List<Item> comparisonItems=new();
+    private bool corporateInitialized;
     private LineChart compareChart=null!;
     private Label compareSummary=null!;
     private readonly HashSet<string> selectedComparison=new(StringComparer.OrdinalIgnoreCase);
@@ -171,19 +176,7 @@ internal sealed class AnalysisForm : Form
                 var index = keep is null ? 0 : Math.Max(0, items.FindIndex(i => string.Equals(i.Code, keep.Code, StringComparison.OrdinalIgnoreCase)));
                 combo.SetItems(items.Select(i => i.Label), items.Count == 0 ? -1 : index);
             }
-            selectedComparison.IntersectWith(items.Select(i=>i.Code));
-            if(!comparisonInitialized&&items.Count>0)
-            {
-                foreach(var item in items.Take(2))selectedComparison.Add(item.Code);
-                comparisonInitialized=true;
-            }
-            compareInstruments.BeginUpdate();
-            try
-            {
-                compareInstruments.ClearRows();
-                foreach(var item in items)compareInstruments.AddRow(item.Label,selectedComparison.Contains(item.Code));
-            }
-            finally{compareInstruments.EndUpdate();}
+            ReloadComparisonItems();
         }
         finally { syncing = false; }
     }
@@ -284,37 +277,151 @@ internal sealed class AnalysisForm : Form
         compareRange.SetItems(new[]{Loc.T("analysis.range.30"),Loc.T("analysis.range.60"),
             Loc.T("analysis.range.130"),Loc.T("analysis.range.all")},2);
         compareRange.AccessibleName=Loc.T("analysis.range");
+        compareMode=new FlatComboBox{Width=240,AccessibleName=Loc.T("analysis.compare.title")};
+        compareMode.SetItems(new[]{Loc.T("analysis.compare.price"),Loc.T("analysis.compare.split"),
+            Loc.T("analysis.compare.total")},0);
+        importCorporate=new FlatButton{Text=Loc.T("analysis.compare.corporateImport"),Visible=false};
+        removeCorporate=new FlatButton{Text=Loc.T("btn.delete"),Visible=false,Enabled=false};
+        importCorporate.Click+=(_,_)=>ImportCorporateHistory();
+        removeCorporate.Click+=(_,_)=>RemoveCorporateHistory();
         compareSummary=Muted(Loc.T("analysis.compare.select"));compareSummary.Dock=DockStyle.Top;
         compareChart=new LineChart{Dock=DockStyle.Fill,AccessibleName=Loc.T("analysis.compare.title")};
-        var note=Muted(Loc.T("analysis.compare.note"));note.Dock=DockStyle.Bottom;
+        compareNote=Muted(Loc.T("analysis.compare.note"));compareNote.Dock=DockStyle.Bottom;
         var split=new SplitContainer{Size=new Size(600,400),Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,
             SplitterWidth=6,SplitterDistance=120,Panel1MinSize=60,Panel2MinSize=90};
         split.Panel1.Controls.Add(compareInstruments);split.Panel2.Controls.Add(compareChart);
-        page.Controls.Add(split);page.Controls.Add(note);page.Controls.Add(compareSummary);
-        page.Controls.Add(Bar(Labelled(Loc.T("analysis.range"),compareRange),Muted(Loc.T("analysis.compare.select"))));
+        page.Controls.Add(split);page.Controls.Add(compareNote);page.Controls.Add(compareSummary);
+        page.Controls.Add(Bar(compareMode,Labelled(Loc.T("analysis.range"),compareRange),importCorporate,removeCorporate));
         compareRange.SelectedIndexChanged+=(_,_)=>FillComparison();
+        compareMode.SelectedIndexChanged+=(_,_)=>{ReloadComparisonItems();FillComparison();};
+        compareInstruments.SelectedIndexChanged+=(_,_)=>UpdateCorporateButtons();
         compareInstruments.ItemChecked+=(index,value)=>
         {
-            if(syncing||index<0||index>=items.Count)return;
-            var key=items[index].Code;
-            if(value&&selectedComparison.Count>=5){compareInstruments.SetChecked(index,false);return;}
-            if(value)selectedComparison.Add(key);else selectedComparison.Remove(key);
+            if(syncing||index<0||index>=comparisonItems.Count)return;
+            var selected=CorporateMode?selectedCorporate:selectedComparison;
+            var key=comparisonItems[index].Code;
+            if(value&&selected.Count>=5){compareInstruments.SetChecked(index,false);return;}
+            if(value)selected.Add(key);else selected.Remove(key);
             FillComparison();
         };
         return page;
+    }
+
+    private bool CorporateMode=>compareMode is not null&&compareMode.SelectedIndex>0;
+
+    private void ReloadComparisonItems()
+    {
+        if(compareInstruments is null||compareMode is null||IsDisposed)return;
+        var selected=CorporateMode?selectedCorporate:selectedComparison;
+        comparisonItems=CorporateMode
+            ?host.Config.CorporateReturnHistories.Select(h=>new Item(h.InstrumentKey,
+                h.Label+" · "+h.Currency+" · "+h.Source)).ToList():items.ToList();
+        selected.IntersectWith(comparisonItems.Select(i=>i.Code));
+        if(CorporateMode?!corporateInitialized:!comparisonInitialized)
+        {
+            if(comparisonItems.Count>0)
+            {
+                foreach(var i in comparisonItems.Take(2))selected.Add(i.Code);
+                if(CorporateMode)corporateInitialized=true;else comparisonInitialized=true;
+            }
+        }
+        var keep=compareInstruments.SelectedIndex;
+        compareInstruments.BeginUpdate();
+        try
+        {
+            compareInstruments.ClearRows();
+            foreach(var item in comparisonItems)compareInstruments.AddRow(item.Label,selected.Contains(item.Code));
+            if(keep>=0&&keep<comparisonItems.Count)compareInstruments.SelectedIndex=keep;
+        }
+        finally{compareInstruments.EndUpdate();}
+        compareNote.Text=Loc.T(CorporateMode?"analysis.compare.corporateNote":"analysis.compare.note");
+        UpdateCorporateButtons();
+    }
+
+    private void UpdateCorporateButtons()
+    {
+        if(importCorporate is null||removeCorporate is null)return;
+        importCorporate.Visible=removeCorporate.Visible=CorporateMode;
+        removeCorporate.Enabled=CorporateMode&&compareInstruments.SelectedIndex>=0&&
+            compareInstruments.SelectedIndex<comparisonItems.Count;
     }
 
     private void FillComparison()
     {
         if(syncing||compareChart is null||IsDisposed)return;
         int? range=compareRange.SelectedIndex switch{0=>30,1=>60,2=>130,_=>null};
-        var selected=items.Where(i=>selectedComparison.Contains(i.Code))
-            .Select(i=>(i.Code,i.Label,MarketMetrics.Series(CandlesOf(i))));
-        var comparison=MarketMetrics.CompareAligned(selected,range);
+        var selected=CorporateMode?selectedCorporate:selectedComparison;
+        var inputs=new List<(string Key,string Label,IReadOnlyList<DatedClose> Prices)>();
+        foreach(var item in comparisonItems.Where(i=>selected.Contains(i.Code)))
+        {
+            if(!CorporateMode)
+            {
+                inputs.Add((item.Code,item.Label,MarketMetrics.Series(CandlesOf(item))));
+                continue;
+            }
+            var h=host.Config.CorporateReturnHistories.FirstOrDefault(x=>
+                string.Equals(x.InstrumentKey,item.Code,StringComparison.OrdinalIgnoreCase));
+            var series=h is null?null:CorporateReturnHistory.Indexed(h,compareMode.SelectedIndex==2);
+            // Do not silently drop a selected series if its input is unusable.
+            inputs.Add((item.Code,item.Label,series??Array.Empty<DatedClose>()));
+        }
+        var comparison=MarketMetrics.CompareAligned(inputs,range);
         compareChart.SetComparison(comparison);
-        compareSummary.Text=comparison is null?Loc.T("analysis.compare.select"):
+        compareSummary.Text=comparison is null?Loc.T(CorporateMode&&comparisonItems.Count==0?
+            "analysis.compare.corporateEmpty":"analysis.compare.select"):
             Loc.T("analysis.compare.dates",comparison.Days.Count,comparison.Days[0].ToString("dd/MM/yyyy"),
                 comparison.Days[^1].ToString("dd/MM/yyyy"));
+    }
+
+    private void ImportCorporateHistory()
+    {
+        using var open=new OpenFileDialog{Filter="JSON (*.json)|*.json",Title=Loc.T("analysis.compare.corporateImport")};
+        if(open.ShowDialog(this)!=DialogResult.OK)return;
+        try
+        {
+            var history=CorporateReturnHistory.Read(open.FileName);
+            // Display the actual source, currency and coverage before any local
+            // replacement; the user attests the input, not a remote verification.
+            var description=history.Label+" · "+history.Currency+" · "+history.Source+Environment.NewLine+
+                history.CoverageStart.ToString("yyyy-MM-dd")+" – "+history.CoverageEnd.ToString("yyyy-MM-dd")+
+                Environment.NewLine+(history.SourceUrl??"")+Environment.NewLine+Loc.T("analysis.compare.corporateConfirm");
+            if(MessageBox.Show(this,description,Loc.T("analysis.compare.corporateImport"),MessageBoxButtons.OKCancel,
+                MessageBoxIcon.Warning)!=DialogResult.OK)return;
+            var previous=host.Config.CorporateReturnHistories;
+            var next=previous.Where(h=>!string.Equals(h.InstrumentKey,history.InstrumentKey,StringComparison.OrdinalIgnoreCase)).ToList();
+            if(next.Count>=CorporateReturnHistory.MaxHistories)throw new InvalidDataException("Corporate history capacity reached.");
+            next.Add(history);
+            SaveCorporateHistories(next);
+            if(selectedCorporate.Count<5)selectedCorporate.Add(history.InstrumentKey);
+            ReloadComparisonItems();FillComparison();
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+        {MessageBox.Show(this,Loc.T("settings.importFailed")+Environment.NewLine+ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+    }
+
+    private void RemoveCorporateHistory()
+    {
+        int i=compareInstruments.SelectedIndex;
+        if(!CorporateMode||i<0||i>=comparisonItems.Count)return;
+        var item=comparisonItems[i];
+        if(MessageBox.Show(this,item.Label,Loc.T("btn.delete"),MessageBoxButtons.OKCancel,MessageBoxIcon.Warning)!=DialogResult.OK)return;
+        try
+        {
+            SaveCorporateHistories(host.Config.CorporateReturnHistories.Where(h=>
+                !string.Equals(h.InstrumentKey,item.Code,StringComparison.OrdinalIgnoreCase)).ToList());
+            selectedCorporate.Remove(item.Code);ReloadComparisonItems();FillComparison();
+        }
+        catch(IOException ex){MessageBox.Show(this,ex.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+    }
+
+    private void SaveCorporateHistories(List<MarketCorporateHistory> next)
+    {
+        var previous=host.Config.CorporateReturnHistories;
+        host.Config.CorporateReturnHistories=next;
+        bool saved=false;
+        try{saved=host.TrySaveConfig();}
+        finally{if(!saved)host.Config.CorporateReturnHistories=previous;}
+        if(!saved)throw new IOException(Loc.T("analyticsR5.savedFailed"));
     }
 
     private Control BuildBacktestPage()

@@ -120,6 +120,9 @@ public sealed class AppConfig
     public List<PortfolioPosition> Portfolio { get; set; } = new();
     /// <summary>Optional local transaction ledger; holdings remain authoritative until explicitly reconciled.</summary>
     public List<PortfolioTransaction> PortfolioTransactions { get; set; } = new();
+    /// <summary>User-imported unadjusted prices and complete stated corporate-action coverage.
+    /// Separate basis from ordinary sampled/possibly adjusted quote history.</summary>
+    public List<MarketCorporateHistory> CorporateReturnHistories { get; set; } = new();
     /// <summary>Imported economic releases; offline copies with explicit source attribution.</summary>
     public List<EconomicEvent> EconomicEvents { get; set; } = new();
     /// <summary>Explicit cancellation revision watermarks, saved atomically with the existing calendar.</summary>
@@ -715,6 +718,7 @@ public sealed class AppConfig
             .Take(50).ToList();
         TopicWatch.EnsureStableIds(TopicWatches);
         StoryGroupAssignments = StoryGrouping.Normalize(StoryGroupAssignments);
+        CorporateReturnHistories=CorporateReturnHistory.Normalize(CorporateReturnHistories);
         EconomicCancellations=EconomicCalendar.CleanCancellations(EconomicCancellations);
         // Never evict a valid watermark during config normalization. Refuse further
         // additions in the calendar transaction if the configured bound is exceeded.

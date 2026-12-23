@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "Compare instruments",
   "analysis.compare.select": "Select up to five instruments. At least two need two or more common dates.",
   "analysis.compare.note": "Base 100 on the first common date. Price change in each instrument's own currency only; no dividends, FX conversion or invented prices.",
-  "analysis.compare.dates": "Common dates: {0} · {1} – {2}"
+  "analysis.compare.dates": "Common dates: {0} · {1} – {2}",
+  "analysis.compare.price": "Stored price change",
+  "analysis.compare.split": "Split-adjusted price return",
+  "analysis.compare.total": "Gross total return",
+  "analysis.compare.corporateNote": "User-supplied unadjusted closing prices and complete stated action coverage. Gross dividends reinvested at the ex-date close; no taxes, fees or FX. Source completeness is not independently verified.",
+  "analysis.compare.corporateImport": "Import prices and corporate actions",
+  "analysis.compare.corporateConfirm": "Confirm the original source, unadjusted price basis and complete action coverage for this interval. This replaces any saved corporate history for the same instrument.",
+  "analysis.compare.corporateEmpty": "No imported corporate-action histories. Import a sourced JSON history to use this mode."
 }

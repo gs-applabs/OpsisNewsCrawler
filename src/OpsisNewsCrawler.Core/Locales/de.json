@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "Wertpapiere vergleichen",
   "analysis.compare.select": "Bis zu fünf Instrumente wählen. Mindestens zwei benötigen zwei gemeinsame Kurstage.",
   "analysis.compare.note": "Basis 100 am ersten gemeinsamen Datum. Nur Kursänderungen in der jeweiligen Währung; keine Dividenden, Umrechnung oder erfundenen Kurse.",
-  "analysis.compare.dates": "Gemeinsame Tage: {0} · {1} – {2}"
+  "analysis.compare.dates": "Gemeinsame Tage: {0} · {1} – {2}",
+  "analysis.compare.price": "Gespeicherte Kursänderung",
+  "analysis.compare.split": "Splitbereinigte Kursrendite",
+  "analysis.compare.total": "Bruttogesamtrendite",
+  "analysis.compare.corporateNote": "Vom Nutzer gelieferte unbereinigte Schlusskurse und erklärte vollständige Kapitalmaßnahmen. Bruttodividenden zum Ex-Tag-Schlusskurs reinvestiert; ohne Steuern, Gebühren oder Währungsumrechnung. Vollständigkeit nicht unabhängig geprüft.",
+  "analysis.compare.corporateImport": "Kurse und Kapitalmaßnahmen importieren",
+  "analysis.compare.corporateConfirm": "Bestätigen Sie Quelle, unbereinigte Kurse und vollständige Kapitalmaßnahmen im Zeitraum. Ein vorhandener Verlauf desselben Instruments wird ersetzt.",
+  "analysis.compare.corporateEmpty": "Keine importierten Kapitalmaßnahmen. Importieren Sie einen JSON-Verlauf mit Quellenangabe."
 }

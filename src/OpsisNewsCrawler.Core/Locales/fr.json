@@ -1125,5 +1125,12 @@
   "analysis.compare.title": "Comparer les instruments",
   "analysis.compare.select": "Sélectionnez jusqu’à cinq instruments. Au moins deux nécessitent deux dates communes.",
   "analysis.compare.note": "Base 100 à la première date commune. Variation du cours uniquement dans sa devise, sans dividendes, conversion ni cours inventés.",
-  "analysis.compare.dates": "Dates communes : {0} · {1} – {2}"
+  "analysis.compare.dates": "Dates communes : {0} · {1} – {2}",
+  "analysis.compare.price": "Variation des cours enregistrés",
+  "analysis.compare.split": "Rendement ajusté des divisions",
+  "analysis.compare.total": "Rendement total brut",
+  "analysis.compare.corporateNote": "Clôtures non ajustées et couverture complète déclarée par l’utilisateur. Dividendes bruts réinvestis à la clôture du détachement, hors impôts, frais et change. Couverture non vérifiée indépendamment.",
+  "analysis.compare.corporateImport": "Importer cours et opérations sur titres",
+  "analysis.compare.corporateConfirm": "Confirmez la source, les cours non ajustés et la couverture complète de la période. L’historique enregistré du même titre sera remplacé.",
+  "analysis.compare.corporateEmpty": "Aucun historique importé. Importez un historique JSON avec sa source."
 }
