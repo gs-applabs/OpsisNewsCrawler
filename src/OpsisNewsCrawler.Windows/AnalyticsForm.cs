@@ -316,7 +316,8 @@ public sealed class AnalyticsForm : Form
         FitColumns();
     }
 
-    private IReadOnlyList<DatedClose> SeriesOf(string storeKey) => MarketMetrics.Series(host.QuoteService.Store.Candles(storeKey));
+    private IReadOnlyList<DatedClose> SeriesOf(string storeKey)=>
+        MarketMetrics.Series(host.QuoteService.Store.Candles(QuoteHistoryKeys.ResolveLegacySpot(storeKey)));
 
     private IEnumerable<(string Key, string Label)> Instruments() =>
         host.Config.Portfolio.Select(p => (p.StoreKey, p.DisplayName(Loc.IsGreek)))
@@ -354,7 +355,7 @@ public sealed class AnalyticsForm : Form
         foreach (var group in host.Config.PortfolioTransactions.GroupBy(t => (Key: (t.InstrumentKey ?? "").Trim().ToUpperInvariant(), Currency: (t.Currency ?? "").Trim().ToUpperInvariant())).Take(40))
         {
             var holding = host.Config.Portfolio.FirstOrDefault(p => string.Equals(p.Key, group.Key.Key, StringComparison.OrdinalIgnoreCase));
-            var storeKey = holding?.StoreKey ?? group.Key.Key.Split('|').LastOrDefault() ?? "";
+            var storeKey=holding?.StoreKey??QuoteHistoryKeys.FromLedgerKey(group.Key.Key)??"";
             var points = MarketMetrics.LedgerValuations(group, SeriesOf(storeKey));
             var twr = points is null ? null : MarketMetrics.TimeWeightedReturnPercent(points);
             Add($"TWR · {group.Key.Key} · {group.Key.Currency}", twr is { } v ? $"{v:+0.00;-0.00;0.00}%" : Loc.T("analyticsDetail.twr"));

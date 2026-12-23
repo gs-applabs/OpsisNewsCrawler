@@ -202,8 +202,8 @@ public sealed class YahooQuoteProvider : IQuoteProvider
                     if ((int)response.StatusCode is 401 or 403 or 429) { YahooAccess.Block(((int)response.StatusCode).ToString()); break; }
                     if (!response.IsSuccessStatusCode) continue;
                     var snap = YahooHistory.ParseSnapshot(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-                    if (snap is null) continue;
-                    ApplyMeta(inst, snap);
+                    if(snap is null||snap.At>DateTimeOffset.UtcNow.AddMinutes(5))continue;
+                    ApplyMeta(inst,snap);
                     store.MergeCandles(inst.StoreKey, snap.Candles);
                     store.MarkBackfill(inst.StoreKey, DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
                     var day = snap.At.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);

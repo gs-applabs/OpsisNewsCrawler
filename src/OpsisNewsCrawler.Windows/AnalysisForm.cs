@@ -150,7 +150,11 @@ internal sealed class AnalysisForm : Form
         foreach (var (inst, _) in host.QuoteService.LastQuotes) map[inst.StoreKey] = $"{inst.Symbol} — {(greek ? inst.NameEl : inst.NameEn)}";
         foreach (var w in host.Config.Watchlist) map[w.StoreKey] = $"{w.Symbol} — {(greek ? w.NameEl : w.NameEn)}";
         foreach (var p in host.Config.Portfolio) map[p.StoreKey] = $"{p.Symbol} — {p.DisplayName(greek)}";
-        foreach (var code in host.QuoteService.Store.Codes()) map.TryAdd(code, code);
+        var ambiguous=host.Config.Watchlist.Where(w=>QuoteHistoryKeys.IsSpot(w.Source)).Select(w=>w.Code)
+            .Concat(host.Config.Portfolio.Where(p=>QuoteHistoryKeys.IsSpot(p.Source)).Select(p=>p.Code))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach(var code in host.QuoteService.Store.Codes())
+            if(!QuoteHistoryKeys.IsLegacyAmbiguous(code)&&!ambiguous.Contains(code))map.TryAdd(code,code);
         var store = host.QuoteService.Store;
         var next = map.Select(kv => (Item: new Item(kv.Key, kv.Value), Count: store.CandleCount(kv.Key)))
             .Where(i => i.Count > 0).OrderByDescending(i => i.Count)

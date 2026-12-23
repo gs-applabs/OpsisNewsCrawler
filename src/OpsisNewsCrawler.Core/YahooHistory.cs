@@ -64,9 +64,10 @@ public static class YahooHistory
             using var doc = JsonDocument.Parse(json);
             var meta = doc.RootElement.GetProperty("chart").GetProperty("result")[0].GetProperty("meta");
             decimal? Num(string name) => meta.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetDecimal(out var d) && d > 0 ? Math.Round(d, 4) : null;
-            var price = Num("regularMarketPrice") ?? (candles.Count > 0 ? candles[^1].Close : null);
-            if (price is null) return null;
-            var at = meta.TryGetProperty("regularMarketTime", out var t) && t.TryGetInt64(out var secs) ? DateTimeOffset.FromUnixTimeSeconds(secs) : DateTimeOffset.UtcNow;
+            var price=Num("regularMarketPrice");
+            // A historical close without a stated quote time is not a live quote.
+            if(price is null||!meta.TryGetProperty("regularMarketTime",out var t)||!t.TryGetInt64(out var secs)||secs<=0)return null;
+            var at=DateTimeOffset.FromUnixTimeSeconds(secs);
             var offset = meta.TryGetProperty("gmtoffset", out var g) && g.TryGetInt32(out var o) ? o : 0;
             var quoteDay = at.AddSeconds(offset).UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
             var earlier = candles.LastOrDefault(c => string.CompareOrdinal(c.Day, quoteDay) < 0);
@@ -75,10 +76,8 @@ public static class YahooHistory
             var name = Text("longName").Length > 0 ? Text("longName") : Text("shortName");
             return new YahooSnapshot(price.Value, previous, at, Text("currency"), Text("instrumentType"), name.Length > 0 ? name : null, candles);
         }
-        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
-        {
-            return null;
-        }
+        catch(Exception ex) when(ex is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException or ArgumentOutOfRangeException)
+        {return null;}
     }
 
     /// <summary>Parses the chart JSON into daily candles (days without a full set of prices are skipped).</summary>
@@ -128,8 +127,12 @@ public static class YahooHistory
             foreach (var inst in instruments.GroupBy(i => i.StoreKey).Select(g => g.First()).Take(400))
             {
                 if (ct.IsCancellationRequested || attempted >= maxInstruments) break;
-                var key = inst.StoreKey;
-                if (store.BackfillDay(key) == today || YahooSymbols.For(inst) is not { } symbol) continue;
+                // The built-in commodities map to futures tickers at Yahoo.
+                // Only an explicitly configured Yahoo instrument may backfill
+                // its own contract history; never populate built-in spot keys.
+                if(QuoteHistoryKeys.IsSpot(inst.Source))continue;
+                var key=inst.StoreKey;
+                if(store.BackfillDay(key)==today||YahooSymbols.For(inst) is not { } symbol)continue;
                 if (attempted > 0) await Task.Delay(1000, ct).ConfigureAwait(false);
                 attempted++;
                 store.MarkBackfill(key, today); // count attempts, not only successes

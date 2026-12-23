@@ -49,6 +49,37 @@ public class YahooHistoryTests
     }
 
     [Fact]
+    public void SpotHistoryNeverReusesLegacyFuturesAndPublishedRevisionsStayConsistent()
+    {
+        var path=Path.Combine(Path.GetTempPath(),"spot-history-"+Guid.NewGuid().ToString("N")+".json");
+        try
+        {
+            var store=new QuoteStore(path);
+            var inst=new QuoteInstrument(QuoteSource.Energy,"DCOILBRENTEU","Brent","","","$");
+            Assert.NotEqual(inst.Code,inst.StoreKey);
+            Assert.Equal(inst.StoreKey,PortfolioPosition.From(inst,1,1,"USD").StoreKey);
+            Assert.Equal(inst.StoreKey,QuoteHistoryKeys.FromLedgerKey("Energy||DCOILBRENTEU"));
+            Assert.True(QuoteHistoryKeys.IsLegacyAmbiguous(inst.Code));
+            store.RecordCandle(inst.Code,"20261215",90,100,89,99);
+            Assert.Empty(store.Candles(inst.StoreKey));
+            var d=new DateTime(2026,12,15);
+            store.RecordPublishedCloses(inst.StoreKey,new[]{(d,80m),(d.AddDays(1),81m)});
+            store.RecordPublishedCloses(inst.StoreKey,new[]{(d,82m)});
+            Assert.Equal(82m,store.PreviousClose(inst.StoreKey,"20261216"));
+            Assert.Equal(82m,store.Candles(inst.StoreKey)[0].Close);
+            Assert.False(store.Candles(inst.StoreKey)[0].Exact);
+            Assert.Equal(99m,Assert.Single(store.Candles(inst.Code)).Close);
+            store.Save();
+            var reload=new QuoteStore(path);
+            Assert.Equal(82m,reload.PreviousClose(inst.StoreKey,"20261216"));
+        }
+        finally
+        {
+            foreach(var file in Directory.GetFiles(Path.GetTempPath(),Path.GetFileNameWithoutExtension(path)+"*"))File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void MergeCandles_KeepsExactTradeFileDays_AndFillsTheRest()
     {
         var path = Path.Combine(Path.GetTempPath(), "merge-test-" + Guid.NewGuid().ToString("N") + ".json");
@@ -100,6 +131,13 @@ public class YahooCatalogTests
 
     [Fact]
     public void ParseSnapshot_Garbage_IsNull() => Assert.Null(YahooHistory.ParseSnapshot("<html/>"));
+
+    [Fact]
+    public void ParseSnapshotWithoutObservationTimeOrPriceIsNotALiveQuote()
+    {
+        Assert.Null(YahooHistory.ParseSnapshot(Chart.Replace("\"regularMarketTime\":1792587600,","")));
+        Assert.Null(YahooHistory.ParseSnapshot(Chart.Replace("\"regularMarketPrice\":7761.15,","")));
+    }
 
     [Fact]
     public void ParseHits_KeepsOnlyUsableInstrumentTypes()

@@ -24,6 +24,36 @@ public enum QuoteSource
     Yahoo
 }
 
+/// <summary>History identity is separate from quote/alert identity. Earlier
+/// bare energy and metals keys may contain both spot and futures history.
+/// Preserve those files but never implicitly treat them as verified spot.</summary>
+public static class QuoteHistoryKeys
+{
+    private static readonly HashSet<string> LegacyEnergy=new(StringComparer.OrdinalIgnoreCase)
+        {"DCOILBRENTEU","DCOILWTICO","DHHNGSP"};
+    private static readonly HashSet<string> LegacyMetals=new(StringComparer.OrdinalIgnoreCase)
+        {"XAU","XAG","XPT","XPD","HG"};
+
+    public static bool IsSpot(QuoteSource source)=>source is QuoteSource.Energy or QuoteSource.Metals;
+    public static string For(QuoteSource source,string? market,string code)=>source switch
+    {
+        QuoteSource.Energy=>"spot:energy:"+code,
+        QuoteSource.Metals=>"spot:metals:"+code,
+        QuoteSource.Euronext=>(market??"")+":"+code,
+        _=>code
+    };
+    public static bool IsLegacyAmbiguous(string code)=>LegacyEnergy.Contains(code)||LegacyMetals.Contains(code);
+    public static string ResolveLegacySpot(string code)=>LegacyEnergy.Contains(code)?For(QuoteSource.Energy,null,code):
+        LegacyMetals.Contains(code)?For(QuoteSource.Metals,null,code):code;
+    public static string? FromLedgerKey(string? key)
+    {
+        var parts=(key??"").Split('|',3);
+        if(parts.Length!=3||!Enum.TryParse<QuoteSource>(parts[0],true,out var source)||
+            !Enum.IsDefined(source)||string.IsNullOrWhiteSpace(parts[2]))return null;
+        return For(source,parts[1],parts[2]);
+    }
+}
+
 /// <summary>One line of the watch list.</summary>
 public sealed class QuoteInstrument
 {
@@ -51,7 +81,7 @@ public sealed class QuoteInstrument
 
     /// <summary>The key under which the prices of this instrument are stored (Euronext shares of other markets: "MIC:ISIN").</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string StoreKey => Source == QuoteSource.Euronext ? (Market ?? "") + ":" + Code : Code;
+    public string StoreKey=>QuoteHistoryKeys.For(Source,Market,Code);
 
     /// <summary>Copies all instrument fields, including the market identifier used by Euronext.</summary>
     public QuoteInstrument Clone() => new(Source, Code, Symbol, NameEl, NameEn, Unit, Enabled) { Market = Market };
@@ -165,6 +195,32 @@ public sealed partial class QuoteStore
             if (!cs.TryGetValue(day, out var existing) || existing != next)
             { cs[day] = next; candlesDirty = true; }
             while (cs.Count > 400) { cs.Remove(cs.Keys.First()); candlesDirty = true; }
+        }
+    }
+
+    /// <summary>Published daily observations (not OHLC). Replace a revised
+    /// close atomically in both in-memory series without inventing a high/low,
+    /// or transferring old mixed-basis candles.</summary>
+    public void RecordPublishedCloses(string code,IEnumerable<(DateTime Day,decimal Value)> observations)
+    {
+        var rows=observations.Where(p=>p.Value>0&&p.Day.Date<=DateTime.UtcNow.Date)
+            .GroupBy(p=>p.Day.Date).Where(g=>g.Select(p=>p.Value).Distinct().Count()==1)
+            .Select(g=>g.First()).OrderBy(p=>p.Day).TakeLast(400).ToArray();
+        if(rows.Length==0)return;
+        lock(gate)
+        {
+            RestoreColdForWrite(code);
+            if(!days.TryGetValue(code,out var closes))days[code]=closes=new SortedDictionary<string,decimal>(StringComparer.Ordinal);
+            if(!candles.TryGetValue(code,out var cs))candles[code]=cs=new SortedDictionary<string,Candle>(StringComparer.Ordinal);
+            foreach(var p in rows)
+            {
+                var day=p.Day.ToString("yyyyMMdd",CultureInfo.InvariantCulture);
+                var candle=new Candle(day,p.Value,p.Value,p.Value,p.Value,false);
+                if(!closes.TryGetValue(day,out var old)||old!=p.Value){closes[day]=p.Value;daysDirty=true;}
+                if(!cs.TryGetValue(day,out var existing)||existing!=candle){cs[day]=candle;candlesDirty=true;}
+            }
+            while(closes.Count>130){closes.Remove(closes.Keys.First());daysDirty=true;}
+            while(cs.Count>400){cs.Remove(cs.Keys.First());candlesDirty=true;}
         }
     }
 
@@ -567,8 +623,8 @@ public sealed class GoldApiMetalsProvider : IQuoteProvider
                 !DateTimeOffset.TryParse(u.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var asOf) ||
                 asOf > now.AddMinutes(5)) return null; // never invent a fresh observation time
             var day = asOf.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-            store.Record(inst.Code, day, price);
-            var prev = store.PreviousClose(inst.Code, day);
+            store.Record(inst.StoreKey,day,price);
+            var prev=store.PreviousClose(inst.StoreKey,day);
             decimal? change = prev is > 0 ? Math.Round((price - prev.Value) / prev.Value * 100, 2) : null;
             return new MarketQuote(inst.Symbol, inst.NameEn, price, change, asOf, Delayed: now - asOf > TimeSpan.FromMinutes(30)) { InstrumentKey = QuoteService.KeyOf(inst) };
         }
@@ -589,8 +645,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
     private readonly HttpClient http = QuoteHttp.Create();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote? Quote, DateTimeOffset At)> fredCache = new(StringComparer.Ordinal);
 
-    // Keep the existing constructor signature for source compatibility.
-    public FredEnergyProvider(QuoteStore? store = null) { }
+    private readonly QuoteStore? store;
+    // Keep the existing constructor signature; no additional provider calls.
+    public FredEnergyProvider(QuoteStore? store=null){this.store=store;}
 
     public QuoteSource Source => QuoteSource.Energy;
 
@@ -606,6 +663,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
         // spot observation, and offer a separately identified optional futures reference.
         var daily = await FetchFredAsync(instruments, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
+        store?.SaveIfDue();
 
         var results = new List<MarketQuote>();
         foreach (var inst in instruments)
@@ -721,13 +779,15 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 if (!fredWarned) { fredWarned = true; Log.Write("FRED did not return a CSV (bot check?): using the EIA daily prices for oil and gas."); }
                 return await FetchEia(inst, ct).ConfigureAwait(false);
             }
-            var last = points[^1];
-            decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;
+            ct.ThrowIfCancellationRequested();
+            store?.RecordPublishedCloses(inst.StoreKey,points);
+            var last=points[^1];
+            decimal? change=points.Count>1&&points[^2].Value>0?Math.Round((last.Value-points[^2].Value)/points[^2].Value*100,2):null;
             var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true)
                 { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.Spot, ObservationProvider = "FRED" };
             // A successful HTTP/CSV result is not proof of freshness. Consult the existing alternative, at the same hourly cadence.
             if (!NeedsDailyAlternative(fred, DateTimeOffset.UtcNow)) return fred;
-            var eia = await FetchEia(inst, ct).ConfigureAwait(false);
+            var eia=await FetchEia(inst,ct,last.Day).ConfigureAwait(false);
             Log.Write($"Energy {inst.Code}: FRED observation {fred.AsOf:yyyy-MM-dd}, EIA observation {(eia is null ? "unavailable" : eia.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))}.");
             return NewestDaily(fred, eia);
         }
@@ -763,13 +823,20 @@ public sealed class FredEnergyProvider : IQuoteProvider
 
     private bool fredWarned;
 
-    private async Task<MarketQuote?> FetchEia(QuoteInstrument inst, CancellationToken ct)
+    private async Task<MarketQuote?> FetchEia(QuoteInstrument inst,CancellationToken ct,DateTime? fredThrough=null)
     {
         if (!EiaDaily.Pages.TryGetValue(inst.Code, out var url)) return null;
         try
         {
             using var limit = QuoteHttp.Limit(ct, 20);
-            return EiaDaily.Latest(inst, await http.GetStringAsync(url, limit.Token).ConfigureAwait(false));
+            var points=EiaDaily.Parse(await http.GetStringAsync(url,limit.Token).ConfigureAwait(false))
+                .Where(p=>p.Day.Date<=DateTime.UtcNow.Date).OrderBy(p=>p.Day).ToList();
+            ct.ThrowIfCancellationRequested();
+            var latest=EiaDaily.Latest(inst,points);
+            // FRED's dated observations win their overlapping dates in a mixed
+            // successful refresh. EIA adds only later observations in that case.
+            store?.RecordPublishedCloses(inst.StoreKey,points.Where(p=>fredThrough is null||p.Day>fredThrough.Value));
+            return latest;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
