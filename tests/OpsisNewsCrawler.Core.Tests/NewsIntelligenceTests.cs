@@ -355,4 +355,36 @@ public sealed class NewsIntelligenceTests
         Assert.Equal(0m,noPayment[^1].ExternalFlow);
         Assert.Equal(-10d,MarketMetrics.TimeWeightedReturnPercent(noPayment));
     }
+
+    [Fact]
+    public void StrictComparisonRejectsConflictingLegacyDateSpellings()
+    {
+        var series=MarketMetrics.Series(new[]{
+            new Candle("20200106",10,10,10,10,true),
+            new Candle("2020-01-06",11,11,11,11,true),
+            new Candle("20200107",12,12,12,12,true),
+            new Candle("2020-01-07",12,12,12,12,true),
+            new Candle("99991231",10,10,10,10,true)},rejectConflictingDays:true);
+        Assert.Equal(new DatedClose(new DateOnly(2020,1,7),12),Assert.Single(series));
+    }
+
+    [Fact]
+    public void CorporateImportNeedsExplicitActionArrayAndFields()
+    {
+        var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".json");
+        try
+        {
+            var json=System.Text.Json.JsonSerializer.Serialize(CorporateFixture());
+            File.WriteAllText(path,json);
+            Assert.Equal(2,CorporateReturnHistory.Read(path).Actions.Count);
+            var node=System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            node.Remove("Actions");File.WriteAllText(path,node.ToJsonString());
+            Assert.Throws<InvalidDataException>(()=>CorporateReturnHistory.Read(path));
+            node=System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            node["Actions"]!.AsArray()[0]!.AsObject().Remove("CashDividend");
+            File.WriteAllText(path,node.ToJsonString());
+            Assert.Throws<InvalidDataException>(()=>CorporateReturnHistory.Read(path));
+        }
+        finally{File.Delete(path);}
+    }
 }

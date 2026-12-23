@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 
 namespace OpsisNewsCrawler.Core;
 
@@ -83,8 +84,34 @@ public static class CorporateReturnHistory
 
     public static MarketCorporateHistory Read(string path)
     {
-        var history=BoundedLocalFile.ReadJson<MarketCorporateHistory>(path,MaxImportBytes,
-            new System.Text.Json.JsonSerializerOptions{MaxDepth=20,PropertyNameCaseInsensitive=true});
+        var options=new JsonSerializerOptions{MaxDepth=20,PropertyNameCaseInsensitive=true};
+        var root=BoundedLocalFile.ReadJson<JsonElement>(path,MaxImportBytes,options);
+        static Dictionary<string,JsonElement> Fields(JsonElement node)
+        {
+            if(node.ValueKind!=JsonValueKind.Object)throw new InvalidDataException("Expected a JSON object.");
+            var fields=new Dictionary<string,JsonElement>(StringComparer.OrdinalIgnoreCase);
+            foreach(var p in node.EnumerateObject())
+                if(!fields.TryAdd(p.Name,p.Value))throw new InvalidDataException("Conflicting JSON fields.");
+            return fields;
+        }
+        var fields=Fields(root);
+        // An omitted action array cannot be interpreted as a complete
+        // assertion that no corporate actions occurred.
+        foreach(var (name,required) in new[]{
+            ("Prices",new[]{"Day","Close"}),("Actions",new[]{"Day","SplitRatio","CashDividend"})})
+        {
+            if(!fields.TryGetValue(name,out var list)||list.ValueKind!=JsonValueKind.Array)
+                throw new InvalidDataException("Missing explicit "+name+" array.");
+            if(list.GetArrayLength()>(name=="Prices"?MaxPrices:MaxActions))
+                throw new InvalidDataException("Corporate history exceeds item limit.");
+            foreach(var row in list.EnumerateArray())
+            {
+                var values=Fields(row);
+                if(required.Any(key=>!values.ContainsKey(key)))
+                    throw new InvalidDataException("Missing explicit corporate history field.");
+            }
+        }
+        var history=root.Deserialize<MarketCorporateHistory>(options);
         if(!IsValid(history))throw new InvalidDataException("Invalid unadjusted history or corporate-action coverage.");
         if(Indexed(history!,true) is null||Indexed(history!,false) is null)
             throw new InvalidDataException("Corporate-action index cannot be calculated.");
@@ -143,13 +170,20 @@ public static class MarketMetrics
     private static readonly string[] DayFormats = ["yyyyMMdd", "yyyy-MM-dd"];
 
     /// <summary>The closes of a candle list, oldest first; rows with a bad day or a non-positive close are left out, the last row of a day wins.</summary>
-    public static IReadOnlyList<DatedClose> Series(IEnumerable<Candle> candles)
+    public static IReadOnlyList<DatedClose> Series(IEnumerable<Candle> candles,bool rejectConflictingDays=false)
     {
         ArgumentNullException.ThrowIfNull(candles);
-        var byDay = new SortedDictionary<DateOnly, decimal>();
-        foreach (var c in candles)
-            if (c.Close > 0 && DateOnly.TryParseExact(c.Day, DayFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) byDay[day] = c.Close;
-        return byDay.Select(p => new DatedClose(p.Key, p.Value)).ToArray();
+        var byDay=new SortedDictionary<DateOnly,decimal>();
+        var conflicts=new HashSet<DateOnly>();
+        var today=DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach(var c in candles)
+        {
+            if(c.Close<=0||!DateOnly.TryParseExact(c.Day,DayFormats,CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))continue;
+            if(rejectConflictingDays&&(day>today||day==DateOnly.MinValue))continue;
+            if(rejectConflictingDays&&byDay.TryGetValue(day,out var existing)&&existing!=c.Close)conflicts.Add(day);
+            byDay[day]=c.Close;
+        }
+        return byDay.Where(p=>!conflicts.Contains(p.Key)).Select(p=>new DatedClose(p.Key,p.Value)).ToArray();
     }
 
     public static Volatility? AnnualisedVolatility(IReadOnlyList<DatedClose> series, int minSamples = MinSamples)

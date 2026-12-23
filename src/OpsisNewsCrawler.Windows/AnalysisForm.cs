@@ -32,6 +32,9 @@ internal sealed class AnalysisForm : Form
     private List<Item> comparisonItems=new();
     private bool corporateInitialized;
     private LineChart compareChart=null!;
+    private ListView compareTable=null!;
+    private FlatCheckBox compareFigures=null!;
+    private IndexedPriceComparison? comparisonSnapshot;
     private Label compareSummary=null!;
     private readonly HashSet<string> selectedComparison=new(StringComparer.OrdinalIgnoreCase);
     private bool comparisonInitialized;
@@ -286,12 +289,20 @@ internal sealed class AnalysisForm : Form
         removeCorporate.Click+=(_,_)=>RemoveCorporateHistory();
         compareSummary=Muted(Loc.T("analysis.compare.select"));compareSummary.Dock=DockStyle.Top;
         compareChart=new LineChart{Dock=DockStyle.Fill,AccessibleName=Loc.T("analysis.compare.title")};
+        compareTable=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,GridLines=true,
+            HideSelection=false,MultiSelect=true,Visible=false,AccessibleName=Loc.T("analyticsR5.figures"),
+            RightToLeftLayout=Loc.IsRtl,UseCompatibleStateImageBehavior=false,Name="comparison-observed-values"};
+        compareFigures=new FlatCheckBox{Text=Loc.T("analyticsR5.figures"),AccessibleName=Loc.T("analyticsR5.figures"),
+            Margin=new Padding(8,6,0,0)};
+        compareFigures.CheckedChanged+=(_,_)=>ShowComparisonSurface();
         compareNote=Muted(Loc.T("analysis.compare.note"));compareNote.Dock=DockStyle.Bottom;
         var split=new SplitContainer{Size=new Size(600,400),Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,
             SplitterWidth=6,SplitterDistance=120,Panel1MinSize=60,Panel2MinSize=90};
         split.Panel1.Controls.Add(compareInstruments);split.Panel2.Controls.Add(compareChart);
+        split.Panel2.Controls.Add(compareTable);
         page.Controls.Add(split);page.Controls.Add(compareNote);page.Controls.Add(compareSummary);
-        page.Controls.Add(Bar(compareMode,Labelled(Loc.T("analysis.range"),compareRange),importCorporate,removeCorporate));
+        page.Controls.Add(Bar(compareMode,Labelled(Loc.T("analysis.range"),compareRange),compareFigures,importCorporate,removeCorporate));
+        compareTable.ClientSizeChanged+=(_,_)=>FitComparisonColumns();
         compareRange.SelectedIndexChanged+=(_,_)=>FillComparison();
         compareMode.SelectedIndexChanged+=(_,_)=>{ReloadComparisonItems();FillComparison();};
         compareInstruments.SelectedIndexChanged+=(_,_)=>UpdateCorporateButtons();
@@ -313,6 +324,8 @@ internal sealed class AnalysisForm : Form
     {
         if(compareInstruments is null||compareMode is null||IsDisposed)return;
         var selected=CorporateMode?selectedCorporate:selectedComparison;
+        var keepKey=compareInstruments.SelectedIndex>=0&&compareInstruments.SelectedIndex<comparisonItems.Count
+            ?comparisonItems[compareInstruments.SelectedIndex].Code:null;
         comparisonItems=CorporateMode
             ?host.Config.CorporateReturnHistories.Select(h=>new Item(h.InstrumentKey,
                 h.Label+" · "+h.Currency+" · "+h.Source)).ToList():items.ToList();
@@ -325,7 +338,8 @@ internal sealed class AnalysisForm : Form
                 if(CorporateMode)corporateInitialized=true;else comparisonInitialized=true;
             }
         }
-        var keep=compareInstruments.SelectedIndex;
+        var keep=keepKey is null?-1:comparisonItems.FindIndex(i=>
+            string.Equals(i.Code,keepKey,StringComparison.OrdinalIgnoreCase));
         compareInstruments.BeginUpdate();
         try
         {
@@ -356,7 +370,7 @@ internal sealed class AnalysisForm : Form
         {
             if(!CorporateMode)
             {
-                inputs.Add((item.Code,item.Label,MarketMetrics.Series(CandlesOf(item))));
+                inputs.Add((item.Code,item.Label,MarketMetrics.Series(CandlesOf(item),rejectConflictingDays:true)));
                 continue;
             }
             var h=host.Config.CorporateReturnHistories.FirstOrDefault(x=>
@@ -366,11 +380,65 @@ internal sealed class AnalysisForm : Form
             inputs.Add((item.Code,item.Label,series??Array.Empty<DatedClose>()));
         }
         var comparison=MarketMetrics.CompareAligned(inputs,range);
+        comparisonSnapshot=comparison;
         compareChart.SetComparison(comparison);
+        if(compareFigures.Checked)ReloadComparisonTable();
         compareSummary.Text=comparison is null?Loc.T(CorporateMode&&comparisonItems.Count==0?
             "analysis.compare.corporateEmpty":"analysis.compare.select"):
             Loc.T("analysis.compare.dates",comparison.Days.Count,comparison.Days[0].ToString("dd/MM/yyyy"),
                 comparison.Days[^1].ToString("dd/MM/yyyy"));
+    }
+
+    private void ShowComparisonSurface()
+    {
+        if(compareChart is null||compareTable is null)return;
+        compareChart.Visible=!compareFigures.Checked;
+        compareTable.Visible=compareFigures.Checked;
+        if(compareFigures.Checked){compareTable.BringToFront();ReloadComparisonTable();}
+        else{compareChart.BringToFront();compareChart.Invalidate();}
+    }
+
+    private void FitComparisonColumns()
+    {
+        if(compareTable is null||compareTable.Columns.Count<2)return;
+        int available=Math.Max(0,compareTable.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4);
+        int dateWidth=Math.Max(125,Font.Height*7);
+        compareTable.Columns[0].Width=dateWidth;
+        int width=Math.Max(145,(available-dateWidth)/(compareTable.Columns.Count-1));
+        for(int i=1;i<compareTable.Columns.Count;i++)compareTable.Columns[i].Width=width;
+    }
+
+    private void ReloadComparisonTable()
+    {
+        if(compareTable is null||compareTable.IsDisposed)return;
+        var selected=compareTable.SelectedItems.Cast<ListViewItem>().Select(i=>i.Text).ToHashSet(StringComparer.Ordinal);
+        var top=compareTable.TopItem?.Text;
+        var hc=SystemInformation.HighContrast;
+        compareTable.BackColor=hc?SystemColors.Window:Theme.Surface;
+        compareTable.ForeColor=hc?SystemColors.WindowText:Theme.Text;
+        compareTable.BeginUpdate();
+        try
+        {
+            compareTable.Items.Clear();compareTable.Columns.Clear();
+            compareTable.Columns.Add(Loc.T("hazard.detail.time"),140);
+            if(comparisonSnapshot is not { } snapshot)
+            {
+                compareTable.Columns.Add(Loc.T("analyticsR5.figures"),220);
+                compareTable.Items.Add(new ListViewItem(new[]{"—",Loc.T("analyticsR5.notEnough")}));
+                return;
+            }
+            foreach(var line in snapshot.Lines)compareTable.Columns.Add(line.Label,160);
+            for(int i=0;i<snapshot.Days.Count;i++)
+            {
+                var date=snapshot.Days[i].ToString("yyyy-MM-dd");
+                var values=new[]{date}.Concat(snapshot.Lines.Select(line=>line.Values[i].ToString("0.00"))).ToArray();
+                var row=new ListViewItem(values);
+                compareTable.Items.Add(row);
+                row.Selected=selected.Contains(date);
+                if(date==top)row.EnsureVisible();
+            }
+        }
+        finally{compareTable.EndUpdate();FitComparisonColumns();}
     }
 
     private void ImportCorporateHistory()
