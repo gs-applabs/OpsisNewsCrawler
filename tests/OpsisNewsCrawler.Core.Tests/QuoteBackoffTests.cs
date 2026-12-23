@@ -19,13 +19,14 @@ public sealed class QuoteBackoffTests : IDisposable
     {
         public int Calls;
         public bool Works;
+        public DateTimeOffset? ObservationTime;
         public QuoteSource Source => QuoteSource.Metals;
         public Task<IReadOnlyList<MarketQuote>> FetchAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
         {
             Calls++;
             ct.ThrowIfCancellationRequested();
             return Task.FromResult<IReadOnlyList<MarketQuote>>(Works
-                ? instruments.Select(i => new MarketQuote(i.Symbol, i.Symbol, 1m, null, DateTimeOffset.UtcNow)).ToArray()
+                ? instruments.Select(i => new MarketQuote(i.Symbol, i.Symbol, 1m, null, ObservationTime ?? DateTimeOffset.UtcNow)).ToArray()
                 : Array.Empty<MarketQuote>());
         }
     }
@@ -205,6 +206,32 @@ public sealed class QuoteBackoffTests : IDisposable
         provider.Results = new[] { futures with { AsOf = clock.Now } };
         Assert.Equal(2, (await service.FetchItemsAsync(new[] { inst }, false, default)).Count);
         Assert.Empty(service.LatestByKey);
+    }
+
+    [Fact]
+    public async Task SuccessfulButOldSpotResponseIsVisibleAndNotActionable()
+    {
+        var (service, provider, clock) = New();
+        provider.Works = true;
+        provider.ObservationTime = clock.Now.AddMinutes(-31);
+        var inst = Metal("XAU");
+        var rows = await service.FetchItemsAsync(new[] { inst }, false, default);
+        var row = Assert.Single(rows);
+        Assert.Contains("⚠", row.Title);
+        Assert.Equal(provider.ObservationTime.Value, row.PublishedAt);
+        Assert.Equal(provider.ObservationTime.Value, service.StaleSources[QuoteSource.Metals]);
+        Assert.Empty(service.LatestByKey);
+        Assert.Empty(service.LastQuotes);
+        provider.ObservationTime = clock.Now;
+        rows = await service.FetchItemsAsync(new[] { inst }, false, default);
+        Assert.DoesNotContain("⚠", Assert.Single(rows).Title);
+        Assert.Single(service.LatestByKey);
+        Assert.Empty(service.StaleSources);
+        provider.ObservationTime = clock.Now.AddHours(1);
+        rows = await service.FetchItemsAsync(new[] { inst }, false, default);
+        Assert.Equal(clock.Now, Assert.Single(rows).PublishedAt);
+        Assert.Empty(service.LatestByKey);
+        Assert.Empty(service.LastQuotes);
     }
 
     [Fact]

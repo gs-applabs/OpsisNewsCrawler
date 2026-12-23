@@ -93,4 +93,16 @@ public sealed class HostWeatherFreshnessTests
         Assert.Single(result);
         Assert.Equal(21, result[0].TemperatureC);
     }
+
+    [Fact]
+    public void PartialOrAgedWeatherCacheNeverSuppressesProviderRetry()
+    {
+        var now = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+        var a = new WeatherReading("athens", 20, 50, 5, 0, 0, true, now.AddMinutes(-5), Source: "Open-Meteo");
+        var p = a with { CityId = "patras" };
+        Assert.True(WeatherService.CanReuseSnapshot(new[] { "athens", "patras" }, new[] { a, p }, now.AddMinutes(-1), now));
+        Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens", "patras" }, new[] { a }, now.AddMinutes(-1), now));
+        Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a with { At = now.AddMinutes(-31) } }, now.AddMinutes(-1), now));
+        Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a }, now.AddMinutes(-10), now));
+    }
 }

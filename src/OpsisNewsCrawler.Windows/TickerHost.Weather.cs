@@ -16,6 +16,7 @@ public sealed partial class TickerHost
     internal static bool IsWeatherNotice(NewsItem item) => item.Key?.StartsWith(WeatherNoticePrefix, StringComparison.Ordinal) == true;
     private bool HasFreshWeatherForecast => started && NeedsWeatherAlerts &&
         string.Equals(weatherAlertCityId, Config.ResolveAlertCity().Id, StringComparison.Ordinal) &&
+        weatherAlertObservedAt <= DateTimeOffset.UtcNow &&
         DateTimeOffset.UtcNow - weatherAlertObservedAt <= TimeSpan.FromHours(1);
     private bool HasCurrentWeatherWarning => HasFreshWeatherForecast && weatherAlertItems.Count > 0;
 
@@ -296,6 +297,10 @@ public sealed partial class TickerHost
                 hasWeather = true;
                 weatherFailed = true;
                 retainedWeatherCities = weatherReadings.Select(r => r.CityId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                PushAll();
+                UpdateMiniWeather();
+                UpdateLiveIcon();
+                NewsWidgetUpdated?.Invoke();
                 _ = RetryWeatherLater();
             }
         }

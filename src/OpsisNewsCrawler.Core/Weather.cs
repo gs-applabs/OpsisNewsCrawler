@@ -228,7 +228,9 @@ public sealed class WeatherService
         var cities = cityIds.Select(GreekCities.Find).Where(c => c is not null).Select(c => c!).Distinct().Take(100).ToList();
         if (cities.Count == 0) return Array.Empty<WeatherReading>();
         var key = string.Join(",", cities.Select(c => c.Id));
-        if (key == lastKey && last.Count > 0 && DateTimeOffset.UtcNow - lastFetch < TimeSpan.FromMinutes(10)) { LastFailed = false; return last; }
+        ct.ThrowIfCancellationRequested();
+        if (key == lastKey && CanReuseSnapshot(cities.Select(c => c.Id), last, lastFetch, DateTimeOffset.UtcNow))
+        { LastFailed = false; return last; }
 
         var lat = string.Join(",", cities.Select(c => c.Lat.ToString("0.####", CultureInfo.InvariantCulture)));
         var lon = string.Join(",", cities.Select(c => c.Lon.ToString("0.####", CultureInfo.InvariantCulture)));
@@ -271,16 +273,30 @@ public sealed class WeatherService
             if (reading != null && HostWeatherFreshness.IsCurrent(reading, DateTimeOffset.UtcNow)) results.Add(reading);
         }
 
+        ct.ThrowIfCancellationRequested();
         if (results.Count == 0)
         {
             LastFailed = true;
-            return last;
+            // Do not return measurements for a different request.
+            var wanted = cities.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return last.Where(r => wanted.Contains(r.CityId)).ToArray();
         }
         LastFailed = false;
         last = results;
         lastKey = key;
         lastFetch = DateTimeOffset.UtcNow;
         return results;
+    }
+
+    /// <summary>Only a complete, still-current snapshot may bypass provider refresh.</summary>
+    internal static bool CanReuseSnapshot(IEnumerable<string> requested, IReadOnlyList<WeatherReading> readings,
+        DateTimeOffset fetchedAt, DateTimeOffset now)
+    {
+        if (now < fetchedAt || now - fetchedAt >= TimeSpan.FromMinutes(10)) return false;
+        var current = readings.Where(r => HostWeatherFreshness.IsCurrent(r, now))
+            .Select(r => r.CityId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var wanted = requested.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return wanted.Length > 0 && wanted.All(current.Contains);
     }
 
     /// <summary>Parse the GMT observation time from Open-Meteo without depending on the machine time zone.</summary>

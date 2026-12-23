@@ -1008,7 +1008,9 @@ public sealed class QuoteService
             foreach (var inst in wanted)
             {
                 var key = KeyOf(inst);
-                var next = MatchQuote(inst, wanted, spotQuotes, allowLegacyLive: true);
+                var nowAtMatch = clock.GetUtcNow();
+                var next = MatchQuote(inst, wanted, spotQuotes.Where(q => q.AsOf != default &&
+                    q.AsOf <= nowAtMatch.AddMinutes(5)), allowLegacyLive: true);
                 var old = MatchQuote(inst, wanted, prior);
                 if (source == QuoteSource.Energy &&
                     MatchQuote(inst, wanted, quotes.Where(q => q.Basis == MarketPriceBasis.FuturesReference)) is { } reference)
@@ -1016,9 +1018,13 @@ public sealed class QuoteService
                 if (next is not null && (old is null || next.AsOf >= old.AsOf))
                 {
                     next = next with { InstrumentKey = key };
-                    // Keep old spot prices visible with their true date, not as actionable current valuations.
-                    var oldDaily = source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(next, clock.GetUtcNow());
-                    if (!oldDaily) observed[key] = next;
+                    // A successful HTTP response is not proof of a current observation.
+                    // Metals/crypto follow the same 30-minute eligibility rule as price alerts.
+                    var now = clock.GetUtcNow();
+                    var oldDaily = source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(next, now);
+                    var oldSpot = (source is QuoteSource.Metals or QuoteSource.Crypto) &&
+                        now - next.AsOf > TimeSpan.FromMinutes(30);
+                    if (!oldDaily && !oldSpot) observed[key] = next;
                     else if (enabled.Any(i => KeyOf(i) == key))
                         stale[source] = stale.TryGetValue(source, out var at) && at < next.AsOf ? at : next.AsOf;
                     displayed[key] = (next, false);
@@ -1089,7 +1095,8 @@ public sealed class QuoteService
         else if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, now))
             text += "  · ⚠ " + Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy"));
         else if (inst.Source is QuoteSource.Yahoo or QuoteSource.Metals or QuoteSource.Crypto)
-            text += "  · " + q.AsOf.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
+            text += ((inst.Source is QuoteSource.Metals or QuoteSource.Crypto) && now - q.AsOf > TimeSpan.FromMinutes(30)
+                ? "  · ⚠ " : "  · ") + q.AsOf.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
         else if (q.Delayed && inst.Source != QuoteSource.Athens)
         {
             text += "  · " + (inst.Source == QuoteSource.Euronext
