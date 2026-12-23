@@ -195,12 +195,30 @@ public sealed class QuoteBackoffTests : IDisposable
         // After the daily observation becomes old it remains visible, but is no longer actionable.
         clock.Now = clock.Now.AddDays(10);
         provider.Results = new[] { spot, futures with { AsOf = clock.Now } };
-        Assert.Equal(2, (await service.FetchItemsAsync(new[] { inst }, false, default)).Count);
+        var staleRows = await service.FetchItemsAsync(new[] { inst }, false, default);
+        Assert.Equal(2, staleRows.Count);
+        Assert.Contains("⚠", staleRows[0].Title);
+        Assert.Contains(spot.AsOf.ToString("dd/MM/yyyy"), staleRows[0].Title);
+        Assert.Equal(spot.AsOf, service.StaleSources[QuoteSource.Energy]);
         Assert.Empty(service.LatestByKey);
         Assert.Empty(service.LastQuotes);
         provider.Results = new[] { futures with { AsOf = clock.Now } };
         Assert.Equal(2, (await service.FetchItemsAsync(new[] { inst }, false, default)).Count);
         Assert.Empty(service.LatestByKey);
+    }
+
+    [Fact]
+    public void AthensNeverReplacesMissingOrInvalidTradeTimeWithDownloadTime()
+    {
+        var now = new DateTimeOffset(2026,12,23,12,0,0,TimeSpan.Zero);
+        Assert.False(AthensDelayedFileProvider.TryTradeTime("",now,out _));
+        Assert.False(AthensDelayedFileProvider.TryTradeTime("2026-12-23",now,out _));
+        Assert.False(AthensDelayedFileProvider.TryTradeTime("invalid",now,out _));
+        Assert.False(AthensDelayedFileProvider.TryTradeTime("2026-12-23T12:06:00Z",now,out _));
+        Assert.True(AthensDelayedFileProvider.TryTradeTime("2026-12-13T10:00:00Z",now,out var old));
+        Assert.Equal(now.AddDays(-10).AddHours(-2),old);
+        Assert.True(AthensDelayedFileProvider.TryTradeTime("2026-12-23T13:00:00+02:00",now,out var local));
+        Assert.Equal(now.AddHours(-1),local);
     }
 
     [Fact] public async Task CancelledRunDoesNotCountAsAFailure()

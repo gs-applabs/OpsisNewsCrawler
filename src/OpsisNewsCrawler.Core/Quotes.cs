@@ -436,6 +436,15 @@ public sealed class AthensDelayedFileProvider : IQuoteProvider
 
     public QuoteSource Source => QuoteSource.Athens;
 
+    internal static bool TryTradeTime(string value, DateTimeOffset now, out DateTimeOffset at)
+    {
+        at = default;
+        // A missing/invalid timestamp is not an observation made at download time.
+        if (string.IsNullOrWhiteSpace(value) || !value.Contains('T') && !value.Contains(':')) return false;
+        return DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out at)
+            && at > DateTimeOffset.MinValue.AddYears(1) && at <= now.AddMinutes(5);
+    }
+
     public async Task<IReadOnlyList<MarketQuote>> FetchAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
     {
         if (instruments.Count == 0) return Array.Empty<MarketQuote>();
@@ -461,8 +470,8 @@ public sealed class AthensDelayedFileProvider : IQuoteProvider
             // abort the entire Athens feed; keep the first matching instrument.
             var wanted = new Dictionary<string, QuoteInstrument>(StringComparer.Ordinal);
             foreach (var instrument in instruments) wanted.TryAdd(instrument.Code, instrument);
-            var last = new Dictionary<string, (string At, decimal Price)>(StringComparer.Ordinal);
-            var first = new Dictionary<string, (string At, decimal Price)>(StringComparer.Ordinal);
+            var last = new Dictionary<string, (DateTimeOffset At, decimal Price)>(StringComparer.Ordinal);
+            var first = new Dictionary<string, (DateTimeOffset At, decimal Price)>(StringComparer.Ordinal);
             var high = new Dictionary<string, decimal>(StringComparer.Ordinal);
             var low = new Dictionary<string, decimal>(StringComparer.Ordinal);
 
@@ -478,9 +487,9 @@ public sealed class AthensDelayedFileProvider : IQuoteProvider
                 if (f.Length < 15 || !wanted.ContainsKey(f[1])) continue;
                 if (f[13].Length > 0) continue; // cancelled trade
                 if (!decimal.TryParse(f[2], NumberStyles.Number, CultureInfo.InvariantCulture, out var price) || price <= 0) continue;
-                var at = f[0];
-                if (!last.TryGetValue(f[1], out var l) || string.CompareOrdinal(at, l.At) > 0) last[f[1]] = (at, price);
-                if (!first.TryGetValue(f[1], out var fi) || string.CompareOrdinal(at, fi.At) < 0) first[f[1]] = (at, price);
+                if (!TryTradeTime(f[0], DateTimeOffset.UtcNow, out var at)) continue;
+                if (!last.TryGetValue(f[1], out var l) || at > l.At) last[f[1]] = (at, price);
+                if (!first.TryGetValue(f[1], out var fi) || at < fi.At) first[f[1]] = (at, price);
                 if (!high.TryGetValue(f[1], out var hi) || price > hi) high[f[1]] = price;
                 if (!low.TryGetValue(f[1], out var lo) || price < lo) low[f[1]] = price;
             }
@@ -500,7 +509,7 @@ public sealed class AthensDelayedFileProvider : IQuoteProvider
                     fromOpen = true;
                 }
                 decimal? change = prev is > 0 ? Math.Round((l.Price - prev.Value) / prev.Value * 100, 2) : null;
-                var asOf = DateTimeOffset.TryParse(l.At, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t : DateTimeOffset.UtcNow;
+                var asOf = l.At;
                 results.Add(new MarketQuote(inst.Symbol, inst.NameEn, l.Price, change, asOf, Delayed: true, ChangeFromOpen: fromOpen) { InstrumentKey = QuoteService.KeyOf(inst) });
             }
             store.SaveIfDue();
@@ -813,7 +822,7 @@ public sealed class QuoteService
 {
     private readonly Dictionary<QuoteSource, Cached<List<MarketQuote>>> lastGood = new();
 
-    /// <summary>Sources with one or more displayed stored prices: source → oldest displayed fallback observation.</summary>
+    /// <summary>Sources with displayed fallback prices or stale daily energy observations: source → oldest affected observation.</summary>
     public IReadOnlyDictionary<QuoteSource, DateTimeOffset> StaleSources { get; private set; } = new Dictionary<QuoteSource, DateTimeOffset>();
 
     private void LoadLastGood()
@@ -967,14 +976,14 @@ public sealed class QuoteService
                 var hasSpot = displayed.TryGetValue(key, out var entry);
                 if (hasSpot)
                 {
-                    var item = ToItem(inst, entry.Quote, greek);
+                    var item = ToItem(inst, entry.Quote, greek, clock.GetUtcNow());
                     if (entry.Cached)
                         item = item with { Title = "⚠ " + item.Title + " · " + entry.Quote.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) };
                     items.Add(item);
                 }
                 if (futuresReferences.TryGetValue(key, out var reference) &&
                     (!hasSpot || reference.AsOf > entry.Quote.AsOf))
-                    items.Add(ToItem(inst, reference, greek));
+                    items.Add(ToItem(inst, reference, greek, clock.GetUtcNow()));
             }
             return items;
         }
@@ -1008,8 +1017,10 @@ public sealed class QuoteService
                 {
                     next = next with { InstrumentKey = key };
                     // Keep old spot prices visible with their true date, not as actionable current valuations.
-                    if (source != QuoteSource.Energy || !FredEnergyProvider.NeedsDailyAlternative(next, clock.GetUtcNow()))
-                        observed[key] = next;
+                    var oldDaily = source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(next, clock.GetUtcNow());
+                    if (!oldDaily) observed[key] = next;
+                    else if (enabled.Any(i => KeyOf(i) == key))
+                        stale[source] = stale.TryGetValue(source, out var at) && at < next.AsOf ? at : next.AsOf;
                     displayed[key] = (next, false);
                     accepted.Add(next);
                     merged.Add(next);
@@ -1057,7 +1068,10 @@ public sealed class QuoteService
 
     private static readonly CultureInfo Gr = CultureInfo.GetCultureInfo("el-GR");
 
-    public static NewsItem ToItem(QuoteInstrument inst, MarketQuote q, bool greek)
+    public static NewsItem ToItem(QuoteInstrument inst, MarketQuote q, bool greek) =>
+        ToItem(inst, q, greek, DateTimeOffset.UtcNow);
+
+    internal static NewsItem ToItem(QuoteInstrument inst, MarketQuote q, bool greek, DateTimeOffset now)
     {
         var price = q.Price.ToString(inst.Source == QuoteSource.Currency && q.Price < 100 ? "0.0000" : q.Price >= 100 ? "#,##0.00" : q.Price >= 1 ? "0.00" : "0.000", Gr);
         var text = $"{price} {inst.Unit}";
@@ -1072,7 +1086,7 @@ public sealed class QuoteService
         // The 15-minute delay of the free Athens data is explained in the settings (Information), not on every price of the bar.
         if (q.Basis == MarketPriceBasis.FuturesReference)
             text += " · " + q.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
-        else if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, DateTimeOffset.UtcNow))
+        else if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, now))
             text += "  · ⚠ " + Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy"));
         else if (inst.Source == QuoteSource.Yahoo || ((inst.Source is QuoteSource.Metals or QuoteSource.Crypto) && q.Delayed))
             text += "  · " + q.AsOf.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);

@@ -266,7 +266,9 @@ public sealed partial class SettingsPanel
             var state = s.Failed ? Loc.T("pk.failed") : Loc.T("pk.ok");
             var line = $"{(s.Failed ? "✖" : "✔")} {SourceName(s.Source)}: {state}, {s.Count} {Loc.T("pk.prices")}, "
                 + $"{Loc.T("pk.checked")} {s.CheckedAt:HH:mm:ss}";
-            if (s.Newest is { } newest) line += $", {Loc.T("pk.newest.price")} {newest.ToLocalTime():dd/MM HH:mm}";
+            if (s.Newest is { } newest) line += $", {Loc.T("pk.newest.price")} {newest.ToLocalTime():dd/MM/yyyy HH:mm}";
+            if (host.QuoteService.StaleSources.TryGetValue(s.Source, out var oldest))
+                line += $" · ⚠ {oldest.UtcDateTime:yyyy-MM-dd HH:mm} UTC";
             return line;
         });
         sourceStatus.Text = string.Join(Environment.NewLine, lines);
