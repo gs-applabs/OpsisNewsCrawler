@@ -39,7 +39,8 @@ public sealed partial class TickerHost : IDisposable
     private bool refreshingQuotes;
     private bool pendingForced;
     private DateTimeOffset? newsDataAt;
-    private List<string> newsFailedFeeds = new();
+    private List<string> newsFailedFeeds=new();
+    private bool newsPartial;
     private bool hasRealItems;
     private bool hasQuotes;
     private bool disposed;
@@ -1142,13 +1143,14 @@ public sealed partial class TickerHost : IDisposable
         if (activeServices.Remove("news", out var oldNews)) { oldNews.Cancel(); oldNews.Dispose(); }
         pendingForced = false;
         breakingWidgetItems = Array.Empty<NewsItem>();
-        extraNews.Clear(); extraNewsAt.Clear(); extraNewsFailed.Clear(); newsWidgetFetchAttempt.Clear();
+        extraNews.Clear();extraNewsAt.Clear();extraNewsFailed.Clear();extraNewsPartial.Clear();newsWidgetFetchAttempt.Clear();
         // A different set of news: start from the beginning.
         State.SetScrollOffset(0);
         State2.SetScrollOffset(0);
         allItems = new();
-        newsFailedFeeds = new();
-        hasRealItems = false;
+        newsFailedFeeds=new();
+        newsPartial=false;
+        hasRealItems=false;
         newsDataAt = null;
         if (NeedsActiveNews) LoadCachedNews();
         ReconcileDemand();
@@ -1304,7 +1306,7 @@ public sealed partial class TickerHost : IDisposable
         var category = profile.NewsCategoryId;
         // Use the same cached category and existing P2 TopicMatcher; filter before the display limit.
         if (category.Length == 0 || IsActiveCategory(category) || Config.FindCategory(category) is null)
-            return WidgetStudio.FilterNews(allItems, Config.TopicWatches, profile);
+            return WidgetStudio.FilterNews(NewsForDisplay(),Config.TopicWatches,profile);
         return WidgetStudio.FilterNews(CategoryNewsForDisplay(category), Config.TopicWatches, profile);
     }
 
@@ -1362,11 +1364,13 @@ public sealed partial class TickerHost : IDisposable
     }
 
     /// <summary>A scrolling warning: no internet, or which provider does not answer, and the time of the data still shown.</summary>
-    private static NewsItem? Notice(IReadOnlyCollection<string> failedProviders, DateTimeOffset? dataAt)
+    private static NewsItem? Notice(IReadOnlyCollection<string> failedProviders,DateTimeOffset? dataAt,bool partial=false)
     {
         if (failedProviders.Count == 0) return null;
         var head = InternetAvailable() ? Loc.T("net.providerDown", string.Join(", ", failedProviders)) : Loc.T("net.offline");
-        var tail = dataAt is { } at ? Loc.T("net.showingStored", at.ToLocalTime().ToString("dd/MM HH:mm")) : Loc.T("net.noStored");
+        // Mixed validated/retained feeds are not an entirely stored snapshot.
+        if(partial)return Placeholder(head);
+        var tail=dataAt is { } at?Loc.T("net.showingStored",at.ToLocalTime().ToString("dd/MM/yyyy HH:mm")):Loc.T("net.noStored");
         return Placeholder(head + " — " + tail);
     }
 
@@ -1393,7 +1397,7 @@ public sealed partial class TickerHost : IDisposable
     }
 
     private IReadOnlyList<NewsItem> NewsForDisplay() =>
-        WithNotice(Notice(newsFailedFeeds, newsDataAt), NewsItemsOnly());
+        WithNotice(Notice(newsFailedFeeds,newsDataAt,newsPartial),NewsItemsOnly());
 
     private IReadOnlyList<NewsItem> NewsItemsOnly() => FilterNews(allItems, hasRealItems);
 
@@ -1401,7 +1405,8 @@ public sealed partial class TickerHost : IDisposable
     {
         if (source.Count == 0)
             return new[] { Placeholder(hasReal ? Loc.T("ph.newsUnavailable") : Loc.T("ph.loadingNews")) };
-        IReadOnlyList<NewsItem> candidates = NewsKeywordFilter.Filter(source, Config.MutedNewsKeywords);
+        var current=RssNewsProvider.FilterAndOrder(source,Config.NewsMaxAgeHours,Config.NewsSortNewestFirst,DateTimeOffset.UtcNow);
+        IReadOnlyList<NewsItem> candidates=NewsKeywordFilter.Filter(current.ToList(),Config.MutedNewsKeywords);
         if (Config.StockNewsOnly) candidates = StockNewsFilter.Filter(candidates, Config.Watchlist);
         var visible = Config.HideRead ? candidates.Where(i => !readStore.IsRead(i.Url)).ToList() : candidates.ToList();
         if(visible.Count>0)return ApplyTopicAlertLabels(visible);
@@ -1458,7 +1463,8 @@ public sealed partial class TickerHost : IDisposable
     // News of categories that are not the active one (shown in a bar or in one half of a split bar).
     private readonly Dictionary<string, List<NewsItem>> extraNews = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTimeOffset> extraNewsAt = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, List<string>> extraNewsFailed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string,List<string>> extraNewsFailed=new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string,bool> extraNewsPartial=new(StringComparer.OrdinalIgnoreCase);
     private bool refreshingExtra;
 
     private void PruneExtraCategories()
@@ -1467,7 +1473,7 @@ public sealed partial class TickerHost : IDisposable
         foreach (var key in extraNews.Keys.Concat(extraNewsAt.Keys).Concat(extraNewsFailed.Keys).Concat(newsWidgetFetchAttempt.Keys)
                      .Distinct(StringComparer.OrdinalIgnoreCase).Where(k => !keep.Contains(k)).ToArray())
         {
-            extraNews.Remove(key); extraNewsAt.Remove(key); extraNewsFailed.Remove(key); newsWidgetFetchAttempt.Remove(key);
+            extraNews.Remove(key);extraNewsAt.Remove(key);extraNewsFailed.Remove(key);extraNewsPartial.Remove(key);newsWidgetFetchAttempt.Remove(key);
         }
     }
 
@@ -1483,7 +1489,7 @@ public sealed partial class TickerHost : IDisposable
         }
         var failed = extraNewsFailed.TryGetValue(id, out var f) ? f : new List<string>();
         DateTimeOffset? at = extraNewsAt.TryGetValue(id, out var t) ? t : null;
-        return WithNotice(Notice(failed, at), FilterNews(items, items.Count > 0));
+        return WithNotice(Notice(failed,at,extraNewsPartial.GetValueOrDefault(id)),FilterNews(items,items.Count>0));
     }
 
     /// <summary>Fetches the categories of <see cref="ExtraNewsCategories"/>, one after the other, and keeps (and stores) the last good result of each.</summary>

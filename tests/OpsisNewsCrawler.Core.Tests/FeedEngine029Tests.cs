@@ -235,4 +235,32 @@ public sealed class ReadStoreLimitTests
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
+
+    [Fact]
+    public async Task SnapshotKeepsFailedRowsForDisplayButNotValidatedReportsOrConfirmations()
+    {
+        var clock=new ManualClock(DateTimeOffset.UtcNow);
+        int phase=0;
+        using var handler=new Script(req=>
+        {
+            bool a=req.RequestUri!.Host.StartsWith("a.");
+            if(a&&phase==1)return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            var xml=Rss(clock.GetUtcNow().AddMinutes(-5)).Replace("https://news.example/a",
+                a?"https://a.example/report":"https://b.example/report");
+            return Ok(xml);
+        });
+        using var provider=new RssNewsProvider(handler,null,clock);
+        var feeds=new[]{new FeedSource("A","https://a.example/rss"),new FeedSource("B","https://b.example/rss")};
+        var first=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Equal(2,first.ValidatedReports.Count);
+        Assert.Single(first.Items);
+        phase=1;clock.Advance(TimeSpan.FromMinutes(1));
+        var mixed=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Equal(2,mixed.RequestedCount);Assert.Equal(1,mixed.ValidatedCount);
+        Assert.Equal("A",Assert.Single(mixed.FailedFeeds));
+        Assert.Single(mixed.Items);
+        Assert.Equal("B",Assert.Single(mixed.ValidatedItems).Source);
+        Assert.Equal("B",Assert.Single(mixed.ValidatedReports).Source);
+        Assert.True(Assert.Single(mixed.ValidatedItems).StoryReports is not {Count:>0});
+    }
 }

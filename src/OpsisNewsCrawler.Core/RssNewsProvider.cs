@@ -9,6 +9,10 @@ namespace OpsisNewsCrawler.Core;
 /// <summary>The answer of <see cref="RssNewsProvider.TestAsync"/>.</summary>
 public sealed record FeedTestResult(bool Ok, int Count, DateTimeOffset? Newest, string Error);
 
+/// <summary>Display can retain failed-source rows; validated observations cannot.</summary>
+public sealed record RssRefreshSnapshot(IReadOnlyList<NewsItem> Items,IReadOnlyList<NewsItem> ValidatedItems,
+    IReadOnlyList<NewsItem> ValidatedReports,IReadOnlyList<string> FailedFeeds,int RequestedCount,int ValidatedCount);
+
 /// <summary>Health of one feed URL: last success, last attempt, failures in a row and the last error message.</summary>
 public sealed record FeedHealth(string Url, DateTimeOffset? LastOk, DateTimeOffset? LastTry, int ConsecutiveFailures, string? LastError, DateTimeOffset? NextRetryAt = null, DateTimeOffset? NewestItemAt = null, DateTimeOffset? FailureSince = null);
 
@@ -147,17 +151,42 @@ public sealed class RssNewsProvider : IDisposable
     public async Task<IReadOnlyList<NewsItem>> FetchAsync(
         IEnumerable<FeedSource> sources, int maxPerFeed, CancellationToken cancellationToken,
         int maxAgeHours, bool newestFirst, TimeSpan reuseWithin)
+        => (await FetchSnapshotAsync(sources,maxPerFeed,cancellationToken,maxAgeHours,newestFirst,reuseWithin)
+            .ConfigureAwait(false)).Items;
+
+    public async Task<RssRefreshSnapshot> FetchSnapshotAsync(IEnumerable<FeedSource> sources,int maxPerFeed,
+        CancellationToken cancellationToken=default,int maxAgeHours=168,bool newestFirst=false,TimeSpan reuseWithin=default)
     {
         // Diagnostics belong to one completed refresh, not an interleaved
         // collection shared by simultaneous category requests.
         var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var feeds = sources.Where(s => !string.IsNullOrWhiteSpace(s.Url))
             .DistinctBy(s => s.Url, StringComparer.OrdinalIgnoreCase).ToList();
-        var downloaded = await Task.WhenAll(feeds.Select(source => WithBudgetAsync(source.Url,
-            () => FetchOneAsync(source, maxPerFeed, cancellationToken, reuseWithin, failures.Enqueue), cancellationToken))).ConfigureAwait(false);
-        var now = clock.GetUtcNow();
-        var perFeed = downloaded.Select(items => FilterAndOrder(items, maxAgeHours, false, now)).ToArray();
+        var downloaded=await Task.WhenAll(feeds.Select(async source=>
+        {
+            bool failed=false;
+            var rows=await WithBudgetAsync(source.Url,
+                ()=>FetchOneAsync(source,maxPerFeed,cancellationToken,reuseWithin,name=>
+                {failed=true;failures.Enqueue(name);}),cancellationToken).ConfigureAwait(false);
+            return (Rows:rows,Failed:failed);
+        })).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var now=clock.GetUtcNow();
+        var perFeed=downloaded.Select(x=>FilterAndOrder(x.Rows,maxAgeHours,false,now)).ToArray();
+        var validated=perFeed.Where((_,i)=>!downloaded[i].Failed).ToArray();
+        var fail=failures.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var items=FoldFeeds(perFeed,maxPerFeed,maxAgeHours,newestFirst,now);
+        var validatedItems=validated.Length==perFeed.Length?items:
+            FoldFeeds(validated,maxPerFeed,maxAgeHours,newestFirst,now);
+        var reports=validated.SelectMany(x=>x).DistinctBy(x=>CanonicalizeUrl(x.Url),StringComparer.OrdinalIgnoreCase).ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        lock(failLock)failedFeeds=fail.ToList();
+        return new RssRefreshSnapshot(items,validatedItems,reports,fail,feeds.Count,validated.Length);
+    }
 
+    private static IReadOnlyList<NewsItem> FoldFeeds(IReadOnlyList<NewsItem>[] perFeed,int maxPerFeed,int maxAgeHours,
+        bool newestFirst,DateTimeOffset now)
+    {
         // Round-robin, so every source is visible in the ticker instead of the busiest one winning.
         var result = new List<NewsItem>();
         var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -202,9 +231,7 @@ public sealed class RssNewsProvider : IDisposable
                 result.Add(item);
         }
         foreach (var (index, reports) in folded) result[index] = result[index] with { StoryReports = reports };
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (failLock) failedFeeds = failures.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        return FilterAndOrder(result, maxAgeHours, newestFirst, clock.GetUtcNow());
+        return FilterAndOrder(result,maxAgeHours,newestFirst,now);
     }
 
     /// <summary>Applies the age limit and optional chronological ordering. Undated items are kept at the end.</summary>

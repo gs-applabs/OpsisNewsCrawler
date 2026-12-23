@@ -21,22 +21,28 @@ public sealed partial class TickerHost
             foreach (var id in wanted)
             {
                 if (disposed || !started || epoch != startEpoch || token.IsCancellationRequested) return;
-                var items = await news.FetchAsync(Config.GetFeeds(id), Config.MaxItemsPerFeed, token, Config.NewsMaxAgeHours, Config.NewsSortNewestFirst, TimeSpan.FromSeconds(30));
-                var failedFeeds = news.LastFailedFeeds.ToList();
+                var snapshot=await news.FetchSnapshotAsync(Config.GetFeeds(id),Config.MaxItemsPerFeed,token,
+                    Config.NewsMaxAgeHours,Config.NewsSortNewestFirst,TimeSpan.FromSeconds(30));
+                var failedFeeds=snapshot.FailedFeeds.ToList();
                 var category = id;
                 void Apply()
                 {
                     if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !ExtraNewsCategories().Contains(category, StringComparer.OrdinalIgnoreCase)) return;
-                    if (items.Count > 0)
+                    extraNewsFailed[category]=failedFeeds;
+                    extraNewsPartial[category]=snapshot.ValidatedCount>0&&failedFeeds.Count>0;
+                    if(snapshot.ValidatedCount>0||snapshot.RequestedCount==0)
                     {
-                        extraNews[category] = items.ToList();
-                        extraNewsAt[category] = DateTimeOffset.Now;
-                        extraNewsFailed.Remove(category);
-                        DataCache.Save("news-" + category, extraNews[category]);
-                        if(Config.ArchiveNews)Archive.Observe(extraNews[category],DateTimeOffset.UtcNow);
-                        NotifyTopicMatches(extraNews[category]);
+                        extraNews[category]=snapshot.Items.ToList();
+                        if(failedFeeds.Count==0)
+                        {
+                            extraNewsAt[category]=DateTimeOffset.Now;
+                            DataCache.Save("news-"+category,extraNews[category]);
+                        }
+                        if(Config.ArchiveNews)Archive.Observe(snapshot.ValidatedReports,DateTimeOffset.UtcNow);
+                        NotifyTopicMatches(snapshot.ValidatedReports);
                     }
-                    else extraNewsFailed[category] = failedFeeds;
+                    else if(!extraNews.ContainsKey(category)&&snapshot.Items.Count>0)
+                        extraNews[category]=snapshot.Items.ToList();
                     if (newsWidgetUsers > 0 && string.Equals(
                         WidgetStudio.Resolve(Config.WidgetProfiles, "news").NewsCategoryId,
                         category, StringComparison.OrdinalIgnoreCase))
@@ -82,8 +88,9 @@ public sealed partial class TickerHost
         try
         {
             var category = Config.ActiveCategory;
-            var items = await news.FetchAsync(Config.GetFeeds(category), Config.MaxItemsPerFeed, token, Config.NewsMaxAgeHours, Config.NewsSortNewestFirst, TimeSpan.FromSeconds(30));
-            var failedFeeds = news.LastFailedFeeds.ToList();
+            var snapshot=await news.FetchSnapshotAsync(Config.GetFeeds(category),Config.MaxItemsPerFeed,token,
+                Config.NewsMaxAgeHours,Config.NewsSortNewestFirst,TimeSpan.FromSeconds(30));
+            var failedFeeds=snapshot.FailedFeeds.ToList();
             if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !NeedsActiveNews || !string.Equals(category, Config.ActiveCategory, StringComparison.OrdinalIgnoreCase)) return; // the category changed meanwhile; a new refresh is running
 
             void Apply()
@@ -91,25 +98,29 @@ public sealed partial class TickerHost
                 if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !NeedsActiveNews ||
                     !string.Equals(category, Config.ActiveCategory, StringComparison.OrdinalIgnoreCase)) return;
                 State.MarkNewsRefresh();
-                if (items.Count > 0)
+                newsFailedFeeds=failedFeeds;
+                newsPartial=snapshot.ValidatedCount>0&&failedFeeds.Count>0;
+                if(snapshot.ValidatedCount>0||snapshot.RequestedCount==0)
                 {
-                    hasRealItems = true;
-                    allItems = items.ToList();
-                    newsDataAt = DateTimeOffset.Now;
-                    newsFailedFeeds = new();
-                    DataCache.Save("news-" + category, allItems);
-                    DetectBreaking(allItems);
-                    NotifyTopicMatches(allItems);
-                    if (Config.ArchiveNews) Archive.Observe(allItems, DateTimeOffset.UtcNow);
-                    foreach (var item in allItems.Where(i => i.Kind == NewsItemKind.News).Take(20))
-                        PublishSuiteEvent(new SuiteEvent(SuiteEventKind.News, "crawler", item.Url,
-                            item.Title, item.PublishedAt, item.Url, item.Summary));
+                    hasRealItems=true;
+                    allItems=snapshot.Items.ToList();
+                    if(failedFeeds.Count==0)
+                    {
+                        newsDataAt=DateTimeOffset.Now;
+                        DataCache.Save("news-"+category,allItems);
+                    }
+                    DetectBreaking(snapshot.ValidatedItems.ToList());
+                    NotifyTopicMatches(snapshot.ValidatedReports);
+                    if(Config.ArchiveNews)Archive.Observe(snapshot.ValidatedReports,DateTimeOffset.UtcNow);
+                    foreach(var item in snapshot.ValidatedItems.Where(i=>i.Kind==NewsItemKind.News).Take(20))
+                        PublishSuiteEvent(new SuiteEvent(SuiteEventKind.News,"crawler",item.Url,
+                            item.Title,item.PublishedAt,item.Url,item.Summary));
                 }
-                else
+                else if(allItems.Count==0&&snapshot.Items.Count>0)
                 {
-                    // Nothing came back: keep (and say that we keep) what we showed or stored before.
-                    newsFailedFeeds = failedFeeds;
+                    allItems=snapshot.Items.ToList();hasRealItems=true;
                 }
+                NewsWidgetUpdated?.Invoke();
                 PushAll();
             }
 
