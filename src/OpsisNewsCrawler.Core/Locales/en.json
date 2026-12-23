@@ -1132,5 +1132,7 @@
   "analysis.compare.corporateNote": "User-supplied unadjusted closing prices and complete stated action coverage. Gross dividends reinvested at the ex-date close; no taxes, fees or FX. Source completeness is not independently verified.",
   "analysis.compare.corporateImport": "Import prices and corporate actions",
   "analysis.compare.corporateConfirm": "Confirm the original source, unadjusted price basis and complete action coverage for this interval. This replaces any saved corporate history for the same instrument.",
-  "analysis.compare.corporateEmpty": "No imported corporate-action histories. Import a sourced JSON history to use this mode."
+  "analysis.compare.corporateEmpty": "No imported corporate-action histories. Import a sourced JSON history to use this mode.",
+  "settingsR5.topicNotify": "Topic alerts",
+  "settingsR5.topicNotifyNote": "For the selected enabled topic: label fresh matching articles in the normal ticker and record an ordinary activity event. No urgent sound or extra feed requests."
 }

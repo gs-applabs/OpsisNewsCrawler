@@ -1132,5 +1132,7 @@
   "analysis.compare.corporateNote": "Fechos não ajustados e cobertura completa declarada pelo utilizador. Dividendos brutos reinvestidos ao fecho da data ex-dividendo, sem impostos, comissões ou câmbio. Cobertura não verificada de forma independente.",
   "analysis.compare.corporateImport": "Importar preços e eventos societários",
   "analysis.compare.corporateConfirm": "Confirme a fonte, os preços não ajustados e a cobertura completa do período. O histórico guardado do mesmo instrumento será substituído.",
-  "analysis.compare.corporateEmpty": "Sem históricos societários importados. Importe um histórico JSON com fonte."
+  "analysis.compare.corporateEmpty": "Sem históricos societários importados. Importe um histórico JSON com fonte.",
+  "settingsR5.topicNotify": "Alertas de tema",
+  "settingsR5.topicNotifyNote": "Para o tema ativo selecionado: marcar novos artigos correspondentes na barra normal e registar atividade normal. Sem som urgente nem pedidos adicionais."
 }

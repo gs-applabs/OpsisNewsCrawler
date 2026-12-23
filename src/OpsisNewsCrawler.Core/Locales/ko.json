@@ -1132,5 +1132,7 @@
   "analysis.compare.corporateNote": "사용자가 제공한 미조정 종가와 완전하다고 선언한 기업행위 범위입니다. 세전 배당금을 배당락일 종가에 재투자하며 세금, 수수료, 환율은 제외합니다. 완전성은 독립 검증되지 않았습니다.",
   "analysis.compare.corporateImport": "가격 및 기업행위 가져오기",
   "analysis.compare.corporateConfirm": "원본 출처, 미조정 가격 및 기간 내 기업행위의 완전성을 확인하세요. 동일 종목의 저장 기록이 교체됩니다.",
-  "analysis.compare.corporateEmpty": "가져온 기업행위 기록이 없습니다. 출처가 명시된 JSON 기록을 가져오세요."
+  "analysis.compare.corporateEmpty": "가져온 기업행위 기록이 없습니다. 출처가 명시된 JSON 기록을 가져오세요.",
+  "settingsR5.topicNotify": "주제 알림",
+  "settingsR5.topicNotifyNote": "선택한 활성 주제와 일치하는 새 기사를 일반 티커에 표시하고 일반 활동으로 기록합니다. 긴급 소리나 추가 요청은 없습니다."
 }

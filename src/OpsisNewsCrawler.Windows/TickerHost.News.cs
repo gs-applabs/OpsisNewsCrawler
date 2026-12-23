@@ -34,6 +34,7 @@ public sealed partial class TickerHost
                         extraNewsFailed.Remove(category);
                         DataCache.Save("news-" + category, extraNews[category]);
                         if(Config.ArchiveNews)Archive.Observe(extraNews[category],DateTimeOffset.UtcNow);
+                        NotifyTopicMatches(extraNews[category]);
                     }
                     else extraNewsFailed[category] = failedFeeds;
                     if (newsWidgetUsers > 0 && string.Equals(
@@ -98,6 +99,7 @@ public sealed partial class TickerHost
                     newsFailedFeeds = new();
                     DataCache.Save("news-" + category, allItems);
                     DetectBreaking(allItems);
+                    NotifyTopicMatches(allItems);
                     if (Config.ArchiveNews) Archive.Observe(allItems, DateTimeOffset.UtcNow);
                     foreach (var item in allItems.Where(i => i.Kind == NewsItemKind.News).Take(20))
                         PublishSuiteEvent(new SuiteEvent(SuiteEventKind.News, "crawler", item.Url,

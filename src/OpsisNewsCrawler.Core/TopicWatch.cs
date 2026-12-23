@@ -12,11 +12,13 @@ public sealed class TopicWatch
     public List<string> Terms { get; set; } = new();
     public string Region { get; set; } = "";
     public bool Enabled { get; set; } = true;
+    /// <summary>Explicit non-urgent local alert opt-in; old profiles default off.</summary>
+    public bool Notify {get;set;}
 
     /// <summary>Editable copy; preserve the stable identity across unrelated settings saves.</summary>
     public TopicWatch Clone() => new()
     {
-        Id = Id, Name = Name, Region = Region, Enabled = Enabled,
+        Id=Id,Name=Name,Region=Region,Enabled=Enabled,Notify=Notify,
         Terms = (Terms ?? new()).ToList()
     };
 
@@ -46,6 +48,8 @@ public sealed record TopicMatch(TopicWatch Topic, NewsItem Item, int Score)
 
 /// <summary>Optional narrowing of the matches (N01). Every field that is null/empty is ignored.</summary>
 public sealed record TopicFilter(IReadOnlySet<string>? TopicIds = null, string? Region = null, int MinScore = 0, string? Source = null, DateTimeOffset? Since = null);
+
+public sealed record TopicAlertMatch(string Key,NewsItem Item,IReadOnlyList<string> TopicNames);
 
 public static class TopicMatcher
 {
@@ -84,6 +88,26 @@ public static class TopicMatcher
                 if(filter is null||Passes(match,filter))yield return match;
             }
         }
+    }
+
+    /// <summary>One non-urgent alert per actual report, even when several
+    /// enabled watches match. Only a fresh successful feed observation is
+    /// eligible. Caller owns durable acknowledgement through the existing
+    /// ReadStore and must not invoke this for a retained/offline snapshot.</summary>
+    public static IReadOnlyList<TopicAlertMatch> NewAlerts(IEnumerable<NewsItem> news,
+        IEnumerable<TopicWatch> topics,DateTimeOffset now,TimeSpan maxAge,Func<string,bool> acknowledged)
+    {
+        ArgumentNullException.ThrowIfNull(acknowledged);
+        var opted=topics.Where(t=>t.Enabled&&t.Notify).ToArray();
+        if(opted.Length==0)return Array.Empty<TopicAlertMatch>();
+        var cutoff=now-TimeSpan.FromMinutes(Math.Clamp(maxAge.TotalMinutes,1,1440));
+        return Match(news.Where(n=>n.PublishedAt>=cutoff&&n.PublishedAt<=now&&
+                NetGuard.IsPublicHttpUrl(n.Url)),opted,null)
+            .GroupBy(m=>StoryGrouping.ReportId(m.Item),StringComparer.Ordinal)
+            .Select(g=>new TopicAlertMatch("topic-alert:"+g.Key,g.First().Item,
+                g.Select(m=>m.Topic.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(5).ToArray()))
+            .Where(a=>!acknowledged(a.Key))
+            .OrderByDescending(a=>a.Item.PublishedAt).Take(6).ToArray();
     }
 
     private static bool Passes(TopicMatch m, TopicFilter f) =>

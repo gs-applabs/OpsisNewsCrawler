@@ -1404,10 +1404,55 @@ public sealed partial class TickerHost : IDisposable
         IReadOnlyList<NewsItem> candidates = NewsKeywordFilter.Filter(source, Config.MutedNewsKeywords);
         if (Config.StockNewsOnly) candidates = StockNewsFilter.Filter(candidates, Config.Watchlist);
         var visible = Config.HideRead ? candidates.Where(i => !readStore.IsRead(i.Url)).ToList() : candidates.ToList();
-        if (visible.Count > 0) return visible;
+        if(visible.Count>0)return ApplyTopicAlertLabels(visible);
         if (Config.StockNewsOnly && candidates.Count == 0)
             return new[] { Placeholder(Loc.T("pk.no.stories.matched.your")) };
         return new[] { Placeholder(Loc.T("ph.allRead")) };
+    }
+
+    // Short-lived presentation only; the existing ReadStore is the sole
+    // persistent acknowledgement owner. Never mark the actual article read.
+    private readonly Dictionary<string,(DateTimeOffset Until,string[] Topics)> topicAlertLabels=new(StringComparer.Ordinal);
+
+    private void NotifyTopicMatches(IEnumerable<NewsItem> items)
+    {
+        var now=DateTimeOffset.UtcNow;
+        foreach(var key in topicAlertLabels.Where(p=>p.Value.Until<=now).Select(p=>p.Key).ToArray())
+            topicAlertLabels.Remove(key);
+        if(!Config.TopicWatches.Any(t=>t.Enabled&&t.Notify))return;
+        var candidates=NewsKeywordFilter.Filter(items.ToList(),Config.MutedNewsKeywords);
+        if(Config.StockNewsOnly)candidates=StockNewsFilter.Filter(candidates,Config.Watchlist);
+        var matches=TopicMatcher.NewAlerts(candidates.Where(i=>!readStore.IsRead(i.Url)),Config.TopicWatches,
+            now,TimeSpan.FromHours(Math.Clamp(Config.NewsMaxAgeHours,1,24)),readStore.IsRead);
+        if(matches.Count==0)return;
+        readStore.MarkReadMany(matches.Select(m=>m.Key));
+        foreach(var match in matches)
+        {
+            var id=StoryGrouping.ReportId(match.Item);
+            if(topicAlertLabels.Count>=128&&!topicAlertLabels.ContainsKey(id))
+                topicAlertLabels.Remove(topicAlertLabels.OrderBy(p=>p.Value.Until).First().Key);
+            topicAlertLabels[id]=(now.AddMinutes(10),match.TopicNames.ToArray());
+            // Ordinary News event, never Breaking; source article and its
+            // original publication time remain unchanged.
+            PublishSuiteEvent(new SuiteEvent(SuiteEventKind.News,"crawler",match.Key,
+                Loc.T("settingsR5.topicNotify")+" · "+string.Join(", ",match.TopicNames)+" — "+match.Item.Title,
+                match.Item.PublishedAt,match.Item.Url,match.Item.Source));
+        }
+        NewsWidgetUpdated?.Invoke();
+    }
+
+    private IReadOnlyList<NewsItem> ApplyTopicAlertLabels(IReadOnlyList<NewsItem> items)
+    {
+        if(topicAlertLabels.Count==0)return items;
+        var enabled=Config.TopicWatches.Where(t=>t.Enabled&&t.Notify).Select(t=>t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if(enabled.Count==0)return items;
+        var now=DateTimeOffset.UtcNow;
+        return items.Select(i=>
+        {
+            if(i.Kind!=NewsItemKind.News||!topicAlertLabels.TryGetValue(StoryGrouping.ReportId(i),out var label)||label.Until<=now)return i;
+            var names=label.Topics.Where(enabled.Contains).ToArray();
+            return names.Length==0?i:i with{Title=Loc.T("settingsR5.topicNotify")+" · "+string.Join(", ",names)+" — "+i.Title};
+        }).ToArray();
     }
 
     // News of categories that are not the active one (shown in a bar or in one half of a split bar).

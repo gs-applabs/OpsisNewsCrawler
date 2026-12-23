@@ -9,7 +9,9 @@ public sealed partial class SettingsPanel
     private List<TopicWatch> workTopics = new();
     private FlatList topicList = null!;
     private FlatText topicName = null!, topicTerms = null!, topicRegion = null!;
-    private Label topicStatus = null!;
+    private Label topicStatus=null!;
+    private FlatToggle topicNotify=null!;
+    private bool syncingTopicNotify;
     private FlatToggle archiveSuiteActivity = null!;
 
     private Control BuildP2Insights()
@@ -23,11 +25,23 @@ public sealed partial class SettingsPanel
         topicList.ItemChecked += (i,yes) =>
         {
             if (loading || i < 0 || i >= workTopics.Count) return;
-            workTopics[i].Enabled = yes;
+            workTopics[i].Enabled=yes;
+            UpdateTopicNotify();
             MarkDirty();
         };
         transientControls.Add(topicList);
         inner.Controls.Add(topicList);
+        topicNotify=new FlatToggle{RowWidth=600,Text=Loc.T("settingsR5.topicNotify"),Enabled=false};
+        topicNotify.CheckedChanged+=(_,_) =>
+        {
+            int i=topicList.SelectedIndex;
+            if(loading||syncingTopicNotify||i<0||i>=workTopics.Count)return;
+            workTopics[i].Notify=topicNotify.Checked;
+            MarkDirty();
+        };
+        topicList.SelectedIndexChanged+=(_,_)=>UpdateTopicNotify();
+        inner.Controls.Add(topicNotify);
+        inner.Controls.Add(Note(Loc.T("settingsR5.topicNotifyNote"),700));
         topicName=new FlatText { Width=210 };
         topicTerms=new FlatText { Width=300 };
         topicRegion=new FlatText { Width=150 };
@@ -96,5 +110,19 @@ public sealed partial class SettingsPanel
         topicList.ClearRows();
         foreach(var topic in workTopics)
             topicList.AddRow($"{topic.Name}  —  {string.Join(", ",topic.Terms)}  ·  {topic.Region}",topic.Enabled);
+        UpdateTopicNotify();
+    }
+
+    private void UpdateTopicNotify()
+    {
+        if(topicNotify is null||topicList is null)return;
+        int i=topicList.SelectedIndex;
+        syncingTopicNotify=true;
+        try
+        {
+            topicNotify.Enabled=i>=0&&i<workTopics.Count&&workTopics[i].Enabled;
+            topicNotify.Checked=i>=0&&i<workTopics.Count&&workTopics[i].Notify;
+        }
+        finally{syncingTopicNotify=false;}
     }
 }

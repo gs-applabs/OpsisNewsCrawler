@@ -1132,5 +1132,7 @@
   "analysis.compare.corporateNote": "Cierres sin ajustar y cobertura completa declarada por el usuario. Dividendos brutos reinvertidos al cierre de la fecha ex-dividendo; sin impuestos, comisiones ni divisas. Cobertura no verificada de forma independiente.",
   "analysis.compare.corporateImport": "Importar precios y acciones corporativas",
   "analysis.compare.corporateConfirm": "Confirme la fuente, los precios sin ajustar y la cobertura completa del período. Se sustituye el historial guardado del mismo instrumento.",
-  "analysis.compare.corporateEmpty": "No hay historiales corporativos importados. Importe un JSON con fuente identificada."
+  "analysis.compare.corporateEmpty": "No hay historiales corporativos importados. Importe un JSON con fuente identificada.",
+  "settingsR5.topicNotify": "Alertas de tema",
+  "settingsR5.topicNotifyNote": "Para el tema activo seleccionado: marcar artículos nuevos coincidentes en la barra normal y registrar actividad ordinaria. Sin sonido urgente ni peticiones adicionales."
 }

@@ -387,4 +387,24 @@ public sealed class NewsIntelligenceTests
         }
         finally{File.Delete(path);}
     }
+
+    [Fact]
+    public void TopicAlertsAreOptInFreshAndDeduplicatedAcrossWatchesAndRefreshes()
+    {
+        var item=new NewsItem("Athens earthquake","https://example.org/a","A",Now);
+        var old=item with{Url="https://example.org/old",PublishedAt=Now.AddHours(-25)};
+        var future=item with{Url="https://example.org/future",PublishedAt=Now.AddMinutes(1)};
+        var a=new TopicWatch{Name="Athens",Terms=new(){"Athens"},Notify=true};
+        var b=new TopicWatch{Name="Earthquake",Terms=new(){"earthquake"},Notify=true};
+        var c=new TopicWatch{Name="Not opted in",Terms=new(){"Athens"}};
+        var disabled=new TopicWatch{Name="Disabled",Terms=new(){"Athens"},Notify=true,Enabled=false};
+        var rows=new[]{item,item,old,future};
+        var hits=TopicMatcher.NewAlerts(rows,new[]{a,b,c,disabled},Now,TimeSpan.FromHours(24),_=>false);
+        var hit=Assert.Single(hits);
+        Assert.Equal(new[]{"Athens","Earthquake"},hit.TopicNames);
+        Assert.Equal(item,hit.Item);
+        Assert.True(a.Clone().Notify);Assert.False(c.Clone().Notify);
+        Assert.Empty(TopicMatcher.NewAlerts(rows,new[]{a,b},Now,TimeSpan.FromHours(24),key=>key==hit.Key));
+        Assert.Empty(TopicMatcher.NewAlerts(rows,new[]{c,disabled},Now,TimeSpan.FromHours(24),_=>false));
+    }
 }

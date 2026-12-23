@@ -1132,5 +1132,7 @@
   "analysis.compare.corporateNote": "用户提供的未调整收盘价及声明完整的公司行动覆盖。税前股息按除息日收盘价再投资，不含税费或汇率换算。覆盖完整性未经独立验证。",
   "analysis.compare.corporateImport": "导入价格和公司行动",
   "analysis.compare.corporateConfirm": "确认原始来源、未调整价格及该期间的完整公司行动覆盖。同一工具已保存的历史将被替换。",
-  "analysis.compare.corporateEmpty": "没有导入的公司行动历史。请导入注明来源的 JSON 历史。"
+  "analysis.compare.corporateEmpty": "没有导入的公司行动历史。请导入注明来源的 JSON 历史。",
+  "settingsR5.topicNotify": "主题提醒",
+  "settingsR5.topicNotifyNote": "为所选启用的主题在普通滚动栏标记匹配的新文章，并记录普通活动事件。不播放紧急声音，也不增加订阅源请求。"
 }

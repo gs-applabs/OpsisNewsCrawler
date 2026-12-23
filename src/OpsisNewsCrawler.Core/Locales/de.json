@@ -1132,5 +1132,7 @@
   "analysis.compare.corporateNote": "Vom Nutzer gelieferte unbereinigte Schlusskurse und erklärte vollständige Kapitalmaßnahmen. Bruttodividenden zum Ex-Tag-Schlusskurs reinvestiert; ohne Steuern, Gebühren oder Währungsumrechnung. Vollständigkeit nicht unabhängig geprüft.",
   "analysis.compare.corporateImport": "Kurse und Kapitalmaßnahmen importieren",
   "analysis.compare.corporateConfirm": "Bestätigen Sie Quelle, unbereinigte Kurse und vollständige Kapitalmaßnahmen im Zeitraum. Ein vorhandener Verlauf desselben Instruments wird ersetzt.",
-  "analysis.compare.corporateEmpty": "Keine importierten Kapitalmaßnahmen. Importieren Sie einen JSON-Verlauf mit Quellenangabe."
+  "analysis.compare.corporateEmpty": "Keine importierten Kapitalmaßnahmen. Importieren Sie einen JSON-Verlauf mit Quellenangabe.",
+  "settingsR5.topicNotify": "Themenhinweise",
+  "settingsR5.topicNotifyNote": "Für das ausgewählte aktive Thema: neue passende Artikel im normalen Ticker markieren und ein gewöhnliches Aktivitätsereignis erfassen. Kein Eilmeldungston, keine zusätzlichen Feed-Anfragen."
 }
