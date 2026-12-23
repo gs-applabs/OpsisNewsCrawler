@@ -448,7 +448,7 @@ internal static class Program
         if (probeAt >= 0 && probeAt + 2 < args.Length && configArgAt >= 0 &&
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
             int.TryParse(args[probeAt + 2], out var seconds))
-            probe = new ResourceProbe(host, args[probeAt + 1], seconds, startupTimestamp);
+            probe = new ResourceProbe(host, args[probeAt + 1], seconds, startupTimestamp, RequestExit);
         // No MainForm.Show: disabled bars stay hidden. The same normal shutdown
         // path handles requests received before the application message loop.
         shutdownWhenReady = RequestExit;

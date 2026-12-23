@@ -34,10 +34,28 @@ $settings | ConvertTo-Json | Set-Content -LiteralPath $cfg -Encoding utf8
 $env:OPSISNEWSCRAWLER_DATA = $root
 $env:OPSISNEWSCRAWLER_FORCE_TIER = $Tier
 $seconds = $Minutes * 60
-$p = Start-Process -FilePath $exe.FullName -ArgumentList '--config',"`"$cfg`"",'--resource-soak',"`"$csv`"","$seconds" -PassThru
+$stdout = Join-Path $root 'probe-stdout.txt'
+$stderr = Join-Path $root 'probe-stderr.txt'
+$p = Start-Process -RedirectStandardOutput $stdout -RedirectStandardError $stderr -FilePath $exe.FullName -ArgumentList '--config',"`"$cfg`"",'--resource-soak',"`"$csv`"","$seconds" -PassThru
 try {
     if (!$p.WaitForExit(($seconds + 90) * 1000)) { $p.Kill(); throw 'Resource probe timed out' }
-    if ($p.ExitCode -ne 0) { throw "Resource probe exited $($p.ExitCode)" }
+    if ($p.ExitCode -ne 0) {
+        # Capture bounded crash evidence instead of only the generic CLR exit code.
+        $diagnostic = @("Resource probe exit code: $($p.ExitCode)")
+        foreach ($file in @($stderr, $stdout)) {
+            if (!(Test-Path -LiteralPath $file)) { continue }
+            $raw = Get-Content -LiteralPath $file -Tail 80 | Out-String
+            foreach ($privatePath in @($root,$env:GITHUB_WORKSPACE,$env:RUNNER_TEMP,$env:USERPROFILE)) {
+                if ($privatePath) { $raw = $raw.Replace($privatePath,'<runner-path>',[StringComparison]::OrdinalIgnoreCase) }
+            }
+            if ($raw.Length -gt 16000) { $raw = $raw.Substring($raw.Length - 16000) }
+            $diagnostic += ([IO.Path]::GetFileName($file) + ':')
+            $diagnostic += $raw
+        }
+        $diagnostic | Set-Content -LiteralPath (Join-Path $Out "$stem-crash.txt")
+        $diagnostic | Write-Host
+        throw "Resource probe exited $($p.ExitCode)"
+    }
     $rows = @(Import-Csv -LiteralPath $csv)
     if ($rows.Count -lt [math]::Floor($seconds / 5 * .7)) { throw 'Insufficient resource samples' }
     $last = $rows[-1]

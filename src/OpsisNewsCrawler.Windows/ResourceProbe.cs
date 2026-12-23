@@ -12,6 +12,7 @@ public sealed class ResourceProbe : IDisposable
     private readonly TickerHost host;
     private readonly string path;
     private readonly int duration;
+    private readonly Action? requestExit;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly Process process = Process.GetCurrentProcess();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
@@ -26,7 +27,7 @@ public sealed class ResourceProbe : IDisposable
     private readonly double? initializationMs;
     private double? firstIdleMs;
 
-    public ResourceProbe(TickerHost host, string path, int duration, long startupTimestamp = 0)
+    public ResourceProbe(TickerHost host, string path, int duration, long startupTimestamp = 0, Action? requestExit = null)
     {
         this.startupTimestamp = startupTimestamp;
         if (startupTimestamp != 0)
@@ -35,6 +36,7 @@ public sealed class ResourceProbe : IDisposable
             Application.Idle += OnFirstIdle;
         }
         this.host = host;
+        this.requestExit = requestExit;
         this.path = path;
         this.duration = Math.Clamp(duration, 30, 14400);
         previousCpu = process.TotalProcessorTime;
@@ -62,7 +64,10 @@ public sealed class ResourceProbe : IDisposable
         if (elapsed < duration) return;
         timer.Stop();
         finished = true;
-        Application.ExitThread();
+        // In the standalone app use its regular shutdown path, which stops
+        // active services before closing the message loop and disposing windows.
+        if (requestExit is not null) requestExit();
+        else Application.ExitThread();
     }
 
     public void Dispose()

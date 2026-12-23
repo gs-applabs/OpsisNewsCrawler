@@ -514,7 +514,18 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $svc = Get-Service WinDefend
           if ($svc.Status -ne 'Running') { Start-Service WinDefend }
-          Update-MpSignature -ErrorAction Stop
+          # Hosted Defender can report a transient RPC failure. Require a real
+          # successful signature update before scanning; never report PASS otherwise.
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try { Update-MpSignature -ErrorAction Stop; break }
+            catch {
+              if ($attempt -eq 3) { throw }
+              Write-Warning "Defender signature update failed (attempt $attempt/3); retrying."
+              Start-Sleep -Seconds (5 * $attempt)
+              $svc = Get-Service WinDefend
+              if ($svc.Status -ne 'Running') { Start-Service WinDefend }
+            }
+          }
           $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
           if (-not (Test-Path $mp)) {
             $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform" -Recurse -Filter MpCmdRun.exe -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName
@@ -534,9 +545,14 @@ jobs:
         if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
         shell: pwsh
         run: |
-          $patterns = @('C:\Users\','C:\w\','gstrj','LOGISTIRIO','giorstergiopoulos@gmail','/Users/','D:\a\')
-          # Not ours to clean, so not scanned: third-party DLLs (Microsoft.Web.WebView2.*, WebView2Loader.dll ...: every exe/dll whose name is not OpsisNewsCrawler* or Opsis.UI*), and the build-agent path of the .NET runtime
-          # that Microsoft's own apphost stub (the exe launcher inside OpsisNewsCrawler.exe) carries: D:\a\_work\1\s\src\runtime\...\corehost\apphost\apphost.pdb.
+          # Read the existing canonical scanner policy instead of duplicating its
+          # restricted literals into another tracked file. Parse data, never execute it.
+          $policy = @(Get-Content -LiteralPath '.github/workflows/security-scan.yml' | Where-Object { $_ -match '^\s*\$patterns = @\(' })
+          if ($policy.Count -ne 1) { throw 'Canonical trace policy missing or ambiguous' }
+          $matches = [regex]::Matches($policy[0], "'([^']+)'")
+          $patterns = @($matches | ForEach-Object { $_.Groups[1].Value })
+          if ($patterns.Count -ne 7 -or @($patterns | Select-Object -Unique).Count -ne 7) { throw 'Unexpected canonical trace policy' }
+          $buildAgentPattern = $patterns[-1]
           $work = Join-Path $env:RUNNER_TEMP 'trace'; New-Item -ItemType Directory -Force $work | Out-Null
           $hits = @()
           Get-ChildItem serial-security-assets -Filter *.zip | ForEach-Object {
@@ -547,7 +563,7 @@ jobs:
               $u8 = [Text.Encoding]::Latin1.GetString($b); $u16 = [Text.Encoding]::Unicode.GetString($b)
               $apphost = $u8.IndexOf('\corehost\apphost\', [StringComparison]::OrdinalIgnoreCase) -ge 0
               foreach ($p in $patterns) {
-                if ($apphost -and $p -eq 'D:\a\') { continue }
+                if ($apphost -and $p -eq $buildAgentPattern) { continue }
                 if ($u8.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $u16.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $hits += "$($_.Name): contains '$p'" }
               }
             }
