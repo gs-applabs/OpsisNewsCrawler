@@ -49,7 +49,7 @@ public sealed class AnalyticsForm : Form
     public AnalyticsForm(TickerHost host)
     {
         this.host = host;
-        Text = T("Αναλύσεις — Opsis News Crawler", "Analytics — Opsis News Crawler");
+        Text = Loc.T("intelR5.analytics") + " — " + Loc.T("app.name");
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(1040, 660);
         MinimumSize = new Size(720, 460);
@@ -57,22 +57,22 @@ public sealed class AnalyticsForm : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         views.SetItems(new[]
         {
-            T("Πρόσωπα και οργανισμοί", "People and organisations"), T("Συσχετίσεις", "Relations"), T("Κάλυψη ιστοριών", "Story coverage"),
-            T("Τάση όρου", "Term trend"), T("Γεωγραφία (δημοσιεύματα)", "Geography (publications)"), T("Ψηφιδωτό ειδήσεων", "News mosaic"),
-            T("Χάρτης αγορών", "Market heatmap"), T("Κίνδυνος: μεταβλητότητα, υποχώρηση", "Risk: volatility, drawdown"),
-            T("Κατανομή χαρτοφυλακίου και απόδοση", "Portfolio allocation and return"), T("Ειδήσεις γύρω από κινήσεις", "News around price moves"),
-            T("Ημερολόγιο: αποτελέσματα, μερίσματα, δείκτες", "Calendar: results, dividends, indicators"),
-            T("Αναζήτηση αρχείου", "Archive search"), T("Αλλαγές τίτλων", "Headline changes"),
-            T("Πραγματικές τιμές δεικτών BLS / Eurostat", "Published BLS / Eurostat indicator values")
+            Loc.T("analyticsR5.people"), Loc.T("analyticsR5.relations"), Loc.T("analyticsR5.coverage"),
+            Loc.T("analyticsR5.trend"), Loc.T("analyticsR5.geography"), Loc.T("analyticsR5.mosaic"),
+            Loc.T("analyticsR5.heatmap"), Loc.T("analyticsR5.risk"),
+            Loc.T("analyticsR5.allocation"), Loc.T("analyticsR5.moves"),
+            Loc.T("analyticsR5.calendar"),
+            Loc.T("analyticsR5.archive"), Loc.T("analyticsR5.changes"),
+            Loc.T("analyticsR5.indicators")
         }, 0);
         views.SelectedIndexChanged += (_, _) => { if (views.SelectedIndex != (int)View.Indicators) indicatorRequest?.Cancel(); Reload(); };
-        loadIndicators.Text = T("Λήψη επίσημων τιμών BLS", "Fetch official BLS values");
+        loadIndicators.Text = Loc.T("analyticsR5.fetchBls");
         loadIndicators.Click += async (_, _) => await LoadIndicatorsAsync(false);
-        loadEurostatIndicators.Text = T("Λήψη επίσημων τιμών Eurostat", "Fetch official Eurostat values");
+        loadEurostatIndicators.Text = Loc.T("analyticsR5.fetchEuro");
         loadEurostatIndicators.Click += async (_, _) => await LoadIndicatorsAsync(true);
-        indicatorSeries.SetItems(new[] { T("ΔΤΚ ΗΠΑ (CPI-U)", "US CPI-U"), T("Ανεργία ΗΠΑ", "US unemployment"),
-            T("Πληθωρισμός ΕΕ-27 (HICP)", "EU-27 inflation (HICP)"), T("Ανεργία ΕΕ-27", "EU-27 unemployment") }, 0);
-        indicatorSeries.AccessibleName = T("Δείκτης προς απεικόνιση", "Indicator series to plot");
+        indicatorSeries.SetItems(new[] { Loc.T("analyticsR5.usCpi"), Loc.T("analyticsR5.usJobs"),
+            Loc.T("analyticsR5.euInflation"), Loc.T("analyticsR5.euJobs") }, 0);
+        indicatorSeries.AccessibleName = Loc.T("analyticsR5.series");
         indicatorSeries.SelectedIndexChanged += (_, _) => Reload();
         indicatorSeries.Visible = false;
         loadEurostatIndicators.Visible = false;
@@ -80,24 +80,24 @@ public sealed class AnalyticsForm : Form
         VisibleChanged += (_, _) => { if (!Visible) indicatorRequest?.Cancel(); };
         box.TextValueChanged += (_, _) => Reload();
         benchmark.TextValueChanged += (_, _) => Reload();
-        box.AccessibleName = T("Όρος αναζήτησης", "Search term");
-        benchmark.AccessibleName = T("Δείκτης σύγκρισης (κωδικός τιμής)", "Benchmark (price code)");
-        category.SetItems(new[] { T("Όλα", "All"), T("Αποτελέσματα", "Results"), T("Μέρισμα (αποκοπή)", "Dividend (ex-date)"), T("Μέρισμα (πληρωμή)", "Dividend (payment)"), T("Μακροοικονομικά", "Macro") }, 0);
+        box.AccessibleName = Loc.T("analyticsR5.search");
+        benchmark.AccessibleName = Loc.T("analyticsR5.benchmark");
+        category.SetItems(new[] { Loc.T("analyticsR5.all"), Loc.T("calendar.category.results"), Loc.T("calendar.category.ex"), Loc.T("calendar.category.pay"), Loc.T("calendar.category.macro") }, 0);
         category.SelectedIndexChanged += (_, _) => Reload();
-        calendarPeriod.SetItems(new[] { T("Επόμενες 90 ημέρες", "Next 90 days"), T("Προηγούμενες 30 ημέρες", "Previous 30 days"),
-            T("Προηγούμενες 90 ημέρες", "Previous 90 days") }, 0);
-        calendarPeriod.AccessibleName = T("Περίοδος οικονομικού ημερολογίου", "Economic calendar period");
+        calendarPeriod.SetItems(new[] { Loc.T("econR5.nextDays", 90), Loc.T("econR5.previousDays", 30),
+            Loc.T("econR5.previousDays", 90) }, 0);
+        calendarPeriod.AccessibleName = Loc.T("analyticsR5.period");
         calendarPeriod.SelectedIndexChanged += (_, _) => Reload();
-        archive.Text = T("Τοπικό αρχείο ειδήσεων (30 ημέρες, έως 5.000)", "Local news archive (30 days, up to 5,000)");
+        archive.Text = Loc.T("analyticsR5.archiveToggle");
         archive.Checked = host.Config.ArchiveNews;
         archive.CheckedChanged += (_, _) => SetArchive(archive.Checked);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 112, Padding = new Padding(10, 8, 8, 0), WrapContents = true, AutoScroll = true };
         bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators, indicatorSeries });
-        lines.Columns.Add(T("Στοιχείο", "Item"), 520);
-        lines.Columns.Add(T("Στοιχεία", "Figures"), 460);
+        lines.Columns.Add(Loc.T("analyticsR5.item"), 520);
+        lines.Columns.Add(Loc.T("analyticsR5.figures"), 460);
         lines.ClientSizeChanged += (_, _) => FitColumns();
         lines.ColumnWidthChanged += (_, _) => { if (!fittingColumns && lines.IsHandleCreated) manualColumnWidths = true; };
-        lines.AccessibleName = T("Αποτελέσματα ανάλυσης", "Analytics results");
+        lines.AccessibleName = Loc.T("analyticsR5.results");
         lines.OwnerDraw = true;   // the column headers follow the theme too
         lines.DrawColumnHeader += (_, e) =>
         {
@@ -137,7 +137,7 @@ public sealed class AnalyticsForm : Form
     {
         if (host.Config.ArchiveNews == on) return;
         host.Config.ArchiveNews = on;
-        if (!host.TrySaveConfig()) { host.Config.ArchiveNews = !on; archive.Checked = !on; note.Text = T("Η ρύθμιση δεν αποθηκεύτηκε.", "The setting could not be saved."); return; }
+        if (!host.TrySaveConfig()) { host.Config.ArchiveNews = !on; archive.Checked = !on; note.Text = Loc.T("analyticsR5.savedFailed"); return; }
         if (on) host.Archive.Observe(host.RecentNews, DateTimeOffset.UtcNow);
         else host.Archive.Clear();   // switching it off removes what was kept
         Reload();
@@ -206,7 +206,7 @@ public sealed class AnalyticsForm : Form
                     places = NewsAnalytics.Places(news);
                     foreach (var g in places.GroupBy(p => p.ContinentKey).OrderByDescending(g => g.Sum(p => p.Reports)))
                     {
-                        Add("▸ " + T("Ήπειρος", "Continent") + ": " + Loc.T("continent." + g.Key), g.Sum(p => p.Reports).ToString());
+                        Add("▸ " + Loc.T("world.continent") + ": " + Loc.T("continent." + g.Key), g.Sum(p => p.Reports).ToString());
                         foreach (var p in g) Add("     " + p.CountryName, new string('■', Math.Min(40, p.Reports)) + "  " + p.Reports);
                     }
                     note.Text = T("Δημοσιεύματα που ονομάζουν μία μόνο χώρα. Δεν δείχνει πόσο συχνά γίνονται γεγονότα εκεί.", "Publications naming exactly one country. It does not say how often things happen there.");
@@ -217,7 +217,7 @@ public sealed class AnalyticsForm : Form
                 case View.Heatmap:
                     foreach (var (inst, quote) in host.QuoteService.LastQuotes.Take(80))
                         tiles.Add((inst.Symbol.Length > 0 ? inst.Symbol : inst.DisplayName(Loc.IsGreek),
-                            quote.ChangePercent is { } p ? $"{p:+0.00;-0.00;0.00}%" + (quote.Delayed ? " · " + T("καθυστέρηση", "delayed") : "") : T("χωρίς μεταβολή", "no change data"),
+                            quote.ChangePercent is { } p ? $"{p:+0.00;-0.00;0.00}%" + (quote.Delayed ? " · " + Loc.T("intelDetail.delayed") : "") : Loc.T("analyticsR5.noChange"),
                             (double?)quote.ChangePercent));
                     note.Text = T("Μεταβολή ημέρας στο νόμισμα του κάθε τίτλου· γκρι = λείπουν δεδομένα.", "Day change in each instrument's own currency; grey = no data.");
                     break;
@@ -266,7 +266,7 @@ public sealed class AnalyticsForm : Form
                     break;
             }
             if (drawn && tiles.Count == 0) { drawn = false; canvas.Visible = false; lines.Visible = true; }   // say so instead of showing an empty drawing
-            if (!drawn && lines.Items.Count == 0) Add(T("Δεν υπάρχουν αρκετά δεδομένα.", "Not enough data."), "");
+            if (!drawn && lines.Items.Count == 0) Add(Loc.T("analyticsR5.notEnough"), "");
         }
         finally { lines.EndUpdate(); }
         canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) : Size.Empty;
@@ -309,7 +309,7 @@ public sealed class AnalyticsForm : Form
         });
         var result = MarketMetrics.Allocation(holdings);
         foreach (var r in result.Rows) Add(r.Name, $"{r.Value:0.00} {r.Currency} · {r.PercentOfCurrency:0.0}% " + T("του νομίσματος", "of its currency"));
-        if (result.Unvalued > 0) Add(T("Χωρίς διαθέσιμη τιμή", "No price available"), result.Unvalued.ToString());
+        if (result.Unvalued > 0) Add(Loc.T("analyticsR5.noPrice"), result.Unvalued.ToString());
         foreach (var group in host.Config.PortfolioTransactions.GroupBy(t => (Key: (t.InstrumentKey ?? "").Trim().ToUpperInvariant(), Currency: (t.Currency ?? "").Trim().ToUpperInvariant())).Take(40))
         {
             var holding = host.Config.Portfolio.FirstOrDefault(p => string.Equals(p.Key, group.Key.Key, StringComparison.OrdinalIgnoreCase));
@@ -570,7 +570,7 @@ public sealed class AnalyticsForm : Form
             if (eurostat) eurostatIndicatorsBlocked = true;
             else blsIndicatorsBlocked = true;
             if (!IsDisposed && !Disposing && Visible && views.SelectedIndex == (int)View.Indicators)
-                note.Text = T($"{provider}: άρνηση πρόσβασης. Η πηγή σταμάτησε για το παρόν παράθυρο.", $"{provider}: access refused. This source is stopped for the current window.");
+                note.Text = Loc.T("econR5.refused", provider);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException)
         {

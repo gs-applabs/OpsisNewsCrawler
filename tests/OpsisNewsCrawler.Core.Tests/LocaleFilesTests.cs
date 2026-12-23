@@ -138,6 +138,17 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void AnalyticsNavigationResourcesExistInEveryLanguage()
+    {
+        var required = new[] { "analyticsR5.people", "analyticsR5.relations", "analyticsR5.coverage", "analyticsR5.trend", "analyticsR5.geography", "analyticsR5.mosaic", "analyticsR5.heatmap", "analyticsR5.risk", "analyticsR5.allocation", "analyticsR5.moves", "analyticsR5.calendar", "analyticsR5.archive", "analyticsR5.changes", "analyticsR5.indicators", "analyticsR5.fetchBls", "analyticsR5.fetchEuro", "analyticsR5.usCpi", "analyticsR5.usJobs", "analyticsR5.euInflation", "analyticsR5.euJobs", "analyticsR5.series", "analyticsR5.search", "analyticsR5.benchmark", "analyticsR5.all", "analyticsR5.item", "analyticsR5.figures", "analyticsR5.results", "analyticsR5.period", "analyticsR5.archiveToggle", "analyticsR5.savedFailed", "analyticsR5.notEnough", "analyticsR5.noPrice", "analyticsR5.noChange" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]
