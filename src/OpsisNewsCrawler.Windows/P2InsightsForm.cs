@@ -248,6 +248,9 @@ public sealed class P2InsightsForm : Form
         focusReader.Visible=views.SelectedIndex is 1 or 2;
         topicChoice.Visible=views.SelectedIndex==2;
         if(topicChoice.Visible) FillTopicChoice();
+        var digestOptions=new List<string>{Loc.T("intelR5.allNews"),Loc.T("intelR5.watchedNews")};
+        if(topicChoice.Visible&&SelectedTopicFilter() is not null)digestOptions.Add(Loc.T("intelR5.topicFilter")+" · "+host.Config.TopicWatches.First(t=>SelectedTopicFilter()!.TopicIds!.Contains(t.Id)).Name);
+        digestScope.SetItems(digestOptions,Math.Clamp(digestScope.SelectedIndex,0,digestOptions.Count-1));
         newTransaction.Visible=openPortfolio.Visible=openAnalysis.Visible=views.SelectedIndex==3;
         var news=searchBox.Visible && !string.IsNullOrWhiteSpace(searchBox.Value)
             ? NewsSearch.Find(host.RecentNews,new NewsQuery(searchBox.Value))
@@ -504,19 +507,22 @@ public sealed class P2InsightsForm : Form
     private NewsItem[] DigestItems(DateOnly ending, bool weekly)
     {
         var first=weekly?ending.AddDays(-6):ending;
-        var rows=host.RecentNews.Where(n=>n.Kind==NewsItemKind.News &&
-            DateOnly.FromDateTime(n.PublishedAt.LocalDateTime) is var day && day>=first && day<=ending)
-            .OrderByDescending(n=>n.PublishedAt).Take(1000).ToArray();
-        if(digestScope.SelectedIndex!=1)return rows;
-        var matches=TopicMatcher.Find(rows,host.Config.TopicWatches).Select(x=>x.Item).ToHashSet();
-        return rows.Where(matches.Contains).ToArray();
+        var archived=host.Config.ArchiveNews?host.Archive.BetweenDates(first,ending):Array.Empty<NewsItem>();
+        var filter=digestScope.SelectedIndex==2?SelectedTopicFilter():null;
+        return NewsDigest.Select(host.AvailableNewsForDigest(),archived,first,ending,
+            digestScope.SelectedIndex>0?host.Config.TopicWatches:null,filter,weekly?200:120).ToArray();
     }
 
     private string DigestTitle(bool weekly)
     {
         var title=weekly?(Loc.T("intelDetail.weekly"))
             :(Loc.T("intelDetail.daily"));
-        return title+(digestScope.SelectedIndex==1?(" · "+Loc.T("intelDetail.watched")):"");
+        if(digestScope.SelectedIndex==2&&SelectedTopicFilter() is { } filter)
+        {
+            var topic=host.Config.TopicWatches.FirstOrDefault(t=>filter.TopicIds!.Contains(t.Id));
+            if(topic is not null)return title+" · "+topic.Name;
+        }
+        return title+(digestScope.SelectedIndex>0?" · "+Loc.T("intelDetail.watched"):"");
     }
 
     private void ExportActivity()
@@ -546,7 +552,8 @@ public sealed class P2InsightsForm : Form
         if(save.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            NewsDigest.SaveHtml(save.FileName,data,ending,DigestTitle(false));
+            NewsDigest.SaveHtml(save.FileName,data,ending,DigestTitle(false),
+                host.Config.ArchiveNews?Loc.T("analyticsR5.archiveToggle"):Loc.T("analyticsDetail.archiveOff"));
             summary.Text=save.FileName;
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
@@ -656,7 +663,8 @@ public sealed class P2InsightsForm : Form
         if(save.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            var html=WeeklyDigest.Html(data,ending,DigestTitle(true));
+            var html=WeeklyDigest.Html(data,ending,DigestTitle(true),
+                scope:host.Config.ArchiveNews?Loc.T("analyticsR5.archiveToggle"):Loc.T("analyticsDetail.archiveOff"));
             SafeFile.WriteAllText(save.FileName,html);
             summary.Text=save.FileName;
         }

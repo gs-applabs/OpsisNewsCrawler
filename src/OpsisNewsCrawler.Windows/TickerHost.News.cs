@@ -33,6 +33,7 @@ public sealed partial class TickerHost
                         extraNewsAt[category] = DateTimeOffset.Now;
                         extraNewsFailed.Remove(category);
                         DataCache.Save("news-" + category, extraNews[category]);
+                        if(Config.ArchiveNews)Archive.Observe(extraNews[category],DateTimeOffset.UtcNow);
                     }
                     else extraNewsFailed[category] = failedFeeds;
                     if (newsWidgetUsers > 0 && string.Equals(

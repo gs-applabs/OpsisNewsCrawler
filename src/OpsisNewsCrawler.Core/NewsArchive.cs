@@ -98,6 +98,16 @@ public sealed class NewsArchive
         return NewsSearch.Find(candidates, query);
     }
 
+    /// <summary>Bounded publication-date selection before display pagination.
+    /// No new fetch and no extra store. The caller must respect archive opt-in.</summary>
+    public IReadOnlyList<NewsItem> BetweenDates(DateOnly first,DateOnly last)
+    {
+        if(last<first)return Array.Empty<NewsItem>();
+        lock(gate)
+            return Snapshot().Where(n=>NewsDigest.InPeriod(n,first,last))
+                .OrderByDescending(n=>n.PublishedAt).ToArray();
+    }
+
     private NewsItem[] Snapshot() =>
         stories.Values.Select(a => new NewsItem(a.Title, a.Url, a.Source, a.PublishedAt, a.Summary)).ToArray();
 

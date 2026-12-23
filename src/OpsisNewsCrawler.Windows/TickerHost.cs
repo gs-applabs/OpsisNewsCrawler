@@ -291,6 +291,12 @@ public sealed partial class TickerHost : IDisposable
     /// <summary>The headlines loaded for the active category (a copy; UI thread).</summary>
     public IReadOnlyList<NewsItem> RecentNews => allItems.ToList();
 
+    /// <summary>Existing in-memory category snapshots only. No refresh or
+    /// additional demand. Used for explicitly requested cross-category digest.</summary>
+    internal IReadOnlyList<NewsItem> AvailableNewsForDigest()=>allItems
+        .Concat(extraNews.Values.SelectMany(items=>items))
+        .Where(n=>n.Kind==NewsItemKind.News).Take(5000).ToArray();
+
     private ActivityTimeline? activityTimeline;
     private IDisposable? activitySubscription;
     private DateTimeOffset lastActivityFlush;

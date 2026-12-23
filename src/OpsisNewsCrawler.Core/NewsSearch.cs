@@ -47,8 +47,9 @@ public static class NewsSearch
         IEnumerable<NewsItem> ranked = scored.OrderByDescending(x => x.Score).ThenByDescending(x => x.Item.PublishedAt).Select(x => x.Item);
         if (query.Topic is { } topic)
         {
-            var matched = TopicMatcher.Find(ranked.ToList(), new[] { topic }).Select(m => m.Item).ToHashSet();
-            ranked = ranked.Where(matched.Contains);
+            var snapshot=ranked.ToArray();
+            var matched=TopicMatcher.MatchedItems(snapshot,new[]{topic});
+            ranked=snapshot.Where(matched.Contains);
         }
         return ranked.Take(Math.Clamp(limit, 1, MaxScannedNews)).ToArray();
     }
