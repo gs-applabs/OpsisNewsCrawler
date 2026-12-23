@@ -13,6 +13,9 @@ internal sealed class PortfolioForm : Form
     private readonly TickerHost host;
     private readonly DataGridView grid = new();
     private readonly Label summary = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label pnlSummary = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label daySummary = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Font summaryFont = new("Segoe UI Semibold", 12f);
     private readonly Label hint = new() { AutoSize = true, Tag = "muted", MaximumSize = new Size(960, 0), Padding = new Padding(2, 4, 0, 4) };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 20000 };
     private readonly UiRequestSlot ratesRequest = new();
@@ -31,6 +34,7 @@ internal sealed class PortfolioForm : Form
         BackColor = Theme.Background;
         ForeColor = Theme.Text;
         RightToLeft = Loc.IsRtl ? RightToLeft.Yes : RightToLeft.No;
+        RightToLeftLayout = Loc.IsRtl;
 
         var add = new FlatButton { Text = Loc.T("btn.addPosition") };
         var edit = new FlatButton { Text = Loc.T("btn.editPosition") };
@@ -41,9 +45,24 @@ internal sealed class PortfolioForm : Form
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 10, 10, 4), WrapContents = true };
         bar.Controls.AddRange(new Control[] { add, edit, remove, refresh, migrate });
 
-        var summaryHost = new Panel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(14, 0, 14, 0) };
-        summary.Font = new Font("Segoe UI Semibold", 11f);
-        summaryHost.Controls.Add(summary);
+        var summaryHost = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = Math.Max(76,Font.Height*4+10),
+            Padding = new Padding(10,4,10,6), ColumnCount=3, RowCount=1, AccessibleName=Loc.T("portfolio.title") };
+        for(int i=0;i<3;i++) summaryHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100f/3));
+        summaryHost.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var metrics=new[]{(Loc.T("col.value"),summary),(Loc.T("col.pnl"),pnlSummary),(Loc.T("col.day"),daySummary)};
+        for(int i=0;i<metrics.Length;i++)
+        {
+            var (caption,value)=metrics[i];
+            var tile=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=new Padding(3),Padding=new Padding(9,3,9,3),
+                BackColor=SystemInformation.HighContrast?SystemColors.Window:Theme.Surface};
+            tile.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            tile.RowStyles.Add(new RowStyle(SizeType.Percent,38));tile.RowStyles.Add(new RowStyle(SizeType.Percent,62));
+            var label=new Label{Dock=DockStyle.Fill,Text=caption,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false,
+                ForeColor=SystemInformation.HighContrast?SystemColors.WindowText:Theme.TextMuted};
+            value.Font=summaryFont;value.AutoEllipsis=true;value.UseMnemonic=false;value.BackColor=tile.BackColor;value.AccessibleName=caption;
+            tile.Controls.Add(label,0,0);tile.Controls.Add(value,0,1);summaryHost.Controls.Add(tile,i,0);
+        }
+        DpiChanged+=(_,_)=>summaryHost.Height=Math.Max(76*DeviceDpi/96,Font.Height*4+10);
 
         ConfigureGrid();
         hint.Text = Loc.T("portfolio.empty");
@@ -145,6 +164,7 @@ internal sealed class PortfolioForm : Form
         Col("pnlpct", Loc.T("col.pnlpct"), 85);
         Col("rsi", Loc.T("col.rsi"), 55);
         Col("signal", Loc.T("col.signal"), 100);
+        Col("reportedAt", Loc.T("widget.reportedTime"), 160);
     }
 
     private void OnQuotes()
@@ -182,11 +202,11 @@ internal sealed class PortfolioForm : Form
                     row.Pnl is { } pnl ? Signed(pnl) : "",
                     row.PnlPercent is { } pp ? (pp > 0 ? "+" : "") + pp.ToString("0.00", Gr) + " %" : "",
                     row.Rsi is { } rsi ? rsi.ToString("0", Gr) : "",
-                    row.Signal);
+                    row.Signal, row.AsOf is { } reported ? reported.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—");
                 grid.Rows[i].Tag=p;
                 grid.Rows[i].Cells["price"].ToolTipText=row.AsOf is { } at
-                    ? $"{at.ToLocalTime():dd/MM/yyyy HH:mm} · "+(row.Delayed?(greek?"Καθυστερημένη τιμή":"Delayed quote"):(greek?"Χρόνος αναφοράς":"Reported time"))
-                    : (greek?"Χωρίς διαθέσιμη τιμή":"Quote unavailable");
+                    ? $"{at.ToLocalTime():dd/MM/yyyy HH:mm} · "+(row.Delayed?Loc.T("intelDetail.delayed"):Loc.T("widget.reportedTime"))
+                    : Loc.T("analyticsR5.noPrice");
                 var up = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(Color.FromArgb(46, 190, 100), grid.DefaultCellStyle.BackColor);
                 var down = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(Color.FromArgb(235, 80, 80), grid.DefaultCellStyle.BackColor);
                 foreach (var name in new[] { "day", "pnl", "pnlpct" })
@@ -206,10 +226,18 @@ internal sealed class PortfolioForm : Form
             {grid.CurrentCell=grid.Rows[0].Cells[0];grid.Rows[0].Selected=true;}
             hint.Visible = positions.Count == 0 || !result.Complete || overlaps > 0;
             hint.Text = overlaps > 0 ? (Loc.T("settingsR5.overlap")) : positions.Count == 0 ? Loc.T("portfolio.empty") : Loc.T("portfolio.incomplete");
-            summary.Text = positions.Count == 0 ? "" : Loc.T("portfolio.summary", Money(result.Value) + " €", Signed(result.Pnl) + " €", result.PnlPercent.ToString("0.00", Gr), Signed(result.DayChange) + " €");
-            summary.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : GalleryColorContrast.Readable(
-                result.Pnl > 0 ? Color.FromArgb(46, 190, 100) : result.Pnl < 0 ? Color.FromArgb(235, 80, 80) : Theme.Text, summary.BackColor);
-            summary.AccessibleName = summary.Text;
+            var complete=positions.Count>0&&result.Complete&&overlaps==0;
+            // Do not make a partial valuation look like a complete account total.
+            summary.Text=complete?Money(result.Value)+" €":"—";
+            pnlSummary.Text=complete?Signed(result.Pnl)+" € · "+result.PnlPercent.ToString("0.00",Gr)+"%":"—";
+            daySummary.Text=complete?Signed(result.DayChange)+" €":"—";
+            var hc=SystemInformation.HighContrast;
+            summary.ForeColor=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.Text,summary.BackColor);
+            Color Signal(decimal value,Color back)=>hc?SystemColors.WindowText:GalleryColorContrast.Readable(
+                !complete||value==0?Theme.Text:value>0?Color.FromArgb(46,190,100):Color.FromArgb(235,80,80),back);
+            pnlSummary.ForeColor=Signal(result.Pnl,pnlSummary.BackColor);
+            daySummary.ForeColor=Signal(result.DayChange,daySummary.BackColor);
+            summary.AccessibleDescription=complete?Loc.T("portfolio.summary",summary.Text,Signed(result.Pnl)+" €",result.PnlPercent.ToString("0.00",Gr),daySummary.Text):hint.Text;
         }
         catch (OperationCanceledException) when (lease.IsCancellationRequested) { }
         finally { ratesRequest.Complete(lease); }
@@ -306,6 +334,7 @@ internal sealed class PortfolioForm : Form
     {
         if (disposing) ReleasePortfolio();
         base.Dispose(disposing);
+        if (disposing) summaryFont.Dispose();
     }
 }
 

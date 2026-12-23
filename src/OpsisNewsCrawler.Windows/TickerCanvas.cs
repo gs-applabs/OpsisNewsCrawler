@@ -872,6 +872,7 @@ internal sealed class TickerCanvas : Control
 
     private Color TrendColor(int trend)
     {
+        if (SystemInformation.HighContrast) return titleColor; // signed text remains visible
         if (trend > 0) return darkSurface ? Color.FromArgb(110, 222, 142) : Color.FromArgb(18, 130, 60);
         if (trend < 0) return darkSurface ? Color.FromArgb(255, 112, 112) : Color.FromArgb(190, 28, 28);
         return titleColor;

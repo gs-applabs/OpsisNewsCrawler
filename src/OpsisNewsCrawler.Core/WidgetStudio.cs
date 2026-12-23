@@ -119,7 +119,19 @@ public static class WidgetStudio
         IDictionary<string, WidgetStudioProfile>? configured, string kind)
     {
         if (!Kinds.Contains(kind, StringComparer.OrdinalIgnoreCase)) return Clean(null);
-        return CleanAll(configured).TryGetValue(kind, out var p) ? p : Clean(null);
+        if (CleanAll(configured).TryGetValue(kind, out var p)) return p;
+        // A missing profile is an unconfigured widget, not an instruction to
+        // overwrite an existing user's chosen layout. Ready-to-use cards share
+        // the existing five widget kinds and never open windows automatically.
+        return kind.ToLowerInvariant() switch
+        {
+            "news" => new() { Layout = "gallery", MaxItems = 8, ShowSource = true, ShowTime = true },
+            "markets" => new() { Layout = "market-cards", MaxItems = 10, ShowSource = true, ShowTime = true },
+            "weather" => new() { Layout = "weather-cards", MaxItems = 6, ShowSource = true, ShowTime = true },
+            "breaking" => new() { Layout = "gallery", MaxItems = 6, ShowSource = true, ShowTime = true },
+            "history" => new() { Layout = "gallery", MaxItems = 8, ShowSource = true, ShowTime = false },
+            _ => Clean(null)
+        };
     }
 
     public static string Title(string kind) => kind.ToLowerInvariant() switch

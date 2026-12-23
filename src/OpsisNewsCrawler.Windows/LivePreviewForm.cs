@@ -19,6 +19,7 @@ internal sealed class LivePreviewForm : Form
     private readonly FlatButton playPause = new();
     private readonly FlatButton maximize = new();
     private readonly FlatButton close = new();
+    private readonly FlatButton retry = new();
     private readonly ToolTip actionTips = new();
     private readonly Label title = new() { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label message = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
@@ -68,7 +69,11 @@ internal sealed class LivePreviewForm : Form
         playPause.Enabled = false;
         maximize.Text = "⤢";
         close.Text = "✕";
-        foreach (var b in new[] { playPause, maximize, close })
+        retry.Text = "↻";
+        retry.Visible = false;
+        retry.AccessibleName = Loc.T("tray.refresh");
+        actionTips.SetToolTip(retry,retry.AccessibleName);
+        foreach (var b in new[] { playPause, maximize, close, retry })
         {
             b.Padding = new Padding(10, 3, 10, 3);
             b.Font = actionFont;
@@ -77,6 +82,7 @@ internal sealed class LivePreviewForm : Form
         playPause.Click += async (_, _) => await TogglePlayAsync();
         maximize.Click += (_, _) => ToggleMaximize();
         close.Click += (_, _) => Close();
+        retry.Click += (_, _) => NavigateCurrent();
 
         title.Text = name;
         title.ForeColor = Theme.TextMuted;
@@ -85,7 +91,8 @@ internal sealed class LivePreviewForm : Form
         channelPicker.SelectedIndexChanged += (_, _) => SwitchChannel(channelPicker.SelectedIndex);
         channelPicker.Visible = channels.Count > 1;
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8, 0, 8, 0) };
-        buttons.Controls.AddRange(new Control[] { channelPicker, playPause, maximize, close });
+        buttons.AutoScroll = true; // never hide close/retry on a narrow or high-DPI popup
+        buttons.Controls.AddRange(new Control[] { channelPicker, playPause, maximize, retry, close });
         toolbar.Controls.Add(buttons);
         title.Dock = DockStyle.Top;
         title.Height = 28;
@@ -103,10 +110,12 @@ internal sealed class LivePreviewForm : Form
             var scale = DeviceDpi / 96f;
             title.Height = (int)Math.Round(28 * scale);
             toolbar.Height = title.Height + (int)Math.Round(44 * scale);
-            var actionWidth = new[] { playPause, maximize, close }.Sum(b => b.GetPreferredSize(Size.Empty).Width + b.Margin.Horizontal);
+            var actionWidth = new[] { playPause, maximize, close, retry }.Where(b=>b!=retry||retry.Visible)
+                .Sum(b => b.GetPreferredSize(Size.Empty).Width + b.Margin.Horizontal);
             channelPicker.Width = Math.Clamp(buttons.ClientSize.Width - buttons.Padding.Horizontal - actionWidth - channelPicker.Margin.Horizontal, 60, (int)Math.Round(220 * scale));
         }
         buttons.SizeChanged += (_, _) => FitToolbar();
+        retry.VisibleChanged += (_, _) => FitToolbar();
         DpiChanged += (_, _) => FitToolbar();
         title.Padding = new Padding(14, 0, 0, 0);
         toolbar.Controls.Add(title);
@@ -148,7 +157,7 @@ internal sealed class LivePreviewForm : Form
         title.ForeColor = channelPicker.ForeColor = message.ForeColor = ForeColor;
         foreach (Control child in toolbar.Controls)
             if (child is FlowLayoutPanel flow) flow.BackColor = toolbar.BackColor;
-        foreach (var b in new[] { playPause, maximize, close }) { b.BackColor = toolbar.BackColor; b.ForeColor = ForeColor; b.Invalidate(); }
+        foreach (var b in new[] { playPause, maximize, close, retry }) { b.BackColor = toolbar.BackColor; b.ForeColor = ForeColor; b.Invalidate(); }
         Invalidate();
     }
 
@@ -222,11 +231,20 @@ internal sealed class LivePreviewForm : Form
             {
                 if (released || IsDisposed || Disposing || activeNavigationId != e.NavigationId) return;
                 navigationReady = e.IsSuccess;
+                if(e.IsSuccess)
+                {
+                    message.Visible=false;web.Visible=true;web.BringToFront();toolbar.SendToBack();retry.Visible=false;
+                }
+                else
+                {
+                    web.Visible=false;message.Text=Loc.T("live.error",e.WebErrorStatus.ToString());
+                    message.Visible=true;message.BringToFront();toolbar.SendToBack();retry.Visible=true;
+                }
                 RefreshToolbarLabels();
             };
             settings.AreHostObjectsAllowed = false;
             settings.IsWebMessageEnabled = false;
-            web.CoreWebView2.Navigate(url);
+            NavigateCurrent();
         }
         catch (Exception ex)
         {
@@ -255,7 +273,25 @@ internal sealed class LivePreviewForm : Form
         playing = true;
         playPause.Text = "⏸";
         RefreshToolbarLabels();
-        if (web.CoreWebView2 is not null) web.CoreWebView2.Navigate(url);
+        if (web.CoreWebView2 is not null) NavigateCurrent();
+    }
+
+    private void NavigateCurrent()
+    {
+        if(released||IsDisposed||Disposing||web.CoreWebView2 is null)return;
+        if(!AllowsLiveNavigation(url))return;
+        try
+        {
+            retry.Visible=false;
+            message.Visible=false;web.Visible=true;web.BringToFront();toolbar.SendToBack();
+            navigationReady=false;RefreshToolbarLabels();
+            web.CoreWebView2.Navigate(url);
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            web.Visible=false;message.Text=Loc.T("live.error",ex.GetType().Name);
+            message.Visible=true;message.BringToFront();toolbar.SendToBack();retry.Visible=true;
+        }
     }
 
     private async Task TogglePlayAsync()

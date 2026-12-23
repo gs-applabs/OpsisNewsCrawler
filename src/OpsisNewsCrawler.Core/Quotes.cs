@@ -1005,7 +1005,7 @@ public sealed class QuoteService
                 {
                     var item = ToItem(inst, entry.Quote, greek, clock.GetUtcNow());
                     if (entry.Cached)
-                        item = item with { Title = "⚠ " + item.Title + " · " + entry.Quote.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture) };
+                        item = item with { Title = "⚠ " + item.Title + " · " + entry.Quote.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture), Trend = 0 };
                     items.Add(item);
                 }
                 if (futuresReferences.TryGetValue(key, out var reference) &&
@@ -1128,7 +1128,7 @@ public sealed class QuoteService
         }
         // The 15-minute delay of the free Athens data is explained in the settings (Information), not on every price of the bar.
         if (q.Basis == MarketPriceBasis.FuturesReference)
-            text += " · " + q.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+            text += (now - q.AsOf > TimeSpan.FromMinutes(30) ? " · ⚠ " : " · ") + q.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
         else if (inst.Source == QuoteSource.Energy)
             text += (FredEnergyProvider.NeedsDailyAlternative(q, now) || q.ProviderRetained ? "  · ⚠ " : "  · ") +
                 Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy")) +
@@ -1145,6 +1145,9 @@ public sealed class QuoteService
         var title = inst.Symbol.Length > 0 && inst.Source is QuoteSource.Athens or QuoteSource.Euronext or QuoteSource.Currency or QuoteSource.Yahoo ? inst.Symbol : inst.DisplayName(greek);
         if (q.Basis == MarketPriceBasis.FuturesReference)
             title = q.Symbol + " · " + (greek == Loc.IsGreek ? Loc.T("widget.futures") : greek ? "Συμβόλαια" : "Futures") + " (Yahoo)";
+        // Keep the historical change text but never present it in a current
+        // green/red market signal when its observation is stale or retained.
+        if (new MarketDisplayQuote(inst, q, false).IsStale(now)) trend = 0;
         return new NewsItem(text, "", title, q.AsOf, Summary: inst.DisplayName(greek), Kind: NewsItemKind.Quote, Trend: trend);
     }
 }

@@ -39,7 +39,7 @@ public sealed class CrawlerWidgetPanel : UserControl
     private bool newsVisibilityRegistered;
     private readonly Font baseWidgetFont;
     private bool widgetDisposed;
-    private Font? scaledFont;
+    private Font? scaledFont, scaledHeadingFont;
     private int appliedFontScale = -1;
     private readonly List<NewsItem> visible = new();
     private int refreshQueued;
@@ -80,6 +80,7 @@ public sealed class CrawlerWidgetPanel : UserControl
         Theme.Changed += ApplyTheme;
         Theme.HostAccentChanged += ApplyTheme;
         if (kind is "news" or "breaking") host.NewsWidgetUpdated += RequestRefresh;
+        if (kind == "markets") host.QuotesUpdated += RequestRefresh;
         Loc.Changed += RefreshSafe;
         if (kind == "history") PluginFeeds.Changed += RequestRefresh;
         timer.Tick += (_, _) =>
@@ -274,15 +275,21 @@ public sealed class CrawlerWidgetPanel : UserControl
         var size = Math.Clamp(9.5f * safePercent / 100f, 8f, 16f);
         var next = new Font("Segoe UI", size, FontStyle.Regular, GraphicsUnit.Point);
         var prior = scaledFont;
+        var priorHeading = scaledHeadingFont;
         scaledFont = next;
+        scaledHeadingFont = new Font(next, FontStyle.Bold);
         appliedFontScale = safePercent;
         // One font object owned by this panel; existing cards inherit
         // gallery.Font, avoiding a new GDI font per item or timer tick.
         gallery.Font = next;
         items.Font = next;
-        heading.Font = next;
+        heading.Font = scaledHeadingFont;
+        heading.Height = Math.Max(36, heading.Font.Height + 15);
+        breakingBanner.Font = scaledHeadingFont;
+        breakingBanner.Height = Math.Max(30, breakingBanner.Font.Height + 10);
         emptyState.Font = next;
         prior?.Dispose();
+        priorHeading?.Dispose();
         ResizeGalleryCards();
     }
 
@@ -345,6 +352,14 @@ public sealed class CrawlerWidgetPanel : UserControl
                         AccessibleDescription = signature[i].Description
                     };
                 }
+                // Retain native Button/Label input and accessibility. Paint
+                // the text hierarchy using the existing panel-owned fonts.
+                card.Tag = snapshot;
+                card.Paint += (_, e) => PaintGalleryCard(card, e.Graphics);
+                card.MouseEnter += (_, _) => card.Invalidate();
+                card.MouseLeave += (_, _) => card.Invalidate();
+                card.GotFocus += (_, _) => card.Invalidate();
+                card.LostFocus += (_, _) => card.Invalidate();
                 StyleGalleryCard(card);
                 gallery.Controls.Add(card);
                 // The card inherits the gallery's scaled font only after parenting.
@@ -364,11 +379,12 @@ public sealed class CrawlerWidgetPanel : UserControl
         // Keep the normal card height as a minimum, but allow wrapped content
         // to grow on narrow monitors and at the user's largest font setting.
         var textWidth = Math.Max(24, width - card.Padding.Horizontal - 8);
-        var measured = TextRenderer.MeasureText(card.Text, card.Font,
-            new Size(textWidth, int.MaxValue),
-            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+        var parts = card.Text.Replace("\r","").Split('\n',2);
+        var flags=TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.TextBoxControl;
+        var headHeight=TextRenderer.MeasureText(parts[0],scaledHeadingFont??card.Font,new Size(textWidth,int.MaxValue),flags).Height;
+        var bodyHeight=parts.Length>1?TextRenderer.MeasureText(parts[1],card.Font,new Size(textWidth,int.MaxValue),flags).Height:0;
         var height = GalleryColorContrast.CardHeightForContent(gallery.DeviceDpi,
-            appliedFontScale, measured.Height, card.Padding.Vertical + 8);
+            appliedFontScale, headHeight+bodyHeight+(bodyHeight>0?6:0), card.Padding.Vertical + 12);
         if (card.Width != width) card.Width = width;
         if (card.Height != height) card.Height = height;
     }
@@ -416,6 +432,41 @@ public sealed class CrawlerWidgetPanel : UserControl
         }
     }
 
+    private void PaintGalleryCard(Control card, Graphics g)
+    {
+        // Leave native high-contrast rendering intact. No image download,
+        // new widget class, animation clock or change to clickable destinations.
+        if(highContrast||card.Width<28||card.Height<28)return;
+        var bounds=card.ClientRectangle;
+        bool active=card is Button && card.ClientRectangle.Contains(card.PointToClient(Cursor.Position));
+        var surface=active?Theme.Background:Theme.Surface;
+        var text=GalleryColorContrast.Readable(Theme.Text,surface);
+        var muted=GalleryColorContrast.Readable(Theme.TextMuted,surface);
+        var snapshot=card.Tag as NewsItem;
+        var accent=kind=="markets"&&snapshot?.Trend>0?Color.SeaGreen:
+            kind=="markets"&&snapshot?.Trend<0?Color.Firebrick:
+            kind=="breaking"?WidgetAccent():Theme.Border;
+        using var bg=new SolidBrush(surface);
+        using var stripe=new SolidBrush(accent);
+        using var border=new Pen(card.Focused?WidgetAccent():Theme.Border,card.Focused?2:1);
+        g.FillRectangle(bg,bounds);
+        g.DrawRectangle(border,1,1,bounds.Width-3,bounds.Height-3);
+        g.FillRectangle(stripe,Loc.IsRtl?bounds.Right-6:bounds.Left+2,3,4,bounds.Height-6);
+        var inner=Rectangle.Inflate(bounds,-12,-9);
+        if(inner.Width<12||inner.Height<12)return;
+        var parts=card.Text.Replace("\r","").Split('\n',2);
+        var direction=Loc.IsRtl?TextFormatFlags.RightToLeft|TextFormatFlags.Right:TextFormatFlags.Left;
+        var flags=direction|TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis;
+        var headFont=scaledHeadingFont??card.Font;
+        int measured=TextRenderer.MeasureText(parts[0],headFont,new Size(inner.Width,int.MaxValue),flags).Height;
+        int headerHeight=Math.Clamp(measured,1,inner.Height);
+        TextRenderer.DrawText(g,parts[0],headFont,new Rectangle(inner.X,inner.Y,inner.Width,headerHeight),text,flags);
+        if(parts.Length>1&&inner.Height>headerHeight+5)
+            TextRenderer.DrawText(g,parts[1],card.Font,new Rectangle(inner.X,inner.Y+headerHeight+5,
+                inner.Width,inner.Height-headerHeight-5),muted,flags);
+        if(card.Focused)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(bounds,-4,-4),text,surface);
+    }
+
     private void ClearGallery()
     {
         foreach (Control child in gallery.Controls.Cast<Control>().ToArray())
@@ -458,6 +509,7 @@ public sealed class CrawlerWidgetPanel : UserControl
         // which may still reference the same Font object.
         var releaseBaseFont = disposing && !widgetDisposed;
         var releaseFont = releaseBaseFont ? scaledFont : null;
+        var releaseHeading = releaseBaseFont ? scaledHeadingFont : null;
         if (disposing && !widgetDisposed)
         {
             widgetDisposed = true;
@@ -471,13 +523,15 @@ public sealed class CrawlerWidgetPanel : UserControl
             Theme.Changed -= ApplyTheme;
             Theme.HostAccentChanged -= ApplyTheme;
             if (kind is "news" or "breaking") host.NewsWidgetUpdated -= RequestRefresh;
+            if (kind == "markets") host.QuotesUpdated -= RequestRefresh;
             Loc.Changed -= RefreshSafe;
             if (kind == "history") PluginFeeds.Changed -= RequestRefresh;
             ClearGallery();
-            scaledFont = null;
+            scaledFont = scaledHeadingFont = null;
         }
         base.Dispose(disposing);
         releaseFont?.Dispose();
+        releaseHeading?.Dispose();
         if (disposing && releaseBaseFont) baseWidgetFont.Dispose();
     }
 }

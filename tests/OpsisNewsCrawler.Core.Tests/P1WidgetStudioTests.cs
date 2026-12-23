@@ -10,14 +10,20 @@ public sealed class P1WidgetStudioTests
     {
         var settings = new AppConfig();
         Assert.Equal(new[] { "news", "markets", "weather", "breaking", "history" }, WidgetStudio.Kinds);
-        Assert.All(WidgetStudio.Kinds, key =>
+        var expected=new[]{("news","gallery",8),("markets","market-cards",10),("weather","weather-cards",6),
+            ("breaking","gallery",6),("history","gallery",8)};
+        foreach(var (key,layout,count) in expected)
         {
-            var profile = WidgetStudio.Resolve(settings.WidgetProfiles, key);
-            Assert.Equal("headlines", profile.Layout);
-            Assert.Equal(12, profile.MaxItems);
-            Assert.False(profile.ShowSource);
-            Assert.False(profile.ShowTime);
-        });
+            var profile=WidgetStudio.Resolve(settings.WidgetProfiles,key);
+            Assert.Equal(layout,profile.Layout);
+            Assert.Equal(count,profile.MaxItems);
+            Assert.True(profile.ShowSource);
+            Assert.Equal(key!="history",profile.ShowTime);
+        }
+        Assert.Empty(settings.WidgetProfiles); // defaults do not write user settings
+        settings.WidgetProfiles["news"]=new WidgetStudioProfile{Layout="headlines",MaxItems=12,ShowSource=false};
+        Assert.Equal("headlines",WidgetStudio.Resolve(settings.WidgetProfiles,"news").Layout);
+        Assert.False(WidgetStudio.Resolve(settings.WidgetProfiles,"news").ShowSource);
     }
 
     [Fact]
@@ -33,7 +39,7 @@ public sealed class P1WidgetStudioTests
         Assert.Equal(30, cleaned["breaking"].MaxItems);
         Assert.Equal("context", cleaned["breaking"].Layout);
         Assert.True(cleaned["breaking"].ShowSource);
-        Assert.Equal("headlines", WidgetStudio.Resolve(null, "news").Layout);
+        Assert.Equal("gallery", WidgetStudio.Resolve(null, "news").Layout);
         Assert.Equal("theme", WidgetStudio.Resolve(null, "news").AccentMode);
         Assert.Equal("theme", WidgetStudio.Clean(new WidgetStudioProfile { AccentMode = "../../../opsys" }).AccentMode);
         Assert.Equal("host", WidgetStudio.Clean(new WidgetStudioProfile { AccentMode = "host" }).AccentMode);
