@@ -9,6 +9,14 @@ public static partial class EconomicCalendar
     public const string FreeDividendEndpoint = "https://smarterdividends.com/api/v1/ex-dividend/";
     private const string DividendSource = "SmarterDividends";
 
+    // Documented keyless single-day API window, measured against UTC.
+    public const int FreeDividendPastDays = 7, FreeDividendFutureDays = 30;
+    public static bool IsFreeDividendDate(DateOnly date, DateOnly utcToday)
+    {
+        var offset = date.DayNumber - utcToday.DayNumber;
+        return offset >= -FreeDividendPastDays && offset <= FreeDividendFutureDays;
+    }
+
     /// <summary>One explicitly requested calendar day, public free JSON endpoint, no credentials or redirects.</summary>
     public static async Task<IReadOnlyList<EconomicEvent>> FetchFreeDividendsAsync(DateOnly date,
         CancellationToken ct = default, HttpMessageHandler? handler = null)

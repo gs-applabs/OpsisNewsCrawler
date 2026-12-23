@@ -806,7 +806,7 @@ public sealed class P2InsightsForm : Form
             if(StillSelected() && selection is 2 or 3 or 5 && !eurostatScheduleBlocked)
                 await UpdateOnlineCalendarAsync(true);
             if(StillSelected() && selection is 4 or 5 && !DividendUnavailable && dividendBudget.CanReserve(DateTimeOffset.UtcNow))
-                await FetchDividendDayAsync(NextAutomaticDividendDay(DateOnly.FromDateTime(DateTime.Today)));
+                await FetchDividendDayAsync(NextAutomaticDividendDay(DateOnly.FromDateTime(DateTime.UtcNow)));
         }
         finally {autoRefreshRunning=false;}
     }
@@ -863,8 +863,10 @@ public sealed class P2InsightsForm : Form
             ClientSize=new Size(440,180), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
             BackColor=Theme.Background, ForeColor=Theme.Text };
         using var panel=new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(12), ColumnCount=1, RowCount=4 };
-        using var date=new DateTimePicker { Dock=DockStyle.Top, Format=DateTimePickerFormat.Short, MinDate=DateTime.Today.AddDays(-90),
-            MaxDate=DateTime.Today.AddDays(90), Value=DateTime.Today, AccessibleName=Loc.T("dividendR5.exDate") };
+        var utcToday=DateTime.UtcNow.Date;
+        using var date=new DateTimePicker { Dock=DockStyle.Top, Format=DateTimePickerFormat.Short,
+            MinDate=utcToday.AddDays(-EconomicCalendar.FreeDividendPastDays),
+            MaxDate=utcToday.AddDays(EconomicCalendar.FreeDividendFutureDays), Value=utcToday, AccessibleName=Loc.T("dividendR5.exDate") };
         using var submit=new Button { Text=Loc.T("dividendR5.fetch"), DialogResult=DialogResult.OK, AutoSize=true };
         using var cancel=new Button { Text=Loc.T("calendar.import.cancel"), DialogResult=DialogResult.Cancel, AutoSize=true };
         using var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, FlowDirection=FlowDirection.RightToLeft };
@@ -880,6 +882,13 @@ public sealed class P2InsightsForm : Form
     private async Task FetchDividendDayAsync(DateOnly day)
     {
         if(IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || calendarDownload is not null || DividendUnavailable)return;
+        // Recheck at request time: the dialog may have been open across UTC midnight.
+        // Invalid dates must not consume the request budget or block a valid provider.
+        if(!EconomicCalendar.IsFreeDividendDate(day,DateOnly.FromDateTime(DateTime.UtcNow)))
+        {
+            summary.Text=Loc.T("dividendR5.outsideWindow");
+            return;
+        }
         using var request=new CancellationTokenSource();
         calendarDownload=request;
         UpdateCalendarButtons();

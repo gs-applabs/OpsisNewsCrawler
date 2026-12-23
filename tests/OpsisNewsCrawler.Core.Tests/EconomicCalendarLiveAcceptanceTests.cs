@@ -29,10 +29,30 @@ public sealed class EconomicCalendarLiveAcceptanceTests(ITestOutputHelper output
     {
         if (Environment.GetEnvironmentVariable("OPSIS_CALENDAR_LIVE_ACCEPTANCE") != "1") return;
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-        var result = await EconomicCalendar.FetchFreeDividendsAsync(new DateOnly(2026,12,1),deadline.Token);
+        // A fixed historical fixture ages out of the free API window. Use one
+        // recent weekday, with no retry or date sweep after access refusal.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var day = today.AddDays(-1);
+        while (day.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) day = day.AddDays(-1);
+        Assert.True(EconomicCalendar.IsFreeDividendDate(day,today));
+        output.WriteLine($"Requested free dividend date (UTC): {day:yyyy-MM-dd}");
+        var result = await EconomicCalendar.FetchFreeDividendsAsync(day,deadline.Token);
         Assert.NotEmpty(result);
         Assert.All(result,e=>{Assert.Equal("SmarterDividends",e.Source);Assert.NotNull(e.ScheduledDate);});
         output.WriteLine($"Free public dividends: {result.Count} declared ex-date/payment entries, no key.");
+    }
+
+    [Theory]
+    [InlineData(-8,false)]
+    [InlineData(-7,true)]
+    [InlineData(-1,true)]
+    [InlineData(0,true)]
+    [InlineData(30,true)]
+    [InlineData(31,false)]
+    public void FreeDividendDateWindowIsInclusive(int offset,bool expected)
+    {
+        var today = new DateOnly(2026,12,23);
+        Assert.Equal(expected,EconomicCalendar.IsFreeDividendDate(today.AddDays(offset),today));
     }
 
     [Fact]
