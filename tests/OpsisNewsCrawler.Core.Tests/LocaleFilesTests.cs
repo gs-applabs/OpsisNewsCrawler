@@ -128,7 +128,7 @@ public sealed class LocaleFilesTests
     [Fact]
     public void DividendDialogResourcesExistInEveryLanguage()
     {
-        var required = new[] { "dividendR5.title", "dividendR5.exDate", "dividendR5.fetch", "dividendR5.usDate", "dividendR5.note", "dividendR5.cooldown", "dividendR5.declared", "dividendR5.refused", "dividendR5.failed", "dividendR5.saveFailed" };
+        var required = new[] { "dividendR5.title", "dividendR5.exDate", "dividendR5.fetch", "dividendR5.usDate", "dividendR5.note", "dividendR5.outsideWindow", "dividendR5.cooldown", "dividendR5.declared", "dividendR5.refused", "dividendR5.failed", "dividendR5.saveFailed" };
         foreach (var language in Codes)
         {
             var values = Load(language);

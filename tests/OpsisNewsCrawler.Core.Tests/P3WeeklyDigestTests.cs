@@ -31,7 +31,7 @@ public sealed class P3WeeklyDigestTests
             new[]{topic},new TopicFilter(TopicIds:new HashSet<string>{topic.Id}));
         Assert.Equal(2,selected.Count);
         Assert.Contains(newer,selected);Assert.Contains(other,selected);Assert.DoesNotContain(old,selected);
-        Assert.Equal(1,NewsDigest.Select(new[]{newer},new[]{old,other},day,day).Count);
+        Assert.Single(NewsDigest.Select(new[]{newer},new[]{old,other},day,day));
         Assert.Contains("Content-Security-Policy",WeeklyDigest.Html(selected,day,"Weekly"));
     }
 
