@@ -29,6 +29,11 @@ public sealed record EconomicScheduleUpdate(IReadOnlyList<EconomicEvent> Events,
         new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 }
 
+/// <summary>Explicit cancellation watermark. Missing iCalendar SEQUENCE means zero.
+/// Retain the watermark even after a later reinstatement, so a replay cannot resurrect an older revision.</summary>
+public sealed record EconomicCancellation(string Id, int Revision);
+public sealed record EconomicCalendarState(List<EconomicEvent> Events, List<EconomicCancellation> Cancellations);
+
 /// <summary>Published monthly observation, not a calendar release date or forecast.</summary>
 public sealed record EconomicObservation(string SeriesId, DateOnly Month, decimal Value, string Unit, string Footnote)
 {
@@ -335,6 +340,79 @@ public static partial class EconomicCalendar
         return Merge(retained, incoming);
     }
 
+    public const int StoredCancellationLimit = 4000;
+
+    public static List<EconomicCancellation> CleanCancellations(IEnumerable<EconomicCancellation>? entries)
+    {
+        return (entries??Array.Empty<EconomicCancellation>())
+            .Where(x=>x is not null&&!string.IsNullOrWhiteSpace(x.Id)&&x.Id.Length<=100&&x.Revision>=0)
+            .GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase)
+            .Select(g=>g.OrderByDescending(x=>x.Revision).First())
+            .OrderBy(x=>x.Id,StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Use the same calendar owner and config transaction. A missing event
+    /// does not imply cancellation; an explicit cancellation blocks every older
+    /// or equal sequence, including an unversioned replay. A strictly higher
+    /// stated sequence may reinstate the event. Never silently evict watermarks.</summary>
+    public static EconomicCalendarState ApplyPersistentUpdate(IEnumerable<EconomicEvent> existing,
+        IEnumerable<EconomicCancellation>? cancellations, EconomicScheduleUpdate update)
+    {
+        var markers=CleanCancellations(cancellations).ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
+        foreach(var id in update.CancelledIds)
+        {
+            if(string.IsNullOrWhiteSpace(id)||id.Length>100)continue;
+            int revision=update.CancelledRevisions.TryGetValue(id,out var stated)?stated:0;
+            if(revision<0)continue;
+            if(!markers.TryGetValue(id,out var old)||revision>old.Revision)
+                markers[id]=new EconomicCancellation(id,revision);
+        }
+        if(markers.Count>StoredCancellationLimit)
+            throw new InvalidDataException("Calendar cancellation capacity exceeded; existing calendar retained.");
+        bool Allowed(EconomicEvent e)=>IsValid(e)&&
+            (!markers.TryGetValue(e.Id,out var marker)||(e.Sequence??0)>marker.Revision);
+        var retained=existing.Where(Allowed).ToArray();
+        var incoming=update.Events.Where(Allowed).ToArray();
+        // Keep the existing enrichment and stable-ID merge; cancellations have
+        // already been applied through their persistent revision watermarks.
+        var events=ApplyUpdate(retained,new EconomicScheduleUpdate(incoming,new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
+        return new EconomicCalendarState(events,markers.Values.OrderBy(x=>x.Id,StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    public static EconomicScheduleUpdate FromEvents(IEnumerable<EconomicEvent> entries)=>
+        new(entries.ToArray(),new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Full backups carry both the events and the cancellation watermarks.
+    /// Filtered event exports keep the established array format.</summary>
+    public static string ExportBackup(IEnumerable<EconomicEvent> entries,IEnumerable<EconomicCancellation> cancellations)
+    {
+        var state=ApplyPersistentUpdate(Array.Empty<EconomicEvent>(),cancellations,FromEvents(entries));
+        var json=JsonSerializer.Serialize(state,new JsonSerializerOptions{WriteIndented=true});
+        if(Encoding.UTF8.GetByteCount(json)>1_000_000)throw new InvalidDataException("Calendar exceeds 1 MB.");
+        return json;
+    }
+
+    public static EconomicScheduleUpdate ImportBackupOrEvents(string json)
+    {
+        if(Encoding.UTF8.GetByteCount(json)>1_000_000)throw new InvalidDataException("Calendar exceeds 1 MB.");
+        using var document=JsonDocument.Parse(json,new JsonDocumentOptions{MaxDepth=32});
+        if(document.RootElement.ValueKind==JsonValueKind.Array)return FromEvents(ImportJson(json));
+        if(document.RootElement.ValueKind!=JsonValueKind.Object||
+            !document.RootElement.TryGetProperty(nameof(EconomicCalendarState.Events),out var eventNode)||
+            !document.RootElement.TryGetProperty(nameof(EconomicCalendarState.Cancellations),out var cancelNode)||
+            eventNode.ValueKind!=JsonValueKind.Array||cancelNode.ValueKind!=JsonValueKind.Array)
+            throw new InvalidDataException("Invalid calendar backup.");
+        if(eventNode.GetArrayLength()>2000||cancelNode.GetArrayLength()>StoredCancellationLimit)
+            throw new InvalidDataException("Calendar backup exceeds item limit.");
+        var events=ImportJson(eventNode.GetRawText());
+        var cancellations=CleanCancellations(cancelNode.Deserialize<List<EconomicCancellation>>(
+            new JsonSerializerOptions{MaxDepth=32}));
+        return new EconomicScheduleUpdate(events,cancellations.Select(x=>x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase))
+        {
+            CancelledRevisions=cancellations.ToDictionary(x=>x.Id,x=>x.Revision,StringComparer.OrdinalIgnoreCase)
+        };
+    }
+
     /// <summary>Only two stated revisions can be compared; without one the newest received copy applies.</summary>
     private static bool IsOlderRevision(int? candidate, int? saved) => candidate is { } c && saved is { } s && c < s;
 
@@ -426,6 +504,9 @@ public static partial class EconomicCalendar
 
     /// <summary>Classify a local calendar explicitly; never infer corporate or macro status from a headline.</summary>
     public static IReadOnlyList<EconomicEvent> ImportClassifiedIcs(string ics, string source, string country, string category)
+        => ImportClassifiedIcsUpdate(ics,source,country,category).Events;
+
+    public static EconomicScheduleUpdate ImportClassifiedIcsUpdate(string ics,string source,string country,string category)
     {
         source = (source ?? "").Trim();
         country = (country ?? "").Trim();
@@ -433,8 +514,8 @@ public static partial class EconomicCalendar
         if (source.Length is < 1 or > 300 || country.Length is < 1 or > 100 ||
             category is not ("macro" or "results" or "dividend-ex" or "dividend-pay" or "other"))
             throw new InvalidDataException("Invalid calendar import metadata.");
-        return ImportIcs(ics, source, country, allowDateOnly: true)
-            .Select(e => e with { Category = category }).ToArray();
+        var update=ParseIcs(ics,source,country,allowDateOnly:true);
+        return update with {Events=update.Events.Select(e=>e with{Category=category}).ToArray()};
     }
 
     private static EconomicScheduleUpdate ParseIcs(string ics, string source, string country, bool allowDateOnly,

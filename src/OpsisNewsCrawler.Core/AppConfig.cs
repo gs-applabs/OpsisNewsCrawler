@@ -122,6 +122,8 @@ public sealed class AppConfig
     public List<PortfolioTransaction> PortfolioTransactions { get; set; } = new();
     /// <summary>Imported economic releases; offline copies with explicit source attribution.</summary>
     public List<EconomicEvent> EconomicEvents { get; set; } = new();
+    /// <summary>Explicit cancellation revision watermarks, saved atomically with the existing calendar.</summary>
+    public List<EconomicCancellation> EconomicCancellations { get; set; } = new();
     /// <summary>Saved local topic watchlists. No remote profiling.</summary>
     public List<TopicWatch> TopicWatches { get; set; } = new();
     /// <summary>Local editorial grouping: hashed report identity to explicit group ID.</summary>
@@ -713,7 +715,12 @@ public sealed class AppConfig
             .Take(50).ToList();
         TopicWatch.EnsureStableIds(TopicWatches);
         StoryGroupAssignments = StoryGrouping.Normalize(StoryGroupAssignments);
-        EconomicEvents = EconomicCalendar.Merge(Array.Empty<EconomicEvent>(), EconomicEvents ?? new());
+        EconomicCancellations=EconomicCalendar.CleanCancellations(EconomicCancellations);
+        // Never evict a valid watermark during config normalization. Refuse further
+        // additions in the calendar transaction if the configured bound is exceeded.
+        var cancelled=EconomicCancellations.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
+        EconomicEvents=EconomicCalendar.Merge(Array.Empty<EconomicEvent>(),(EconomicEvents??new()).Where(e=>e is not null&&
+            !string.IsNullOrWhiteSpace(e.Id)&&(!cancelled.TryGetValue(e.Id,out var marker)||(e.Sequence??0)>marker.Revision)));
         PortfolioTransactions = (PortfolioTransactions ?? new()).Where(x => x is not null &&
             !string.IsNullOrWhiteSpace(x.InstrumentKey) && x.Units > 0 && x.Fees >= 0 && x.UnitPrice >= 0)
             .OrderBy(x=>x.When).TakeLast(5000).ToList();

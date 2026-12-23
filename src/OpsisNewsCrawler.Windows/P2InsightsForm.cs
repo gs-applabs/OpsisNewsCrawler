@@ -671,19 +671,19 @@ public sealed class P2InsightsForm : Form
             var bytes=BoundedLocalFile.Read(open.FileName,1_000_000) ?? throw new InvalidDataException("Calendar exceeds 1 MB.");
             using var reader=new StreamReader(new MemoryStream(bytes,writable:false));
             var content=reader.ReadToEnd();
-            IReadOnlyList<EconomicEvent> imported;
+            EconomicScheduleUpdate imported;
             if(Path.GetExtension(open.FileName).Equals(".ics",StringComparison.OrdinalIgnoreCase))
             {
                 if(!ChooseIcsMetadata(out var source,out var country,out var category))return;
-                imported=EconomicCalendar.ImportClassifiedIcs(content,source,country,category);
+                imported=EconomicCalendar.ImportClassifiedIcsUpdate(content,source,country,category);
             }
-            else imported=EconomicCalendar.ImportJson(content);
-            var existing=host.Config.EconomicEvents;
-            // Duplicates are replaced by stable ID; imported data never triggers automatic downloads.
-            if(imported.Count==0)throw new InvalidDataException(Loc.T("econR5.noEvents"));
-            SaveCalendar(EconomicCalendar.Merge(existing,imported));
+            else imported=EconomicCalendar.ImportBackupOrEvents(content);
+            // Cancellation-only files are valid updates; no network request is made.
+            if(imported.Events.Count==0&&imported.CancelledIds.Count==0)throw new InvalidDataException(Loc.T("econR5.noEvents"));
+            SaveCalendar(imported);
             views.SelectedIndex=4;Reload();
-            summary.Text=Loc.T("econR5.imported", imported.Count);
+            summary.Text=Loc.T("econR5.imported",imported.Events.Count)+
+                (imported.CancelledIds.Count>0?" · "+Loc.T("econR5.releases","iCalendar / JSON",imported.Events.Count,imported.CancelledIds.Count):"");
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
@@ -809,8 +809,7 @@ public sealed class P2InsightsForm : Form
         {
             var update=await EconomicCalendar.FetchUpdateAsync(eurostat,request.Token);
             if(request.IsCancellationRequested || IsDisposed || Disposing || views.SelectedIndex!=4)return;
-            var merged=EconomicCalendar.ApplyUpdate(host.Config.EconomicEvents,update);
-            SaveCalendar(merged);
+            SaveCalendar(update);
             Reload();
             summary.Text=Loc.T("econR5.releases", provider, update.Events.Count, update.CancelledIds.Count);
         }
@@ -887,7 +886,7 @@ public sealed class P2InsightsForm : Form
                 cachedDividendDay=day;cachedDividendAt=DateTimeOffset.UtcNow;cachedDividends=events;
             }
             if(request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4)return;
-            SaveCalendar(EconomicCalendar.Merge(host.Config.EconomicEvents,events));
+            SaveCalendar(EconomicCalendar.FromEvents(events));
             Reload();
             summary.Text=Loc.T("dividendR5.declared", events.Count);
         }
@@ -911,14 +910,25 @@ public sealed class P2InsightsForm : Form
         }
     }
 
-    private void SaveCalendar(List<EconomicEvent> merged)
+    private void SaveCalendar(EconomicScheduleUpdate update)
     {
         var previous=host.Config.EconomicEvents;
-        if(previous.SequenceEqual(merged))return;
-        host.Config.EconomicEvents=merged;
-        if(host.TrySaveConfig())return;
-        host.Config.EconomicEvents=previous;
-        throw new IOException(Loc.T("dividendR5.saveFailed"));
+        var previousCancellations=host.Config.EconomicCancellations;
+        var merged=EconomicCalendar.ApplyPersistentUpdate(previous,previousCancellations,update);
+        if(previous.SequenceEqual(merged.Events)&&previousCancellations.SequenceEqual(merged.Cancellations))return;
+        host.Config.EconomicEvents=merged.Events;
+        host.Config.EconomicCancellations=merged.Cancellations;
+        bool saved=false;
+        try{saved=host.TrySaveConfig();}
+        finally
+        {
+            if(!saved)
+            {
+                host.Config.EconomicEvents=previous;
+                host.Config.EconomicCancellations=previousCancellations;
+            }
+        }
+        if(!saved)throw new IOException(Loc.T("dividendR5.saveFailed"));
     }
 
     private void RefreshCalendarCountries()
@@ -961,7 +971,9 @@ public sealed class P2InsightsForm : Form
         {
             var entries=fullBackup?host.Config.EconomicEvents:views.SelectedIndex==4?SelectedCalendarEvents():EconomicCalendar.Upcoming(host.Config.EconomicEvents,DateTimeOffset.Now,90);
             var json=fullBackup || save.FilterIndex==2 || Path.GetExtension(save.FileName).Equals(".json",StringComparison.OrdinalIgnoreCase);
-            SafeFile.WriteAllText(save.FileName,json?EconomicCalendar.ExportJson(entries):EconomicCalendar.ExportIcs(entries));
+            SafeFile.WriteAllText(save.FileName,fullBackup
+                ?EconomicCalendar.ExportBackup(entries,host.Config.EconomicCancellations)
+                :json?EconomicCalendar.ExportJson(entries):EconomicCalendar.ExportIcs(entries));
             summary.Text=save.FileName;
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)

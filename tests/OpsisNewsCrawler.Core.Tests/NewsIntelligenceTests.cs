@@ -205,4 +205,59 @@ public sealed class NewsIntelligenceTests
         Assert.Equal(20, Assert.Single(TopicMatcher.Find(new[]{item},new[]{topic})).Score);
         Assert.Empty(TopicMatcher.Find(new[]{item},new[]{topic},new TopicFilter(MinScore:40)));
     }
+
+    [Fact]
+    public void PersistentCalendarCancellationBlocksOldReplayAndSurvivesBackup()
+    {
+        var at=new DateTimeOffset(2026,12,23,12,0,0,TimeSpan.Zero);
+        var entry=new EconomicEvent("bls-test","Release","US",at,"BLS"){Sequence=2};
+        var cancellation=new EconomicScheduleUpdate(Array.Empty<EconomicEvent>(),new HashSet<string>{"bls-test"})
+        {
+            CancelledRevisions=new Dictionary<string,int>{{"bls-test",3}}
+        };
+        var cancelled=EconomicCalendar.ApplyPersistentUpdate(new[]{entry},null,cancellation);
+        Assert.Empty(cancelled.Events);
+        Assert.Equal(3,Assert.Single(cancelled.Cancellations).Revision);
+        var backup=EconomicCalendar.ExportBackup(cancelled.Events,cancelled.Cancellations);
+        var restored=EconomicCalendar.ApplyPersistentUpdate(Array.Empty<EconomicEvent>(),null,EconomicCalendar.ImportBackupOrEvents(backup));
+        Assert.Equal(cancelled.Cancellations,restored.Cancellations);
+        var replay=EconomicCalendar.ApplyPersistentUpdate(restored.Events,restored.Cancellations,
+            EconomicCalendar.FromEvents(new[]{entry,entry with{Sequence=null},entry with{Sequence=3}}));
+        Assert.Empty(replay.Events);
+        var renewed=EconomicCalendar.ApplyPersistentUpdate(replay.Events,replay.Cancellations,
+            EconomicCalendar.FromEvents(new[]{entry with{Sequence=4}}));
+        Assert.Equal(4,Assert.Single(renewed.Events).Sequence);
+        Assert.Equal(3,Assert.Single(renewed.Cancellations).Revision);
+        var older=EconomicCalendar.ApplyPersistentUpdate(renewed.Events,renewed.Cancellations,cancellation);
+        Assert.Equal(4,Assert.Single(older.Events).Sequence);
+    }
+
+    [Fact]
+    public void ClassifiedCancellationOnlyIcsIsAValidUpdateAndOldJsonStillImports()
+    {
+        const string ics="BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:cancel-test\r\nSEQUENCE:2\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var update=EconomicCalendar.ImportClassifiedIcsUpdate(ics,"Local calendar","GR","macro");
+        Assert.Empty(update.Events);
+        var id=Assert.Single(update.CancelledIds);
+        Assert.Equal(2,update.CancelledRevisions[id]);
+        var old=new EconomicEvent("old","Event","GR",DateTimeOffset.UtcNow,"Local");
+        var imported=EconomicCalendar.ImportBackupOrEvents(EconomicCalendar.ExportJson(new[]{old}));
+        Assert.Equal(old,Assert.Single(imported.Events));
+        Assert.Empty(imported.CancelledIds);
+    }
+
+    [Fact]
+    public void SettingsRoundTripRetainsCancellationWatermarks()
+    {
+        var settings=new AppConfig
+        {
+            EconomicCancellations=new(){new("cancelled",2)},
+            EconomicEvents=new(){new EconomicEvent("cancelled","Release","GR",DateTimeOffset.UtcNow,"Local"){Sequence=1}}
+        };
+        var json=System.Text.Json.JsonSerializer.Serialize(settings);
+        var restored=System.Text.Json.JsonSerializer.Deserialize<AppConfig>(json)!;
+        restored.Normalize();
+        Assert.Empty(restored.EconomicEvents);
+        Assert.Equal(new EconomicCancellation("cancelled",2),Assert.Single(restored.EconomicCancellations));
+    }
 }
