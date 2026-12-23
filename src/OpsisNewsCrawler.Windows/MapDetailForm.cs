@@ -12,7 +12,7 @@ internal abstract class MapDetailForm : Form
     private const string TileReferer = "https://github.com/gs-applabs/OpsisNewsCrawler";
     private readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(30, 30, 30) };
     private readonly Panel toolbar = new() { Dock = DockStyle.Bottom, Height = ToolbarHeight };
-    private readonly FlatButton maximize = new(), close = new();
+    private readonly FlatButton maximize = new(), close = new(), retry = new();
     private readonly Label title = new() { AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
     private readonly Label message = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
     private readonly Font bodyFont = new("Segoe UI", 9.5f);
@@ -38,7 +38,8 @@ internal abstract class MapDetailForm : Form
         ForeColor = Theme.Text;
         Font = bodyFont;
         KeyPreview = true;
-        var height = contentHeight + ToolbarHeight;
+        toolbar.Height=Math.Max(ToolbarHeight,ToolbarHeight*DeviceDpi/96);
+        var height=contentHeight+toolbar.Height;
         var screen = Screen.FromRectangle(anchorBar).WorkingArea;
         normalBounds = InitialBounds(screen, anchorBar, width, height);
         Bounds = normalBounds;
@@ -46,7 +47,10 @@ internal abstract class MapDetailForm : Form
         maximize.AccessibleName = OpsisNewsCrawler.Core.Loc.T("live.maximize");
         close.Text = "✕";
         close.AccessibleName = OpsisNewsCrawler.Core.Loc.T("btn.close");
-        foreach (var b in new[] { maximize, close })
+        retry.Text="↻";retry.Visible=false;
+        retry.AccessibleName=OpsisNewsCrawler.Core.Loc.T("tray.refresh");
+        retry.Click+=(_,_)=>NavigateMap();
+        foreach (var b in new[] { maximize, close, retry })
         {
             b.Padding = new Padding(10, 3, 10, 3);
             b.Font = buttonFont;
@@ -60,7 +64,7 @@ internal abstract class MapDetailForm : Form
         title.Dock = DockStyle.Fill;
         title.Padding = new Padding(14, 0, 0, 0);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(0, 0, 8, 0), BackColor = Theme.Surface };
-        buttons.Controls.AddRange(new Control[] { maximize, close });
+        buttons.Controls.AddRange(new Control[] { maximize, retry, close });
         toolbar.BackColor = Theme.Surface;
         toolbar.Controls.Add(buttons);
         toolbar.Controls.Add(title);
@@ -68,7 +72,9 @@ internal abstract class MapDetailForm : Form
         Controls.Add(message);
         Controls.Add(web);
         Controls.Add(toolbar);
-        web.BringToFront();
+        toolbar.SendToBack();web.BringToFront();
+        DpiChanged+=(_,_)=>toolbar.Height=Math.Max(ToolbarHeight,ToolbarHeight*DeviceDpi/96);
+        Theme.Changed+=ApplyLook;ApplyLook();
         KeyDown += (_, e) =>
         {
             if (e.KeyCode != Keys.Escape) return;
@@ -168,16 +174,53 @@ internal abstract class MapDetailForm : Form
                     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
                 }
             };
-            core.NavigateToString(html);
+            core.NavigationCompleted+=(_,e)=>
+            {
+                if(closing||IsDisposed||released)return;
+                if(e.IsSuccess)return;
+                ShowFailure(new InvalidOperationException(e.WebErrorStatus.ToString()),true);
+            };
+            NavigateMap();
         }
         catch (Exception ex)
         {
             if (closing || IsDisposed || web.IsDisposed) return;
-            web.Visible = false;
-            message.Text = errorText(ex);
-            message.Visible = true;
-            message.BringToFront();
+            ShowFailure(ex,web.CoreWebView2 is not null);
         }
+    }
+
+    private void ApplyLook()
+    {
+        if(closing||IsDisposed||released)return;
+        var hc=SystemInformation.HighContrast;
+        BackColor=hc?SystemColors.Window:Theme.Background;
+        ForeColor=hc?SystemColors.WindowText:Theme.Text;
+        toolbar.BackColor=title.BackColor=hc?SystemColors.Window:Theme.Surface;
+        title.ForeColor=message.ForeColor=ForeColor;
+        foreach(Control child in toolbar.Controls)
+            if(child is FlowLayoutPanel panel)panel.BackColor=toolbar.BackColor;
+        foreach(var button in new[]{maximize,retry,close})
+        {button.BackColor=toolbar.BackColor;button.ForeColor=ForeColor;button.Invalidate();}
+        Invalidate();
+    }
+
+    private void ShowFailure(Exception error,bool canRetry)
+    {
+        if(closing||IsDisposed||released)return;
+        web.Visible=false;message.Text=errorText(error);message.Visible=true;
+        message.BringToFront();toolbar.SendToBack();retry.Visible=canRetry;
+    }
+
+    private void NavigateMap()
+    {
+        if(closing||IsDisposed||released||web.CoreWebView2 is null)return;
+        try
+        {
+            retry.Visible=false;message.Visible=false;web.Visible=true;
+            web.BringToFront();toolbar.SendToBack();web.CoreWebView2.NavigateToString(html);
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {ShowFailure(ex,true);}
     }
 
     internal async Task<string?> SaveSnapshotAsync(string png, int waitMs)
@@ -196,7 +239,7 @@ internal abstract class MapDetailForm : Form
     {
         base.OnPaint(e);
         if (maximized) return;
-        using var pen = new Pen(Theme.Accent, 3f);
+        using var pen=new Pen(SystemInformation.HighContrast?SystemColors.WindowText:Theme.Accent,3f);
         e.Graphics.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
     }
 
@@ -250,6 +293,7 @@ internal abstract class MapDetailForm : Form
         {
             closing = true;
             released = true;
+            Theme.Changed-=ApplyLook;
             web.Dispose();
         }
         try { base.Dispose(disposing); }

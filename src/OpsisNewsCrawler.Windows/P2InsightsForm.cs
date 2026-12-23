@@ -270,11 +270,17 @@ public sealed class P2InsightsForm : Form
                             +(g.ManualGroupId is not null?" · "+Loc.T("storyR5.manual"):""),g.Key));
                 break;
             case 2:
-                foreach(var e in EmergingTopics.Find(host.RecentNews,DateTimeOffset.Now))
-                    visible.Add((Loc.T("intelDetail.emerging",e.Term),
-                        Loc.T("intelDetail.coverage",e.RecentReports,e.RecentPublishers),null));
+                // An explicit saved-topic filter must not mix in unrelated
+                // emerging terms. The all-topics view retains both sections.
+                if(topicChoice.SelectedIndex<=0)
+                    foreach(var e in EmergingTopics.Find(news,DateTimeOffset.Now))
+                        visible.Add((Loc.T("intelDetail.emerging",e.Term),
+                            Loc.T("intelDetail.coverage",e.RecentReports,e.RecentPublishers),null));
                 foreach(var m in TopicMatcher.Find(news,host.Config.TopicWatches,SelectedTopicFilter()))
-                    visible.Add(($"{m.Topic.Name} · {m.Item.Title}",$"{m.Score}/100 · {m.Item.Source}",m.Item.Url));
+                    visible.Add(($"{m.Topic.Name} · {m.Item.Title}",
+                        $"{m.Score}/100 · {m.Item.Source} · {m.Item.PublishedAt.ToLocalTime():dd/MM/yyyy HH:mm}"+
+                        Environment.NewLine+Loc.T("pk.matches.title.and.summary")+" "+string.Join(" · ",m.MatchedTerms)+
+                        (m.RegionMatched?" · "+Loc.T("evidence.region")+": "+m.Topic.Region:""),m.Item.Url));
                 break;
             case 4:
                 RefreshCalendarCountries();

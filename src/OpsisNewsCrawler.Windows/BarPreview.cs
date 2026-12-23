@@ -29,7 +29,8 @@ internal sealed class BarPreview : Control
     public BarPreview()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        Height = 184;
+        Height = 204;
+        AccessibleName=Loc.T("preview.title");
     }
 
     public void SetState(BarPreviewState next)
@@ -42,67 +43,76 @@ internal sealed class BarPreview : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
-        g.Clear(Theme.Background);
-        if (state is null) return;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-
-        using (var titleFont = new Font("Segoe UI Semibold", 8.5f))
-        using (var accent = new SolidBrush(Theme.Accent))
-            g.DrawString(Loc.Upper(Loc.T("preview.title")), titleFont, accent, 14, 4);
-
-        // Left: the whole screen, 16:9, with every bar where it would be.
-        var monitorHeight = Height - 40;
-        var screen = new Rectangle(14, 24, monitorHeight * 16 / 9, monitorHeight);
-        taskbarHeight = 14; stripHeight = 11; compact = true;
-        using (var path = Round(screen, 6))
+        var hc=SystemInformation.HighContrast;
+        var ink=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.TextMuted,Theme.Background);
+        g.Clear(hc?SystemColors.Window:Theme.Background);
+        if(state is null||Width<120||Height<70)return;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+        using var titleFont=new Font("Segoe UI Semibold",8.5f);
+        using var labelFont=new Font("Segoe UI Semibold",8.5f);
+        TextRenderer.DrawText(g,Loc.Upper(Loc.T("preview.title")),titleFont,new Rectangle(12,2,Width-24,20),ink,
+            TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+        var integrated=state.Position==TickerPosition.TaskbarIntegrated;
+        var rows=new List<(string Label,BarSlots Slots,bool InTaskbar,string ColorMode,int Custom,string Backdrop,string Shape)>
         {
-            g.SetClip(path);
-            DrawWallpaper(g, screen);
-            DrawDesktop(g, screen, state);
-            g.ResetClip();
-            using var frame = new Pen(Theme.Border, 2f);
-            g.DrawPath(frame, path);
-        }
-        using (var cap = new Font("Segoe UI", 8f))
-        using (var muted = new SolidBrush(Theme.TextMuted))
-            g.DrawString(PositionName(state.Position), cap, muted, screen.Left, screen.Bottom + 1);
-
-        // Right: a close-up of each bar at a readable size.
-        var x0 = screen.Right + 28;
-        var w = Width - x0 - 14;
-        if (w < 160) return;
-        taskbarHeight = 30; stripHeight = 24; compact = false;
-        var y = 24;
-        void CloseUp(string label, BarSlots slots, bool inTaskbar, string colorMode, int custom, string backdrop, int? radius = null)
+            (Loc.T("card.mainBar"),state.Main,integrated,integrated?state.TaskbarColorMode:state.BarColorMode,
+                integrated?state.TaskbarCustom:state.BarCustom,integrated?state.TaskbarBackdrop:state.BarBackdrop,state.BarShape)
+        };
+        if(state.SecondEnabled&&!integrated)
+            rows.Add((Loc.T("card.secondBar"),state.Second,true,state.TaskbarColorMode,state.TaskbarCustom,state.TaskbarBackdrop,state.BarShape));
+        if(state.DesktopEnabled&&state.Desktop is { } desktop)
+            rows.Add((Loc.T("pk.desktop.bar"),desktop,false,state.BarColorMode,state.BarCustom,state.BarBackdrop,state.DesktopShape));
+        // Reserve room for every active bar. On a narrow settings page show
+        // close-ups, not a cropped desktop that hides the third configured bar.
+        int x0=12;
+        if(Width>=560&&Height>=120)
         {
-            using (var f = new Font("Segoe UI Semibold", 8.5f))
-            using (var br = new SolidBrush(Theme.TextMuted))
-                g.DrawString(label, f, br, x0, y);
-            var band = new Rectangle(x0, y + 17, w, 34);
-            var style = TaskbarStyle.Read();
-            var tbTint = state.Dark == !style.Light ? style.Tint : (state.Dark ? Color.FromArgb(32, 32, 32) : Color.FromArgb(243, 243, 243));
-            using (var path = Round(band, 8))
+            int monitorWidth=Math.Min((Height-48)*16/9,(Width-42)*42/100);
+            int monitorHeight=Math.Max(30,monitorWidth*9/16);
+            var screen=new Rectangle(12,24,monitorWidth,monitorHeight);
+            taskbarHeight=Math.Clamp(monitorHeight/8,9,14);stripHeight=Math.Clamp(monitorHeight/11,8,11);compact=true;
+            var saved=g.Save();
+            using(var path=Round(screen,6))
             {
-                g.SetClip(path);
-                DrawWallpaper(g, band);
-                if (inTaskbar) { using var tb = new SolidBrush(Color.FromArgb(225, tbTint)); g.FillRectangle(tb, band); }
-                var strip = inTaskbar ? Rectangle.Inflate(band, -6, -3) : band;
-                DrawStrip(g, strip, slots, inTaskbar, colorMode, custom, backdrop, state, tbTint, style, radius ?? (state.BarShape != "rect" ? ShapeRadius(state.BarShape, strip.Height) : null));
-                g.ResetClip();
-                using var border = new Pen(Theme.Border);
-                g.DrawPath(border, path);
+                g.SetClip(path,CombineMode.Intersect);
+                DrawWallpaper(g,screen);DrawDesktop(g,screen,state);
+                g.Restore(saved);
+                using var frame=new Pen(hc?SystemColors.WindowText:Theme.Border,2f);
+                g.DrawPath(frame,path);
             }
-            y += 58;
+            TextRenderer.DrawText(g,PositionName(state.Position),Font,new Rectangle(screen.Left,screen.Bottom+2,screen.Width,20),
+                ink,TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            x0=screen.Right+18;
         }
-        var integrated = state.Position == TickerPosition.TaskbarIntegrated;
-        CloseUp(Loc.T("card.mainBar"), state.Main, integrated, integrated ? state.TaskbarColorMode : state.BarColorMode,
-            integrated ? state.TaskbarCustom : state.BarCustom, integrated ? state.TaskbarBackdrop : state.BarBackdrop);
-        if (state.SecondEnabled && !integrated)
-            CloseUp(Loc.T("card.secondBar"), state.Second, true, state.TaskbarColorMode, state.TaskbarCustom, state.TaskbarBackdrop);
-        if (state.DesktopEnabled && state.Desktop is { } desktopSlots && y + 51 <= Height)
-            CloseUp(Loc.T("pk.desktop.bar"), desktopSlots, false, state.BarColorMode, state.BarCustom, state.BarBackdrop, ShapeRadius(state.DesktopShape, 34));
-        taskbarHeight = 14; stripHeight = 11; compact = true;
+        int width=Width-x0-12;
+        int available=Height-29;
+        int rowHeight=Math.Max(1,available/rows.Count);
+        int labelHeight=Math.Clamp(labelFont.Height+2,12,20);
+        taskbarHeight=30;stripHeight=24;compact=false;
+        var style=TaskbarStyle.Read();
+        var tint=state.Dark==!style.Light?style.Tint:state.Dark?Color.FromArgb(32,32,32):Color.FromArgb(243,243,243);
+        for(int i=0;i<rows.Count;i++)
+        {
+            var row=rows[i];
+            int y=24+i*rowHeight;
+            TextRenderer.DrawText(g,row.Label,labelFont,new Rectangle(x0,y,width,labelHeight),ink,
+                TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            int height=rowHeight-labelHeight-5;
+            if(height<8||width<12)continue;
+            var band=new Rectangle(x0,y+labelHeight,width,height);
+            var saved=g.Save();
+            using var path=Round(band,Math.Min(8,band.Height/2));
+            g.SetClip(path,CombineMode.Intersect);
+            DrawWallpaper(g,band);
+            if(row.InTaskbar){using var tb=new SolidBrush(Color.FromArgb(225,tint));g.FillRectangle(tb,band);}
+            var strip=row.InTaskbar?Rectangle.Inflate(band,-4,-2):band;
+            if(strip.Width>4&&strip.Height>4)
+                DrawStrip(g,strip,row.Slots,row.InTaskbar,row.ColorMode,row.Custom,row.Backdrop,state,tint,style,ShapeRadius(row.Shape,strip.Height));
+            g.Restore(saved);
+            using var border=new Pen(hc?SystemColors.WindowText:Theme.Border);g.DrawPath(border,path);
+        }
+        taskbarHeight=14;stripHeight=11;compact=true;
     }
 
     private static int ShapeRadius(string shape, int height) => shape switch { "pill" => height / 2, "rounded" => Math.Min(14, height / 2), _ => 0 };
@@ -208,6 +218,8 @@ internal sealed class BarPreview : Control
     private void DrawStrip(Graphics g, Rectangle r, BarSlots slots, bool inTaskbar, string colorMode, int custom,
         string backdrop, BarPreviewState s, Color taskbarTint, TaskbarStyle style, int? radiusOverride = null)
     {
+        if(r.Width<4||r.Height<4)return;
+        var parentClip=g.Save();
         // Background of the strip.
         Color? fill = colorMode switch
         {
@@ -247,12 +259,13 @@ internal sealed class BarPreview : Control
         using var bold = new Font("Segoe UI Semibold", 8f);
         using var textBrush = new SolidBrush(textColor);
         using var muted = new SolidBrush(Color.FromArgb(170, textColor));
-        var green = new SolidBrush(Color.FromArgb(46, 190, 100));
-        var red = new SolidBrush(Color.FromArgb(235, 80, 80));
-        var sf = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+        using var green=new SolidBrush(highContrast?SystemColors.WindowText:Color.FromArgb(46,190,100));
+        using var red=new SolidBrush(highContrast?SystemColors.WindowText:Color.FromArgb(235,80,80));
+        using var sf=new StringFormat{LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap};
 
         void Dashes(Rectangle area)
         {
+            var saved=g.Save();
             g.SetClip(area, CombineMode.Intersect);
             using var dash = new SolidBrush(Color.FromArgb(150, textColor));
             var xx = area.Left + 4f; var h = Math.Max(2, area.Height / 4f);
@@ -262,12 +275,13 @@ internal sealed class BarPreview : Control
                 g.FillRectangle(dash, xx, area.Top + (area.Height - h) / 2, len, h);
                 xx += len + 8;
             }
-            g.ResetClip();
+            g.Restore(saved);
         }
 
         void News(Rectangle area)
         {
             if (compact) { Dashes(area); return; }
+            var saved=g.Save();
             g.SetClip(area, CombineMode.Intersect);
             var xx = area.Left + 6f;
             var sample = Loc.T("preview.sampleNews");
@@ -278,12 +292,13 @@ internal sealed class BarPreview : Control
                 g.DrawString(sample, font, textBrush, new RectangleF(xx, area.Top, 400, area.Height), sf);
                 xx += g.MeasureString(sample, font).Width + 18;
             }
-            g.ResetClip();
+            g.Restore(saved);
         }
 
         void Quotes(Rectangle area)
         {
             if (compact) { Dashes(area); return; }
+            var saved=g.Save();
             g.SetClip(area, CombineMode.Intersect);
             var xx = area.Left + 6f;
             var rows = new (string Name, string Price, string Change, bool Up)[]
@@ -301,12 +316,13 @@ internal sealed class BarPreview : Control
                 g.DrawString(row.Change, bold, row.Up ? green : red, new RectangleF(xx, area.Top, 200, area.Height), sf);
                 xx += g.MeasureString(row.Change, bold).Width + 16;
             }
-            g.ResetClip();
+            g.Restore(saved);
         }
 
         void Weather(Rectangle area)
         {
             if (compact) { Dashes(area); return; }
+            var saved=g.Save();
             g.SetClip(area, CombineMode.Intersect);
             var xx = area.Left + 6f;
             var samples = new[] { (City: "athens", Code: 1, Temp: 16.6, Wind: 15.0, Dir: 0, Hum: 68), (City: "thessaloniki", Code: 61, Temp: 14.2, Wind: 23.0, Dir: 45, Hum: 81), (City: "heraklion", Code: 0, Temp: 19.0, Wind: 9.0, Dir: 315, Hum: 62) };
@@ -323,12 +339,13 @@ internal sealed class BarPreview : Control
                 g.DrawString(item.Title, font, textBrush, new RectangleF(xx, area.Top, 600, area.Height), sf);
                 xx += g.MeasureString(item.Title, font).Width + 24;
             }
-            g.ResetClip();
+            g.Restore(saved);
         }
 
         void Hazards(Rectangle area)
         {
             if (compact) { Dashes(area); return; }
+            var saved=g.Save();
             g.SetClip(area, CombineMode.Intersect);
             var xx = area.Left + 6f;
             foreach (var (level, text) in new[] { (2, "M5.7 (5.6\u20135.8) \u00B7 Crete"), (1, "M4.3 \u00B7 Evia"), (3, "M7.0 \u00B7 Japan") })
@@ -346,15 +363,16 @@ internal sealed class BarPreview : Control
                 g.DrawString(text, font, textBrush, new RectangleF(xx, area.Top, 600, area.Height), sf);
                 xx += g.MeasureString(text, font).Width + 24;
             }
-            g.ResetClip();
+            g.Restore(saved);
         }
 
         void History(Rectangle area)
         {
             if(compact){Dashes(area);return;}
+            var saved=g.Save();
             g.SetClip(area,CombineMode.Intersect);
             var xx=area.Left+6f;
-            var header=(Loc.IsGreek?"Σαν σήμερα":"On this day")+" · "+HistoryFeedPresentation.DayLabel(DateTimeOffset.Now)+":";
+            var header=WidgetStudio.Title("history")+" · "+HistoryFeedPresentation.DayLabel(DateTimeOffset.Now)+":";
             g.DrawString(header,bold,textBrush,new RectangleF(xx,area.Top,400,area.Height),sf);
             xx+=g.MeasureString(header,bold).Width+8;
             // Design-time sample, not a purported feed for the current date.
@@ -365,7 +383,7 @@ internal sealed class BarPreview : Control
                 g.DrawString(text,font,textBrush,new RectangleF(xx,area.Top,600,area.Height),sf);
                 xx+=g.MeasureString(text,font).Width+24;
             }
-            g.ResetClip();
+            g.Restore(saved);
         }
 
         void Part(BarSlot slot, Rectangle area)
@@ -392,7 +410,7 @@ internal sealed class BarPreview : Control
         else Part(slots.A, r);
 
         // Faded ends: the same colour as the bar (or the taskbar) painted over the text.
-        if (s.EdgeFade)
+        if (s.EdgeFade&&!highContrast)
         {
             var edge = fill is { } ff ? Color.FromArgb(alpha, ff) : Color.FromArgb(225, taskbarTint);
             var w = Math.Min(36, r.Width / 5);
@@ -401,9 +419,7 @@ internal sealed class BarPreview : Control
             g.FillRectangle(l, r.Left, r.Top, w, r.Height);
             g.FillRectangle(rr, r.Right - w, r.Top, w, r.Height);
         }
-        green.Dispose();
-        red.Dispose();
-        sf.Dispose();
+        g.Restore(parentClip);
     }
 
 
@@ -411,8 +427,9 @@ internal sealed class BarPreview : Control
     private static GraphicsPath Round(Rectangle r, int radius)
     {
         var path = new GraphicsPath();
-        if (radius <= 0) { path.AddRectangle(r); return path; }
-        var d = radius * 2;
+        radius=Math.Clamp(radius,0,Math.Max(0,Math.Min(r.Width,r.Height)/2));
+        if(radius<=0){path.AddRectangle(r);return path;}
+        var d=radius*2;
         path.AddArc(r.Left, r.Top, d, d, 180, 90);
         path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
         path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);

@@ -202,7 +202,10 @@ public sealed class NewsIntelligenceTests
     {
         var item = new NewsItem("Σεισμός στην Αθήνα", "https://example.org/a", "A", Now);
         var topic = new TopicWatch { Name="Test", Terms=new(){"σεισμός","ΣΕΙΣΜΟΣ","σεισμος","   σεισμός   "} };
-        Assert.Equal(20, Assert.Single(TopicMatcher.Find(new[]{item},new[]{topic})).Score);
+        var match=Assert.Single(TopicMatcher.Find(new[]{item},new[]{topic}));
+        Assert.Equal(20,match.Score);
+        Assert.Equal("σεισμός",Assert.Single(match.MatchedTerms));
+        Assert.False(match.RegionMatched);
         Assert.Empty(TopicMatcher.Find(new[]{item},new[]{topic},new TopicFilter(MinScore:40)));
     }
 
@@ -259,5 +262,16 @@ public sealed class NewsIntelligenceTests
         restored.Normalize();
         Assert.Empty(restored.EconomicEvents);
         Assert.Equal(new EconomicCancellation("cancelled",2),Assert.Single(restored.EconomicCancellations));
+    }
+
+    [Fact]
+    public void TopicExplanationReportsOnlyMatchedTermsAndTextualRegion()
+    {
+        var item=new NewsItem("Σεισμός στην Αθήνα","https://example.org/a","A",Now,Summary:"Δονήσεις");
+        var watch=new TopicWatch{Name="Earthquake",Terms=new(){"σεισμός","Λονδίνο","δονήσεις","ΣΕΙΣΜΟΣ"},Region="Αθήνα"};
+        var match=Assert.Single(TopicMatcher.Find(new[]{item},new[]{watch}));
+        Assert.Equal(55,match.Score);
+        Assert.Equal(new[]{"σεισμός","δονήσεις"},match.MatchedTerms);
+        Assert.True(match.RegionMatched);
     }
 }

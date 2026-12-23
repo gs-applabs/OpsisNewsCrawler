@@ -307,7 +307,7 @@ internal sealed class FlatCard : Panel
     private readonly Label heading = new() { AutoSize = true, UseMnemonic=false, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.Transparent };
     private readonly LinkLabel resetLink = new() { AutoSize=true, Cursor=Cursors.Hand, Visible=false, TabStop=true, UseMnemonic=false, Font=new Font("Segoe UI",8.5f,FontStyle.Underline) };
-    private bool placingHeading;
+    private bool placingHeading, resetRequested;
 
     /// <summary>Raised when the user clicks "Reset" in the heading of the card (only shown when <see cref="ShowReset"/> is true).</summary>
     public event EventHandler? ResetRequested;
@@ -315,8 +315,8 @@ internal sealed class FlatCard : Panel
     /// <summary>Shows the "Reset" link at the end of the heading.</summary>
     public bool ShowReset
     {
-        get => resetLink.Visible;
-        set { resetLink.Text = Loc.T("card.reset"); resetLink.Visible = value; PlaceReset(); }
+        get=>resetRequested;
+        set{resetRequested=value;resetLink.Text=Loc.T("card.reset");resetLink.Visible=value;PlaceReset();}
     }
 
     private void PlaceReset()
@@ -328,12 +328,12 @@ internal sealed class FlatCard : Panel
             int side=Math.Max(18,18*DeviceDpi/96);
             int top=Math.Max(12,12*DeviceDpi/96);
             int width=Math.Max(CardWidth,ClientSize.Width);
-            int reserve=resetLink.Visible?resetLink.PreferredSize.Width+14:0;
+            int reserve=resetRequested?resetLink.PreferredSize.Width+14:0;
             heading.MaximumSize=new Size(Math.Max(60,width-side*2-reserve),0);
             heading.Location=new Point(side,top);
             resetLink.Anchor=AnchorStyles.Top|AnchorStyles.Right;
             resetLink.Location=new Point(Math.Max(side,width-resetLink.PreferredSize.Width-side),top);
-            var padding=new Padding(side,Math.Max(34,top+Math.Max(heading.PreferredHeight,resetLink.Visible?resetLink.PreferredHeight:0)+10),side,Math.Max(14,14*DeviceDpi/96));
+            var padding=new Padding(side,Math.Max(34,top+Math.Max(heading.PreferredHeight,resetRequested?resetLink.PreferredHeight:0)+10),side,Math.Max(14,14*DeviceDpi/96));
             if(Padding!=padding)Padding=padding;
         }
         finally{placingHeading=false;}

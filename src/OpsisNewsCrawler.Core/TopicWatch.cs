@@ -36,7 +36,13 @@ public sealed class TopicWatch
     }
 }
 
-public sealed record TopicMatch(TopicWatch Topic, NewsItem Item, int Score);
+public sealed record TopicMatch(TopicWatch Topic, NewsItem Item, int Score)
+{
+    // Explain the existing deterministic relevance score, not a confidence
+    // estimate or a remotely inferred identity/location.
+    public IReadOnlyList<string> MatchedTerms { get; init; }=Array.Empty<string>();
+    public bool RegionMatched { get; init; }
+}
 
 /// <summary>Optional narrowing of the matches (N01). Every field that is null/empty is ignored.</summary>
 public sealed record TopicFilter(IReadOnlySet<string>? TopicIds = null, string? Region = null, int MinScore = 0, string? Source = null, DateTimeOffset? Since = null);
@@ -49,9 +55,9 @@ public static class TopicMatcher
         var catalog = topics.Where(t => t.Enabled && !string.IsNullOrWhiteSpace(t.Name))
             .Take(50)
             .Select(t => (Topic: t,
-                Terms: (t.Terms ?? new()).Where(x => x is not null && x.Trim().Length >= 3).Take(20)
-                    .Select(x => Breaking.Normalize(x.Trim()).ToLowerInvariant().Trim())
-                    .Where(x => x.Length >= 3).Distinct(StringComparer.Ordinal).ToArray(),
+                Terms: (t.Terms??new()).Where(x=>x is not null&&x.Trim().Length>=3).Take(20)
+                    .Select(x=>(Original:x.Trim(),Key:Breaking.Normalize(x.Trim()).ToLowerInvariant().Trim()))
+                    .Where(x=>x.Key.Length>=3).GroupBy(x=>x.Key,StringComparer.Ordinal).Select(g=>g.First()).ToArray(),
                 Region: Breaking.Normalize((t.Region ?? "").Trim()).ToLowerInvariant(),
                 RegionUsable: (t.Region ?? "").Trim().Length > 1))
             .ToArray();
@@ -62,11 +68,12 @@ public static class TopicMatcher
             foreach (var entry in catalog)
             {
                 if (entry.Terms.Length == 0) continue;
-                var hit = entry.Terms.Count(t => content.Contains(t, StringComparison.Ordinal));
-                if (hit == 0) continue;
+                var hit=entry.Terms.Where(t=>content.Contains(t.Key,StringComparison.Ordinal)).Select(t=>t.Original).ToArray();
+                if(hit.Length==0)continue;
                 // Region is only a textual relevance hint, not a verified geolocation.
-                var regionMatch = entry.RegionUsable && content.Contains(entry.Region, StringComparison.Ordinal);
-                found.Add(new TopicMatch(entry.Topic, item, Math.Min(100, hit * 20 + (regionMatch ? 15 : 0))));
+                var regionMatch=entry.RegionUsable&&entry.Region.Length>1&&content.Contains(entry.Region,StringComparison.Ordinal);
+                found.Add(new TopicMatch(entry.Topic,item,Math.Min(100,hit.Length*20+(regionMatch?15:0)))
+                {MatchedTerms=hit,RegionMatched=regionMatch});
             }
         }
         if (filter is not null) found = found.Where(m => Passes(m, filter)).ToList();
