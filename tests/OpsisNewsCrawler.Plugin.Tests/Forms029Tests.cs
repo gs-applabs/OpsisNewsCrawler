@@ -557,4 +557,27 @@ public sealed class Forms029Tests
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
     });
+
+    [Fact]
+    public void EvidenceVersionsControlOnlyEnablesForSelectedObservedReport() => OnSta(() =>
+    {
+        var now=DateTimeOffset.UtcNow;
+        var a=new NewsItem("First report","https://example.org/Case","A",now);
+        var b=new NewsItem("Second report","https://example.org/case","B",now.AddMinutes(-1));
+        var cluster=new StoryCluster(a.Url,a.Title,now,new[]{a,b},2);
+        var change=new ArticleChange(a.Url,"Prior headline",a.Title,false,now);
+        using var form=new P3EvidenceForm(cluster,null,url=>url==a.Url?new[]{change}:Array.Empty<ArticleChange>())
+            {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(-4000,0)};
+        form.Show(); Application.DoEvents();
+        var list=Assert.IsType<ListView>(Assert.Single(form.Controls.Find("story-evidence-reports",true)));
+        var button=Assert.Single(form.Controls.Find("story-evidence-versions",true));
+        Assert.False(button.Enabled);
+        list.Items[0].Selected=true; Application.DoEvents();
+        Assert.True(button.Enabled);
+        list.Items[1].Selected=true; Application.DoEvents();
+        Assert.False(button.Enabled);
+        list.Items[0].Selected=false; Application.DoEvents();
+        Assert.False(button.Enabled);
+        form.Close();
+    });
 }

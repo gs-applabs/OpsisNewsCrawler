@@ -20,6 +20,10 @@ public sealed class P3EvidenceForm : Form
     public P3EvidenceForm(StoryCluster cluster) : this(cluster,null) { }
 
     public P3EvidenceForm(StoryCluster cluster, Func<IReadOnlyList<NewsItem>, bool>? splitReports)
+        : this(cluster, splitReports, null) { }
+
+    public P3EvidenceForm(StoryCluster cluster, Func<IReadOnlyList<NewsItem>, bool>? splitReports,
+        Func<string, IReadOnlyList<ArticleChange>>? observedChanges)
     {
         var review=FactCheckSupport.Review(cluster);
         reports=review.Reports;
@@ -49,9 +53,11 @@ public sealed class P3EvidenceForm : Form
         left.Text=Loc.T("storyR5.selectReports");
         reportList.SelectedIndexChanged+=(_,_)=>ShowSelected();
         Controls.Add(reportList);Controls.Add(details);
-        if(splitReports is not null)
+        if(splitReports is not null || observedChanges is not null)
         {
             var actions=new FlowLayoutPanel {Dock=DockStyle.Bottom,Height=Math.Max(48,Font.Height*3),AutoScroll=true,WrapContents=false};
+            if(splitReports is not null)
+            {
             var split=new FlatButton {Name="story-evidence-split",Text=Loc.T("storyR5.split"),Enabled=false};
             split.Width=Math.Max(180,TextRenderer.MeasureText(split.Text,split.Font).Width+32);
             split.AccessibleName=split.Text;
@@ -65,6 +71,42 @@ public sealed class P3EvidenceForm : Form
                     DialogResult=DialogResult.OK;
             };
             actions.Controls.Add(split);
+            }
+            if(observedChanges is not null)
+            {
+                var versions=new FlatButton {Name="story-evidence-versions",Text=Loc.T("analyticsR5.changes"),Enabled=false};
+                versions.AccessibleName=versions.Text;
+                versions.Width=Math.Max(180,TextRenderer.MeasureText(versions.Text,versions.Font).Width+32);
+                IReadOnlyList<ArticleChange> selectedChanges=Array.Empty<ArticleChange>();
+                void UpdateVersions()
+                {
+                    var i=reportList.SelectedIndices.Count==1?reportList.SelectedIndices[0]:-1;
+                    selectedChanges=i>=0&&i<reports.Count?observedChanges(reports[i].Url):Array.Empty<ArticleChange>();
+                    versions.Enabled=selectedChanges.Count>0;
+                    versions.AccessibleDescription=selectedChanges.Count>0
+                        ? Loc.T("analyticsDetail.changesNote")+" ("+selectedChanges.Count+")"
+                        : Loc.T("analyticsR5.noChange");
+                }
+                reportList.SelectedIndexChanged+=(_,_)=>UpdateVersions();
+                versions.Click+=(_,_)=>
+                {
+                    UpdateVersions();
+                    if(selectedChanges.Count==0)return;
+                    using var history=new Form {Text=Loc.T("analyticsR5.changes"),StartPosition=FormStartPosition.CenterParent,
+                        Size=new Size(740,480),MinimumSize=new Size(460,300),AutoScaleMode=AutoScaleMode.Dpi,
+                        RightToLeft=RightToLeft,RightToLeftLayout=RightToLeftLayout,
+                        BackColor=Theme.Background,ForeColor=Theme.Text};
+                    var rows=new TextBox {Name="story-evidence-version-history",Dock=DockStyle.Fill,Multiline=true,
+                        ReadOnly=true,ScrollBars=ScrollBars.Vertical,WordWrap=true,Font=Font,BackColor=Theme.Surface,ForeColor=Theme.Text,
+                        AccessibleName=Loc.T("analyticsR5.changes")};
+                    rows.Text=Loc.T("analyticsDetail.changesNote")+Environment.NewLine+Environment.NewLine+
+                        string.Join(Environment.NewLine+Environment.NewLine,selectedChanges.Select(c=>
+                            c.NewTitle+Environment.NewLine+Loc.T("analyticsDetail.was",c.OldTitle,c.SeenAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"))));
+                    history.Controls.Add(rows);
+                    history.ShowDialog(this);
+                };
+                actions.Controls.Add(versions);
+            }
             Controls.Add(actions);
         }
         Controls.Add(header);

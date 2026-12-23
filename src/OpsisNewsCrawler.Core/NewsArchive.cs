@@ -20,7 +20,7 @@ public sealed class NewsArchive
 
     private readonly string path;
     private readonly object gate = new();
-    private readonly Dictionary<string, ArchivedStory> stories = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ArchivedStory> stories = new(StringComparer.Ordinal);
     private readonly List<ArticleChange> changes = new();
     private DateTimeOffset lastWrite = DateTimeOffset.MinValue;
     private bool dirty;
@@ -42,16 +42,32 @@ public sealed class NewsArchive
 
     public IReadOnlyList<ArticleChange> Changes { get { lock (gate) return changes.OrderByDescending(c => c.SeenAt).ToArray(); } }
 
+    /// <summary>Observed feed revisions for one exact article address, not fact verification.
+    /// No new fetch and no separate archive; return a bounded snapshot of the existing records.</summary>
+    public IReadOnlyList<ArticleChange> ChangesFor(string? url)
+    {
+        if (!NetGuard.IsPublicHttpUrl(url) || StoryGrouping.CanonicalReportUrl(url) is not { } key)
+            return Array.Empty<ArticleChange>();
+        lock (gate)
+            return changes.Where(c => string.Equals(StoryGrouping.CanonicalReportUrl(c.Url), key, StringComparison.Ordinal))
+                .OrderByDescending(c => c.SeenAt).ToArray();
+    }
+
     /// <summary>Adds the new stories, records changed headlines and prunes; writes only when something changed and the interval has passed.</summary>
     public void Observe(IEnumerable<NewsItem> news, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(news);
         lock (gate)
         {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in news.Where(n => n.Kind == NewsItemKind.News && NetGuard.IsPublicHttpUrl(n.Url) && !string.IsNullOrWhiteSpace(n.Title)).Take(MaxItems))
             {
+                var key = StoryGrouping.CanonicalReportUrl(item.Url);
+                // One observation per address per snapshot; duplicate syndicated
+                // rows in the same refresh are not sequential revisions.
+                if (key is null || !seen.Add(key)) continue;
                 var summary = item.Summary is { Length: > 600 } s ? s[..600] : item.Summary;
-                if (stories.TryGetValue(item.Url, out var old))
+                if (stories.TryGetValue(key, out var old))
                 {
                     var titleChanged = !string.Equals(old.Title, item.Title, StringComparison.Ordinal);
                     var summaryChanged = !string.Equals(old.Summary ?? "", summary ?? "", StringComparison.Ordinal);
@@ -59,7 +75,7 @@ public sealed class NewsArchive
                     changes.Add(new ArticleChange(item.Url, old.Title, item.Title, summaryChanged, now));
                     if (changes.Count > MaxChanges) changes.RemoveRange(0, changes.Count - MaxChanges);
                 }
-                stories[item.Url] = new ArchivedStory(item.Title, item.Url, item.Source, item.PublishedAt, summary, now);
+                stories[key] = new ArchivedStory(item.Title, item.Url, item.Source, item.PublishedAt, summary, now);
                 searchIndex = null;
                 dirty = true;
             }
@@ -131,12 +147,17 @@ public sealed class NewsArchive
             if (!info.Exists) return;
             var data = BoundedLocalFile.ReadJson<File_>(path, MaxFileBytes) ?? throw new JsonException("archive cannot be null");
             foreach (var s in (data.Stories ?? new()).Where(s => s is not null &&
-                NetGuard.IsPublicHttpUrl(s.Url) && !string.IsNullOrWhiteSpace(s.Title)).Take(MaxItems))
-                stories[s.Url] = s with
+                NetGuard.IsPublicHttpUrl(s.Url) && !string.IsNullOrWhiteSpace(s.Title)).Take(MaxItems)
+                .OrderByDescending(s => s.SeenAt))
+            {
+                var key = StoryGrouping.CanonicalReportUrl(s.Url);
+                if (key is null) continue;
+                stories.TryAdd(key, s with
                 {
                     Source = s.Source ?? "",
                     Summary = s.Summary is { Length: > 600 } summary ? summary[..600] : s.Summary
-                };
+                });
+            }
             changes.AddRange((data.Changes ?? new()).Where(c => c is not null &&
                 NetGuard.IsPublicHttpUrl(c.Url) && !string.IsNullOrWhiteSpace(c.OldTitle) &&
                 !string.IsNullOrWhiteSpace(c.NewTitle)).TakeLast(MaxChanges));

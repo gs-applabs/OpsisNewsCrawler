@@ -9,13 +9,19 @@ public static class StoryGrouping
 {
     public const int MaxReports = 4000;
 
+    // Same exact identity used by the story dossier and the existing archive.
+    // URI normalization preserves case-sensitive paths and query values.
+    internal static string? CanonicalReportUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+        string.IsNullOrEmpty(uri.UserInfo)
+            ? uri.GetComponents(UriComponents.HttpRequestUrl, UriFormat.UriEscaped)
+            : null;
+
     public static string ReportId(NewsItem item)
     {
-        var url = item.Url ?? "";
-        var identity = Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
-            string.IsNullOrEmpty(uri.UserInfo)
-            ? "url:" + uri.GetComponents(UriComponents.HttpRequestUrl, UriFormat.UriEscaped)
+        var url = CanonicalReportUrl(item.Url);
+        var identity = url is not null ? "url:" + url
             : "report:" + (item.Source ?? "") + "\n" + (item.Title ?? "") + "\n" + item.PublishedAt.UtcTicks;
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
     }

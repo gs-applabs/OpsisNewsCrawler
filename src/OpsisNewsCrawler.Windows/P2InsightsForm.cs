@@ -513,7 +513,7 @@ public sealed class P2InsightsForm : Form
                 return false;
             }
             return SaveStoryGrouping(updated);
-        });
+        }, host.Config.ArchiveNews ? new Func<string,IReadOnlyList<ArticleChange>>(host.Archive.ChangesFor) : null);
         if(form.ShowDialog(this)==DialogResult.OK)Reload();
     }
 

@@ -49,7 +49,9 @@ public static class TopicMatcher
         var catalog = topics.Where(t => t.Enabled && !string.IsNullOrWhiteSpace(t.Name))
             .Take(50)
             .Select(t => (Topic: t,
-                Terms: (t.Terms ?? new()).Where(x => x is not null && x.Trim().Length >= 3).Take(20).Select(x => Breaking.Normalize(x.Trim()).ToLowerInvariant()).ToArray(),
+                Terms: (t.Terms ?? new()).Where(x => x is not null && x.Trim().Length >= 3).Take(20)
+                    .Select(x => Breaking.Normalize(x.Trim()).ToLowerInvariant().Trim())
+                    .Where(x => x.Length >= 3).Distinct(StringComparer.Ordinal).ToArray(),
                 Region: Breaking.Normalize((t.Region ?? "").Trim()).ToLowerInvariant(),
                 RegionUsable: (t.Region ?? "").Trim().Length > 1))
             .ToArray();

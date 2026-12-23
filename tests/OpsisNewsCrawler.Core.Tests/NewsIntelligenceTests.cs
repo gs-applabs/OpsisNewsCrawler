@@ -162,4 +162,47 @@ public sealed class NewsIntelligenceTests
         finally { Directory.Delete(dir, true); }
     }
 
+
+    [Fact]
+    public void ArchivePreservesCaseSensitiveAddressesAndScopesObservedVersions()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "archive.json");
+            var now = DateTimeOffset.UtcNow;
+            var archive = new NewsArchive(path);
+            var first = new NewsItem("Original headline", "https://EXAMPLE.org/Case?q=A#first", "A", now, "First summary");
+            var other = first with { Url="https://example.org/case?q=A", Title="Different article" };
+            var otherQuery = first with { Url="https://example.org/Case?q=a", Title="Different query" };
+            archive.Observe(new[] { first, other, otherQuery }, now);
+            Assert.Equal(3, archive.Count);
+            Assert.Empty(archive.Changes);
+            var revised = first with { Url="https://example.org/Case?q=A#second", Title="Revised headline" };
+            archive.Observe(new[] { revised, first }, now.AddMinutes(1));
+            Assert.Equal(3, archive.Count);
+            var change = Assert.Single(archive.ChangesFor(first.Url));
+            Assert.Equal("Original headline", change.OldTitle);
+            Assert.Equal("Revised headline", change.NewTitle);
+            Assert.Empty(archive.ChangesFor(other.Url));
+            Assert.Empty(archive.ChangesFor(otherQuery.Url));
+            Assert.Empty(archive.ChangesFor("http://localhost/Case?q=A"));
+            archive.Flush(now.AddMinutes(2));
+            var reloaded = new NewsArchive(path);
+            Assert.Equal(3, reloaded.Count);
+            Assert.Equal(change, Assert.Single(reloaded.ChangesFor(revised.Url)));
+            Assert.Single(reloaded.Search(new NewsQuery("Revised headline")));
+        }
+        finally { Directory.Delete(dir,true); }
+    }
+
+    [Fact]
+    public void NormalizedDuplicateTopicTermsCannotInflateRelevance()
+    {
+        var item = new NewsItem("Σεισμός στην Αθήνα", "https://example.org/a", "A", Now);
+        var topic = new TopicWatch { Name="Test", Terms=new(){"σεισμός","ΣΕΙΣΜΟΣ","σεισμος","   σεισμός   "} };
+        Assert.Equal(20, Assert.Single(TopicMatcher.Find(new[]{item},new[]{topic})).Score);
+        Assert.Empty(TopicMatcher.Find(new[]{item},new[]{topic},new TopicFilter(MinScore:40)));
+    }
 }
