@@ -94,4 +94,18 @@ public sealed class P1WidgetStudioTests
             DateTimeOffset.UtcNow, new WidgetStudioProfile { Layout = "context", ShowTime = true }, allowTime: false);
         Assert.DoesNotContain(" — ", history); // historical year is in title; publication time is suppressed
     }
+
+    [Fact]
+    public void TopicWidgetFiltersOriginalReportsBeforeItsOwnDisplayLimit()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var rows=Enumerable.Range(0,500).Select(i=>new NewsItem("Athens report "+i,
+            "https://example.org/"+i,"Source",now.AddMinutes(i))).ToArray();
+        var topic=new TopicWatch{Name="Athens",Terms=new(){"Athens"}};
+        var status=new NewsItem("Athens unavailable","","Crawler",now);
+        var filtered=WidgetStudio.FilterNews(new[]{status}.Concat(rows),new[]{topic},
+            new WidgetStudioProfile{FollowWatchedTopicsOnly=true});
+        Assert.Equal(rows.Take(30),filtered);
+        Assert.DoesNotContain(status,filtered);
+    }
 }

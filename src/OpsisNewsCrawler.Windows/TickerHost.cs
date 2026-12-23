@@ -1304,10 +1304,23 @@ public sealed partial class TickerHost : IDisposable
     {
         var profile = WidgetStudio.Resolve(Config.WidgetProfiles, "news");
         var category = profile.NewsCategoryId;
-        // Use the same cached category and existing P2 TopicMatcher; filter before the display limit.
-        if (category.Length == 0 || IsActiveCategory(category) || Config.FindCategory(category) is null)
-            return WidgetStudio.FilterNews(NewsForDisplay(),Config.TopicWatches,profile);
-        return WidgetStudio.FilterNews(CategoryNewsForDisplay(category), Config.TopicWatches, profile);
+        // Match original article content before applying local notification labels.
+        // Provider notices are UI status, never keyword-match candidates or articles.
+        IReadOnlyList<NewsItem> source;
+        NewsItem? notice;
+        if(category.Length==0||IsActiveCategory(category)||Config.FindCategory(category) is null)
+        {
+            source=allItems;
+            notice=Notice(newsFailedFeeds,newsDataAt,newsPartial);
+        }
+        else
+        {
+            source=LoadCategoryNews(category);
+            notice=CategoryNewsNotice(category);
+        }
+        var rows=RssNewsProvider.FilterAndOrder(source,Config.NewsMaxAgeHours,Config.NewsSortNewestFirst,DateTimeOffset.UtcNow);
+        var selected=WidgetStudio.FilterNews(rows,Config.TopicWatches,profile);
+        return WithNotice(notice,ApplyTopicAlertLabels(selected));
     }
 
     /// <summary>Called only on UI thread when the already-registered News
@@ -1380,10 +1393,10 @@ public sealed partial class TickerHost : IDisposable
     private void LoadCachedNews()
     {
         var cached = DataCache.Load<List<NewsItem>>("news-" + Config.ActiveCategory);
-        if (cached?.Data is not { Count: > 0 } items) return;
-        allItems = items;
-        newsDataAt = cached.At;
-        hasRealItems = true;
+        if(cached?.Data is not { } items)return;
+        allItems=items;
+        newsDataAt=cached.At;
+        hasRealItems=true;
     }
 
     private void LoadCachedWeather()
@@ -1477,7 +1490,7 @@ public sealed partial class TickerHost : IDisposable
         }
     }
 
-    private IReadOnlyList<NewsItem> CategoryNewsForDisplay(string id)
+    private List<NewsItem> LoadCategoryNews(string id)
     {
         if (!extraNews.TryGetValue(id, out var items))
         {
@@ -1485,11 +1498,22 @@ public sealed partial class TickerHost : IDisposable
             var cached = DataCache.Load<List<NewsItem>>("news-" + id);
             items = cached?.Data ?? new List<NewsItem>();
             extraNews[id] = items;
-            if (cached is not null && items.Count > 0) extraNewsAt[id] = cached.At;
+            if(cached is not null)extraNewsAt[id]=cached.At;
         }
-        var failed = extraNewsFailed.TryGetValue(id, out var f) ? f : new List<string>();
-        DateTimeOffset? at = extraNewsAt.TryGetValue(id, out var t) ? t : null;
-        return WithNotice(Notice(failed,at,extraNewsPartial.GetValueOrDefault(id)),FilterNews(items,items.Count>0));
+        return items;
+    }
+
+    private NewsItem? CategoryNewsNotice(string id)
+    {
+        var failed=extraNewsFailed.TryGetValue(id,out var f)?f:new List<string>();
+        DateTimeOffset? at=extraNewsAt.TryGetValue(id,out var t)?t:null;
+        return Notice(failed,at,extraNewsPartial.GetValueOrDefault(id));
+    }
+
+    private IReadOnlyList<NewsItem> CategoryNewsForDisplay(string id)
+    {
+        var items=LoadCategoryNews(id);
+        return WithNotice(CategoryNewsNotice(id),FilterNews(items,items.Count>0));
     }
 
     /// <summary>Fetches the categories of <see cref="ExtraNewsCategories"/>, one after the other, and keeps (and stores) the last good result of each.</summary>

@@ -68,9 +68,11 @@ public static class WidgetStudio
     public static IReadOnlyList<NewsItem> FilterNews(IEnumerable<NewsItem> news,
         IEnumerable<TopicWatch> topics, WidgetStudioProfile? profile)
     {
-        var candidates = news.Where(x => x.Kind == NewsItemKind.News).Take(1000).ToArray();
-        if (!Clean(profile).FollowWatchedTopicsOnly) return candidates.Take(30).ToArray();
-        var matched = TopicMatcher.Find(candidates, topics).Select(x => x.Item).ToHashSet();
+        var candidates=news.Where(x=>x.Kind==NewsItemKind.News&&NetGuard.IsPublicHttpUrl(x.Url))
+            .Take(1000).ToArray();
+        if(!Clean(profile).FollowWatchedTopicsOnly)return candidates.Take(30).ToArray();
+        // The dashboard display cap must not bias a widget's own ordering.
+        var matched=TopicMatcher.MatchedItems(candidates,topics);
         return candidates.Where(matched.Contains).Take(30).ToArray();
     }
 
