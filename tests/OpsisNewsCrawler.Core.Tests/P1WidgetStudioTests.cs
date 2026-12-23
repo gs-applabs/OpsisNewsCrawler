@@ -100,7 +100,7 @@ public sealed class P1WidgetStudioTests
     {
         var now=DateTimeOffset.UtcNow;
         var rows=Enumerable.Range(0,500).Select(i=>new NewsItem("Athens report "+i,
-            "https://example.org/"+i,"Source",now.AddMinutes(i))).ToArray();
+            "https://example.org/"+i,"Source",now.AddMinutes(-500+i))).ToArray();
         var topic=new TopicWatch{Name="Athens",Terms=new(){"Athens"}};
         var status=new NewsItem("Athens unavailable","","Crawler",now);
         var filtered=WidgetStudio.FilterNews(new[]{status}.Concat(rows),new[]{topic},

@@ -190,6 +190,63 @@ public sealed class FeedEngine029Tests
         Assert.Equal(2, handler.Seen.Count);
     }
 
+    [Fact]
+    public async Task SnapshotKeepsFailedRowsForDisplayButNotValidatedReportsOrConfirmations()
+    {
+        var clock=new ManualClock(DateTimeOffset.UtcNow);
+        int phase=0;
+        using var handler=new Script(req=>
+        {
+            bool a=req.RequestUri!.Host.StartsWith("a.");
+            if(a&&phase==1)return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            var xml=Rss(clock.GetUtcNow().AddMinutes(-5)).Replace("https://news.example/a",
+                a?"https://a.example/report":"https://b.example/report");
+            return Ok(xml);
+        });
+        using var provider=new RssNewsProvider(handler,null,clock);
+        var feeds=new[]{new FeedSource("A","https://a.example/rss"),new FeedSource("B","https://b.example/rss")};
+        var first=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Equal(2,first.ValidatedReports.Count);
+        Assert.Single(first.Items);
+        phase=1;clock.Advance(TimeSpan.FromMinutes(1));
+        var mixed=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Equal(2,mixed.RequestedCount);Assert.Equal(1,mixed.ValidatedCount);
+        Assert.Equal("A",Assert.Single(mixed.FailedFeeds));
+        Assert.Single(mixed.Items);
+        Assert.Equal("B",Assert.Single(mixed.ValidatedItems).Source);
+        Assert.Equal("B",Assert.Single(mixed.ValidatedReports).Source);
+        Assert.True(Assert.Single(mixed.ValidatedItems).StoryReports is not {Count:>0});
+    }
+
+    [Fact]
+    public async Task AllFailedSnapshotCannotContributeNewEvidenceAndRecoveryRevalidates()
+    {
+        var clock=new ManualClock(DateTimeOffset.UtcNow);
+        bool fail=false;
+        using var handler=new Script(_=>fail
+            ?new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            :Ok(Rss(clock.GetUtcNow().AddMinutes(-5))));
+        using var provider=new RssNewsProvider(handler,null,clock);
+        var feeds=new[]{new FeedSource("Source","https://news.example/rss")};
+        var good=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Single(good.ValidatedReports);
+        fail=true;clock.Advance(TimeSpan.FromMinutes(1));
+        var retained=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Single(retained.Items);
+        Assert.Equal(0,retained.ValidatedCount);
+        Assert.Empty(retained.ValidatedItems);
+        Assert.Empty(retained.ValidatedReports);
+        Assert.Single(retained.FailedFeeds);
+        var cooling=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Empty(cooling.ValidatedReports);
+        Assert.Equal(2,handler.Seen.Count);
+        fail=false;clock.Advance(TimeSpan.FromMinutes(2));
+        var recovered=await provider.FetchSnapshotAsync(feeds,5);
+        Assert.Equal(1,recovered.ValidatedCount);
+        Assert.Single(recovered.ValidatedReports);
+        Assert.Empty(recovered.FailedFeeds);
+    }
+
 }
 
 public sealed class ReadStoreLimitTests
@@ -236,31 +293,5 @@ public sealed class ReadStoreLimitTests
         finally { if (File.Exists(path)) File.Delete(path); }
     }
 
-    [Fact]
-    public async Task SnapshotKeepsFailedRowsForDisplayButNotValidatedReportsOrConfirmations()
-    {
-        var clock=new ManualClock(DateTimeOffset.UtcNow);
-        int phase=0;
-        using var handler=new Script(req=>
-        {
-            bool a=req.RequestUri!.Host.StartsWith("a.");
-            if(a&&phase==1)return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
-            var xml=Rss(clock.GetUtcNow().AddMinutes(-5)).Replace("https://news.example/a",
-                a?"https://a.example/report":"https://b.example/report");
-            return Ok(xml);
-        });
-        using var provider=new RssNewsProvider(handler,null,clock);
-        var feeds=new[]{new FeedSource("A","https://a.example/rss"),new FeedSource("B","https://b.example/rss")};
-        var first=await provider.FetchSnapshotAsync(feeds,5);
-        Assert.Equal(2,first.ValidatedReports.Count);
-        Assert.Single(first.Items);
-        phase=1;clock.Advance(TimeSpan.FromMinutes(1));
-        var mixed=await provider.FetchSnapshotAsync(feeds,5);
-        Assert.Equal(2,mixed.RequestedCount);Assert.Equal(1,mixed.ValidatedCount);
-        Assert.Equal("A",Assert.Single(mixed.FailedFeeds));
-        Assert.Single(mixed.Items);
-        Assert.Equal("B",Assert.Single(mixed.ValidatedItems).Source);
-        Assert.Equal("B",Assert.Single(mixed.ValidatedReports).Source);
-        Assert.True(Assert.Single(mixed.ValidatedItems).StoryReports is not {Count:>0});
-    }
+
 }
