@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Takip edilen konular",
   "intelDetail.exportDaily": "Günlük özeti dışa aktar",
   "intelDetail.exportMedia": "Media Suite için medya bağlantılarını dışa aktar",
-  "intelDetail.playlistSaved": "Bağlantı listesi kaydedildi. Media Suite ile açın."
+  "intelDetail.playlistSaved": "Bağlantı listesi kaydedildi. Media Suite ile açın.",
+  "dividendR5.title": "Ücretsiz temettüler — SmarterDividends",
+  "dividendR5.exDate": "Temettü hakkının sona erdiği tarih",
+  "dividendR5.fetch": "Getir",
+  "dividendR5.usDate": "Temettü hakkının sona erdiği tarih — ABD'de işlem gören menkul kıymetler",
+  "dividendR5.note": "Ücretsiz, hesap veya anahtar gerekmez. Kaynak: SmarterDividends.",
+  "dividendR5.cooldown": "Sağlayıcı istekleri için bekleme süresi etkin.",
+  "dividendR5.declared": "SmarterDividends: {0} açıklanmış kayıt",
+  "dividendR5.refused": "Sağlayıcı erişimi reddetti. Getirme bu oturum için durduruldu.",
+  "dividendR5.failed": "Ücretsiz getirme başarısız. Önceki kayıtlar korundu.",
+  "dividendR5.saveFailed": "Kaydetme başarısız. Mevcut takvim korundu."
 }

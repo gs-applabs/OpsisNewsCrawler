@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Temi monitorati",
   "intelDetail.exportDaily": "Esporta riepilogo giornaliero",
   "intelDetail.exportMedia": "Esporta link multimediali per Media Suite",
-  "intelDetail.playlistSaved": "Elenco di link salvato. Aprilo in Media Suite."
+  "intelDetail.playlistSaved": "Elenco di link salvato. Aprilo in Media Suite.",
+  "dividendR5.title": "Dividendi gratuiti — SmarterDividends",
+  "dividendR5.exDate": "Data ex dividendo",
+  "dividendR5.fetch": "Recupera",
+  "dividendR5.usDate": "Data ex dividendo — titoli quotati negli USA",
+  "dividendR5.note": "Gratuito, senza account o chiave. Fonte: SmarterDividends.",
+  "dividendR5.cooldown": "È attivo l’intervallo di attesa tra le richieste al fornitore.",
+  "dividendR5.declared": "SmarterDividends: {0} voci dichiarate",
+  "dividendR5.refused": "Accesso negato dal fornitore. Recupero interrotto per la sessione.",
+  "dividendR5.failed": "Recupero gratuito non riuscito. Voci precedenti conservate.",
+  "dividendR5.saveFailed": "Salvataggio non riuscito. Calendario esistente conservato."
 }

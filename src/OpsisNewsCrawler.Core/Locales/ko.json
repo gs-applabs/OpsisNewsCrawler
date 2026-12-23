@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "관심 주제",
   "intelDetail.exportDaily": "일일 요약 내보내기",
   "intelDetail.exportMedia": "Media Suite용 미디어 링크 내보내기",
-  "intelDetail.playlistSaved": "링크 목록을 저장했습니다. Media Suite에서 여세요."
+  "intelDetail.playlistSaved": "링크 목록을 저장했습니다. Media Suite에서 여세요.",
+  "dividendR5.title": "무료 배당 데이터 — SmarterDividends",
+  "dividendR5.exDate": "배당락일",
+  "dividendR5.fetch": "가져오기",
+  "dividendR5.usDate": "배당락일 — 미국 상장 증권",
+  "dividendR5.note": "무료이며 계정이나 키가 필요하지 않습니다. 출처: SmarterDividends.",
+  "dividendR5.cooldown": "제공자 요청 대기 시간이 적용 중입니다.",
+  "dividendR5.declared": "SmarterDividends: 공시 항목 {0}개",
+  "dividendR5.refused": "제공자가 접근을 거부했습니다. 이번 세션의 가져오기를 중지했습니다.",
+  "dividendR5.failed": "무료 데이터 가져오기 실패. 이전 항목을 유지했습니다.",
+  "dividendR5.saveFailed": "저장하지 못했습니다. 기존 캘린더를 유지했습니다."
 }

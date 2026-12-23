@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "監視対象のトピック",
   "intelDetail.exportDaily": "日次要約をエクスポート",
   "intelDetail.exportMedia": "Media Suite 用メディアリンクをエクスポート",
-  "intelDetail.playlistSaved": "リンク一覧を保存しました。Media Suite で開いてください。"
+  "intelDetail.playlistSaved": "リンク一覧を保存しました。Media Suite で開いてください。",
+  "dividendR5.title": "無料配当データ — SmarterDividends",
+  "dividendR5.exDate": "権利落ち日",
+  "dividendR5.fetch": "取得",
+  "dividendR5.usDate": "権利落ち日 — 米国上場証券",
+  "dividendR5.note": "無料、アカウントやキーは不要です。情報源：SmarterDividends。",
+  "dividendR5.cooldown": "情報源へのリクエスト待機時間が有効です。",
+  "dividendR5.declared": "SmarterDividends：公表済み {0} 件",
+  "dividendR5.refused": "情報源がアクセスを拒否しました。このセッションの取得を停止しました。",
+  "dividendR5.failed": "無料データの取得に失敗しました。以前の項目は保持されました。",
+  "dividendR5.saveFailed": "保存に失敗しました。既存のカレンダーは保持されました。"
 }

@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "关注主题",
   "intelDetail.exportDaily": "导出每日摘要",
   "intelDetail.exportMedia": "为 Media Suite 导出媒体链接",
-  "intelDetail.playlistSaved": "链接列表已保存，请在 Media Suite 中打开。"
+  "intelDetail.playlistSaved": "链接列表已保存，请在 Media Suite 中打开。",
+  "dividendR5.title": "免费股息数据 — SmarterDividends",
+  "dividendR5.exDate": "除息日",
+  "dividendR5.fetch": "获取",
+  "dividendR5.usDate": "除息日 — 美国上市证券",
+  "dividendR5.note": "免费，无需账户或密钥。来源：SmarterDividends。",
+  "dividendR5.cooldown": "提供方请求冷却时间仍然有效。",
+  "dividendR5.declared": "SmarterDividends：{0} 条已公布记录",
+  "dividendR5.refused": "提供方拒绝访问。已停止本次会话的获取操作。",
+  "dividendR5.failed": "免费获取失败，已保留之前的记录。",
+  "dividendR5.saveFailed": "保存失败，已保留现有日历。"
 }

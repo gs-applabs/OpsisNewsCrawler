@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Temas en seguimiento",
   "intelDetail.exportDaily": "Exportar resumen diario",
   "intelDetail.exportMedia": "Exportar enlaces multimedia para Media Suite",
-  "intelDetail.playlistSaved": "Lista de enlaces guardada. Ábrela en Media Suite."
+  "intelDetail.playlistSaved": "Lista de enlaces guardada. Ábrela en Media Suite.",
+  "dividendR5.title": "Dividendos gratuitos — SmarterDividends",
+  "dividendR5.exDate": "Fecha exdividendo",
+  "dividendR5.fetch": "Obtener",
+  "dividendR5.usDate": "Fecha exdividendo — valores cotizados en EE. UU.",
+  "dividendR5.note": "Gratis, sin cuenta ni clave. Fuente: SmarterDividends.",
+  "dividendR5.cooldown": "Está activo el intervalo de espera del proveedor.",
+  "dividendR5.declared": "SmarterDividends: {0} registros declarados",
+  "dividendR5.refused": "El proveedor denegó el acceso. Descarga detenida para esta sesión.",
+  "dividendR5.failed": "Error en la descarga gratuita. Se conservan los registros anteriores.",
+  "dividendR5.saveFailed": "Error al guardar. Se conserva el calendario existente."
 }

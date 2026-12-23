@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Отслеживаемые темы",
   "intelDetail.exportDaily": "Экспорт дневной сводки",
   "intelDetail.exportMedia": "Экспорт медиассылок для Media Suite",
-  "intelDetail.playlistSaved": "Список ссылок сохранён. Откройте его в Media Suite."
+  "intelDetail.playlistSaved": "Список ссылок сохранён. Откройте его в Media Suite.",
+  "dividendR5.title": "Бесплатные дивиденды — SmarterDividends",
+  "dividendR5.exDate": "Экс-дивидендная дата",
+  "dividendR5.fetch": "Получить",
+  "dividendR5.usDate": "Экс-дивидендная дата — бумаги, торгуемые в США",
+  "dividendR5.note": "Бесплатно, без учётной записи или ключа. Источник: SmarterDividends.",
+  "dividendR5.cooldown": "Действует интервал ожидания между запросами к поставщику.",
+  "dividendR5.declared": "SmarterDividends: заявлено записей {0}",
+  "dividendR5.refused": "Поставщик отказал в доступе. Загрузка остановлена на этот сеанс.",
+  "dividendR5.failed": "Бесплатная загрузка не удалась. Предыдущие записи сохранены.",
+  "dividendR5.saveFailed": "Не удалось сохранить. Существующий календарь сохранён."
 }

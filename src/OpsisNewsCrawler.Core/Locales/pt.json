@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Temas acompanhados",
   "intelDetail.exportDaily": "Exportar resumo diário",
   "intelDetail.exportMedia": "Exportar ligações multimédia para Media Suite",
-  "intelDetail.playlistSaved": "Lista de ligações guardada. Abra-a no Media Suite."
+  "intelDetail.playlistSaved": "Lista de ligações guardada. Abra-a no Media Suite.",
+  "dividendR5.title": "Dividendos gratuitos — SmarterDividends",
+  "dividendR5.exDate": "Data ex-dividendo",
+  "dividendR5.fetch": "Obter",
+  "dividendR5.usDate": "Data ex-dividendo — títulos cotados nos EUA",
+  "dividendR5.note": "Gratuito, sem conta nem chave. Fonte: SmarterDividends.",
+  "dividendR5.cooldown": "Está ativo o intervalo de espera entre pedidos ao fornecedor.",
+  "dividendR5.declared": "SmarterDividends: {0} registos declarados",
+  "dividendR5.refused": "Acesso recusado pelo fornecedor. Obtenção interrompida nesta sessão.",
+  "dividendR5.failed": "Falha na obtenção gratuita. Registos anteriores preservados.",
+  "dividendR5.saveFailed": "Falha ao guardar. Calendário existente preservado."
 }

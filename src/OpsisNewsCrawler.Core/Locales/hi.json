@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "निगरानी वाले विषय",
   "intelDetail.exportDaily": "दैनिक सारांश निर्यात करें",
   "intelDetail.exportMedia": "Media Suite के लिए मीडिया लिंक निर्यात करें",
-  "intelDetail.playlistSaved": "लिंक सूची सहेजी गई। इसे Media Suite में खोलें।"
+  "intelDetail.playlistSaved": "लिंक सूची सहेजी गई। इसे Media Suite में खोलें।",
+  "dividendR5.title": "मुफ्त लाभांश — SmarterDividends",
+  "dividendR5.exDate": "एक्स-डिविडेंड तारीख",
+  "dividendR5.fetch": "प्राप्त करें",
+  "dividendR5.usDate": "एक्स-डिविडेंड तारीख — अमेरिका में सूचीबद्ध प्रतिभूतियाँ",
+  "dividendR5.note": "मुफ्त, खाते या कुंजी की आवश्यकता नहीं। स्रोत: SmarterDividends।",
+  "dividendR5.cooldown": "प्रदाता के अनुरोधों के बीच प्रतीक्षा अवधि सक्रिय है।",
+  "dividendR5.declared": "SmarterDividends: {0} घोषित प्रविष्टियाँ",
+  "dividendR5.refused": "प्रदाता ने पहुँच अस्वीकार की। इस सत्र के लिए प्राप्ति रोक दी गई।",
+  "dividendR5.failed": "मुफ्त डेटा प्राप्ति विफल। पिछली प्रविष्टियाँ सुरक्षित हैं।",
+  "dividendR5.saveFailed": "सहेजना विफल। मौजूदा कैलेंडर सुरक्षित है।"
 }

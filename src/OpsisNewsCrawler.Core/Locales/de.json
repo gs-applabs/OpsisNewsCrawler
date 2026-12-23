@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Beobachtete Themen",
   "intelDetail.exportDaily": "Tagesübersicht exportieren",
   "intelDetail.exportMedia": "Medienlinks für Media Suite exportieren",
-  "intelDetail.playlistSaved": "Quellen-Wiedergabeliste gespeichert. In Media Suite öffnen."
+  "intelDetail.playlistSaved": "Quellen-Wiedergabeliste gespeichert. In Media Suite öffnen.",
+  "dividendR5.title": "Kostenlose Dividenden — SmarterDividends",
+  "dividendR5.exDate": "Ex-Dividenden-Datum",
+  "dividendR5.fetch": "Abrufen",
+  "dividendR5.usDate": "Ex-Dividenden-Datum — in den USA notierte Wertpapiere",
+  "dividendR5.note": "Kostenlos, ohne Konto oder Schlüssel. Quelle: SmarterDividends.",
+  "dividendR5.cooldown": "Die Wartezeit für Anbieteranfragen ist aktiv.",
+  "dividendR5.declared": "SmarterDividends: {0} gemeldete Einträge",
+  "dividendR5.refused": "Anbieter verweigerte den Zugriff. Abruf für diese Sitzung gestoppt.",
+  "dividendR5.failed": "Kostenloser Abruf fehlgeschlagen. Vorherige Einträge beibehalten.",
+  "dividendR5.saveFailed": "Speichern fehlgeschlagen. Bestehender Kalender beibehalten."
 }

@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "المواضيع المتابعة",
   "intelDetail.exportDaily": "تصدير الملخص اليومي",
   "intelDetail.exportMedia": "تصدير روابط الوسائط إلى Media Suite",
-  "intelDetail.playlistSaved": "تم حفظ قائمة الروابط. افتحها من Media Suite."
+  "intelDetail.playlistSaved": "تم حفظ قائمة الروابط. افتحها من Media Suite.",
+  "dividendR5.title": "توزيعات أرباح مجانية — SmarterDividends",
+  "dividendR5.exDate": "تاريخ الاستبعاد من استحقاق الأرباح",
+  "dividendR5.fetch": "جلب",
+  "dividendR5.usDate": "تاريخ الاستبعاد من استحقاق الأرباح — أوراق مالية مدرجة في الولايات المتحدة",
+  "dividendR5.note": "مجاني، دون حساب أو مفتاح. المصدر: SmarterDividends.",
+  "dividendR5.cooldown": "فترة الانتظار بين طلبات المزود سارية.",
+  "dividendR5.declared": "SmarterDividends: عدد السجلات المعلنة {0}",
+  "dividendR5.refused": "رفض المزود الوصول. توقف الجلب لهذه الجلسة.",
+  "dividendR5.failed": "فشل الجلب المجاني. تم الاحتفاظ بالسجلات السابقة.",
+  "dividendR5.saveFailed": "فشل الحفظ. تم الاحتفاظ بالتقويم الحالي."
 }

@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Sujets suivis",
   "intelDetail.exportDaily": "Exporter le résumé quotidien",
   "intelDetail.exportMedia": "Exporter les liens multimédias pour Media Suite",
-  "intelDetail.playlistSaved": "Liste de liens enregistrée. Ouvrez-la dans Media Suite."
+  "intelDetail.playlistSaved": "Liste de liens enregistrée. Ouvrez-la dans Media Suite.",
+  "dividendR5.title": "Dividendes gratuits — SmarterDividends",
+  "dividendR5.exDate": "Date de détachement",
+  "dividendR5.fetch": "Récupérer",
+  "dividendR5.usDate": "Date de détachement — titres cotés aux États-Unis",
+  "dividendR5.note": "Gratuit, sans compte ni clé. Source : SmarterDividends.",
+  "dividendR5.cooldown": "Le délai entre les requêtes du fournisseur est actif.",
+  "dividendR5.declared": "SmarterDividends : {0} entrées déclarées",
+  "dividendR5.refused": "Accès refusé par le fournisseur. Récupération arrêtée pour la session.",
+  "dividendR5.failed": "Échec de la récupération gratuite. Entrées précédentes conservées.",
+  "dividendR5.saveFailed": "Échec de l’enregistrement. Calendrier existant conservé."
 }

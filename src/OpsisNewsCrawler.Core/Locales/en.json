@@ -1028,5 +1028,15 @@
   "intelDetail.watched": "Watched topics",
   "intelDetail.exportDaily": "Export daily digest",
   "intelDetail.exportMedia": "Export media links for Media Suite",
-  "intelDetail.playlistSaved": "Saved source playlist. Open it from Media Suite."
+  "intelDetail.playlistSaved": "Saved source playlist. Open it from Media Suite.",
+  "dividendR5.title": "Free dividends — SmarterDividends",
+  "dividendR5.exDate": "Ex-dividend date",
+  "dividendR5.fetch": "Fetch",
+  "dividendR5.usDate": "Ex-dividend date — US-listed securities",
+  "dividendR5.note": "Free, no account or key. Source: SmarterDividends.",
+  "dividendR5.cooldown": "Provider request cooldown is active.",
+  "dividendR5.declared": "SmarterDividends: {0} declared entries",
+  "dividendR5.refused": "Provider refused access. Fetching stopped for the session.",
+  "dividendR5.failed": "Free fetch failed. Previous entries retained.",
+  "dividendR5.saveFailed": "Save failed. Existing calendar retained."
 }
