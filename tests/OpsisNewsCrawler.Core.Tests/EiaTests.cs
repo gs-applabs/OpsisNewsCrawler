@@ -82,6 +82,30 @@ public class EiaTests
         Assert.Equal(81m, row.Value);
     }
 
+    [Theory]
+    [InlineData("2026 Oct-5 to Oct-8")]
+    [InlineData("2026 Oct-5 to Nov-9")]
+    [InlineData("2026 Dec-28 to Jan-2")]
+    [InlineData("2026 Oct-6 to Oct-10")]
+    public void WeeklyHistoryRejectsInconsistentRange(string range)
+    {
+        var html = $"<td class='B6'>{range}</td><td class='B3'>81</td>";
+        Assert.Empty(EiaDaily.Parse(html));
+    }
+
+    [Theory]
+    [InlineData("2026 Dec-28 to Jan-1",2027,1,1)]
+    [InlineData("2026 Sep-28 to Oct-2",2026,10,2)]
+    [InlineData("2026 Oct-5 to oCT-09",2026,10,9)]
+    public void WeeklyHistoryKeepsFridayAcrossCalendarBoundaries(string range,int year,int month,int day)
+    {
+        var html = $"<td class='B6'>{range}</td>" +
+            "<td class='B3'>NA</td><td class='B3'></td><td class='B3'>NA</td><td class='B3'></td><td class='B3'>82</td>";
+        var row = Assert.Single(EiaDaily.Parse(html));
+        Assert.Equal(new DateTime(year,month,day),row.Day);
+        Assert.Equal(82m,row.Value);
+    }
+
     [Fact]
     public void WeeklyHistoryRejectsConflictAndSupportsQuotedAttributes()
     {

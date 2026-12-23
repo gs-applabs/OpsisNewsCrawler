@@ -22,7 +22,7 @@ public static class EiaDaily
     public const string PublicDailyReference = "https://www.eia.gov/todayinenergy/prices.php";
 
     private static readonly Regex Row = new(
-        @"<td\b[^>]*\bclass\s*=\s*['""]B6['""][^>]*>[^<]*?(?<y>\d{4})\s+(?<m1>[A-Za-z]{3})-\s*(?<d1>\d{1,2})\s+to\s+[A-Za-z]{3}-\s*\d{1,2}\s*</td>(?<cells>(?:\s*<td\b[^>]*\bclass\s*=\s*['""]B3['""][^>]*>[^<]*</td>){1,5})",
+        @"<td\b[^>]*\bclass\s*=\s*['""]B6['""][^>]*>[^<]*?(?<y>\d{4})\s+(?<m1>[A-Za-z]{3})-\s*(?<d1>\d{1,2})\s+to\s+(?<m2>[A-Za-z]{3})-\s*(?<d2>\d{1,2})\s*</td>(?<cells>(?:\s*<td\b[^>]*\bclass\s*=\s*['""]B3['""][^>]*>[^<]*</td>){1,5})",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
 
     private static readonly Regex Cell = new(@"<td\b[^>]*\bclass\s*=\s*['""]B3['""][^>]*>([^<]*)</td>",
@@ -39,6 +39,12 @@ public static class EiaDaily
             {
                 if (!DateTime.TryParseExact($"{m.Groups["y"].Value} {m.Groups["m1"].Value} {m.Groups["d1"].Value}", "yyyy MMM d", CultureInfo.InvariantCulture, DateTimeStyles.None, out var monday) ||
                     monday.DayOfWeek != DayOfWeek.Monday || monday > DateTime.MaxValue.AddDays(-4)) continue;
+                // Validate both ends of the published Mon-Fri range. Derive
+                // Friday from Monday so December/January rows keep the correct year.
+                var friday = monday.AddDays(4);
+                if (!friday.ToString("MMM", CultureInfo.InvariantCulture).Equals(m.Groups["m2"].Value, StringComparison.OrdinalIgnoreCase) ||
+                    !int.TryParse(m.Groups["d2"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var endDay) ||
+                    endDay != friday.Day) continue;
                 var i = 0;
                 foreach (Match c in Cell.Matches(m.Groups["cells"].Value))
                 {
