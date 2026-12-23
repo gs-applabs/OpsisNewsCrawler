@@ -57,6 +57,26 @@ jobs:
             Output/OpsisNewsCrawler-Setup.exe.sha256
             Output/payload-hashes.json
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-security-assets
+          path: |
+            Output/OpsisNewsCrawler-Setup.exe
+            Output/OpsisNewsCrawler-Setup.exe.sha256
+            Output/OpsisNewsCrawler-*-portable.zip
+            Output/OpsisNewsCrawler-*-portable.zip.sha256
+            Output/NewsCrawler-Plugin.zip
+            Output/NewsCrawler-Plugin.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  candidate-security:
+    needs: build-setup
+    permissions:
+      contents: read
+    uses: ./.github/workflows/security-scan.yml
+    with:
+      candidate_artifact: true
 
   wizard-shots:
     needs: build-setup

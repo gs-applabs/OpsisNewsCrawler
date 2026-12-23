@@ -1,5 +1,8 @@
 name: Economic calendar live acceptance
 on:
+  push:
+    branches: ['roadmap/r41-5-visual-motion']
+    paths: ['.github/workflows/economic-calendar-acceptance.yml']
   pull_request:
     paths:
       - '.github/workflows/economic-calendar-acceptance.yml'

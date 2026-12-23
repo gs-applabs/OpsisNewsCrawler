@@ -7,13 +7,18 @@ name: security-scan
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      candidate_artifact:
+        type: boolean
+        default: false
   schedule:
     - cron: '17 5 * * 1'
   release:
     types: [published]
 
 concurrency:
-  group: security-scan
+  group: security-scan-${{ inputs.candidate_artifact && github.run_id || 'published' }}
   cancel-in-progress: true
 
 permissions:
@@ -33,7 +38,23 @@ jobs:
         with:
           dotnet-version: 11.0.x
 
+      - uses: actions/download-artifact@v4
+        if: inputs.candidate_artifact
+        with:
+          name: candidate-security-assets
+          path: assets
+
+      - name: Verify candidate artifact scope
+        if: inputs.candidate_artifact
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem assets -File)
+          foreach ($pattern in @('OpsisNewsCrawler-Setup.exe','OpsisNewsCrawler-*-portable.zip','NewsCrawler-Plugin.zip')) {
+            if (@($files | Where-Object Name -Like $pattern).Count -ne 1) { throw "Missing or ambiguous candidate binary: $pattern" }
+          }
+
       - name: Download the latest release files
+        if: ${{ !inputs.candidate_artifact }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,7 +64,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release asset download failed' }
           Get-ChildItem assets | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length/1MB) }
 
-      - name: Check the published SHA-256 files
+      - name: Check the selected artifact SHA-256 files
         shell: pwsh
         run: |
           $bad = 0

@@ -1,5 +1,8 @@
 name: Opsis Crawler plugin DLL 1.0.0.0
 on:
+  push:
+    branches: ['roadmap/r41-5-visual-motion']
+    paths: ['.github/workflows/plugin-dll-abi.yml']
   pull_request:
   workflow_dispatch:
 

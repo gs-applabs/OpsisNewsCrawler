@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, 'roadmap/r41-5-visual-motion']
     paths: ['.github/workflows/product-snapshots.yml']
+# The active R5 lane captures artifacts only; gallery publication is main-only.
 permissions:
   contents: write
 concurrency:

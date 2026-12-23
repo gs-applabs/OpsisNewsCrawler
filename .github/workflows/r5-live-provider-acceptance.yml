@@ -5,6 +5,8 @@ on:
     branches: ['roadmap/r41-5-visual-motion', 'staged/r5-pass33-provider-repair']
     paths:
       - '.github/workflows/r5-live-provider-acceptance.yml'
+      - 'src/OpsisNewsCrawler.Core/WeatherAlerts.cs'
+      - 'src/OpsisNewsCrawler.Core/HostWeatherPayload.cs'
       - 'tests/OpsisNewsCrawler.Core.Tests/ProviderLiveAcceptanceTests.cs'
       - 'src/OpsisNewsCrawler.Core/Weather.cs'
       - 'src/OpsisNewsCrawler.Core/WeatherFallback.cs'
