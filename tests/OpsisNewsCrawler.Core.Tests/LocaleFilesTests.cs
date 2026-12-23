@@ -149,6 +149,26 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void AnalyticsDetailsFormatInAllLanguages()
+    {
+        var required = new[] { "analyticsDetail.disclaimer", "analyticsDetail.names", "analyticsDetail.shared", "analyticsDetail.termPrompt", "analyticsDetail.termCounts", "analyticsDetail.geographyNote", "analyticsDetail.heatNote", "analyticsDetail.forecast", "analyticsDetail.previous", "analyticsDetail.revised", "analyticsDetail.calendarNote", "analyticsDetail.monthNote", "analyticsDetail.archiveOff", "analyticsDetail.was", "analyticsDetail.changesNote", "analyticsDetail.samples", "analyticsDetail.volatility", "analyticsDetail.drawdown", "analyticsDetail.benchmark", "analyticsDetail.riskNote", "analyticsDetail.currency", "analyticsDetail.twr", "analyticsDetail.allocationNote", "analyticsDetail.near", "analyticsDetail.movesNote", "analyticsDetail.cpi", "analyticsDetail.jobs", "analyticsDetail.hicp", "analyticsDetail.euJobs", "analyticsDetail.index", "analyticsDetail.fetchPrompt", "analyticsDetail.fetching", "analyticsDetail.fetchFailed" };
+        var english = Load("en");
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            foreach (var key in required)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key);
+                var wanted = System.Text.RegularExpressions.Regex.Matches(english[key], @"\{\d+\}").Select(m=>m.Value).OrderBy(x=>x).ToArray();
+                var actual = System.Text.RegularExpressions.Regex.Matches(values[key], @"\{\d+\}").Select(m=>m.Value).OrderBy(x=>x).ToArray();
+                Assert.Equal(wanted, actual);
+                var formatted = string.Format(values[key], "ARG0", "ARG1", "ARG2");
+                Assert.DoesNotMatch(@"\{\d+\}", formatted);
+            }
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]

@@ -44,7 +44,6 @@ public sealed class AnalyticsForm : Form
     private IReadOnlyList<TrendBucket> trend = Array.Empty<TrendBucket>();
     private View drawing;
 
-    private static string T(string el, string en) => Loc.IsGreek ? el : en;
 
     public AnalyticsForm(TickerHost host)
     {
@@ -176,31 +175,30 @@ public sealed class AnalyticsForm : Form
         lines.BeginUpdate();
         lines.Items.Clear(); links.Clear(); tiles.Clear();
         var news = host.RecentNews;
-        note.Text = T("Μετρήσεις δημοσιευμάτων και αποθηκευμένων τιμών. Δεν αποτελούν επαλήθευση ούτε επενδυτική σύσταση.",
-            "Counts of publications and stored prices. Not verification and not investment advice.");
+        note.Text = Loc.T("analyticsDetail.disclaimer");
         try
         {
             switch (view)
             {
                 case View.Entities:
                     foreach (var e in NewsAnalytics.Entities(news))
-                        Add(e.Name, T($"{e.Reports} τίτλοι · {e.Publishers} εκδότες", $"{e.Reports} headlines · {e.Publishers} publishers"), e.Links.FirstOrDefault());
-                    note.Text = T("Ονόματα από κεφαλαία στους τίτλους: ενδεικτικά, όχι επιβεβαιωμένες ταυτότητες.", "Capitalised names in headlines: a text pattern, not verified identities.");
+                        Add(e.Name, Loc.T("intelDetail.coverage", e.Reports, e.Publishers), e.Links.FirstOrDefault());
+                    note.Text = Loc.T("analyticsDetail.names");
                     break;
                 case View.Relations:
                     relations = NewsAnalytics.Relations(news);
-                    foreach (var l in relations) Add($"{l.A}  ↔  {l.B}", T($"{l.Reports} κοινοί τίτλοι", $"{l.Reports} shared headlines"), l.Links.FirstOrDefault());
+                    foreach (var l in relations) Add($"{l.A}  ↔  {l.B}", Loc.T("analyticsDetail.shared", l.Reports), l.Links.FirstOrDefault());
                     break;
                 case View.Coverage:
-                    foreach (var c in NewsAnalytics.Coverage(news)) Add(c.Headline, T($"{c.Reports} δημοσιεύματα · {c.Publishers} ομάδες · {c.Latest.ToLocalTime():dd/MM HH:mm}", $"{c.Reports} reports · {c.Publishers} groups · {c.Latest.ToLocalTime():dd/MM HH:mm}"));
+                    foreach (var c in NewsAnalytics.Coverage(news)) Add(c.Headline, Loc.T("intelDetail.reports", c.Reports, c.Publishers, $"{c.Latest.ToLocalTime():dd/MM HH:mm}"));
                     break;
                 case View.Trend:
                     trend = NewsAnalytics.Trend(news, box.Value, DateTimeOffset.Now);
                     foreach (var t in trend)
                         Add(t.Start.ToLocalTime().ToString("dd/MM HH:mm"), new string('■', Math.Min(40, t.Reports)) + $"  {t.Reports} / {t.Publishers}");
                     note.Text = string.IsNullOrWhiteSpace(box.Value)
-                        ? T("Γράψτε έναν όρο στο πεδίο.", "Type a term in the box.")
-                        : T("Πλήθος τίτλων ανά δίωρο για τον όρο (τίτλοι / εκδότες).", "Headlines per two hours naming the term (headlines / publishers).");
+                        ? Loc.T("analyticsDetail.termPrompt")
+                        : Loc.T("analyticsDetail.termCounts");
                     break;
                 case View.Places:
                     places = NewsAnalytics.Places(news);
@@ -209,17 +207,17 @@ public sealed class AnalyticsForm : Form
                         Add("▸ " + Loc.T("world.continent") + ": " + Loc.T("continent." + g.Key), g.Sum(p => p.Reports).ToString());
                         foreach (var p in g) Add("     " + p.CountryName, new string('■', Math.Min(40, p.Reports)) + "  " + p.Reports);
                     }
-                    note.Text = T("Δημοσιεύματα που ονομάζουν μία μόνο χώρα. Δεν δείχνει πόσο συχνά γίνονται γεγονότα εκεί.", "Publications naming exactly one country. It does not say how often things happen there.");
+                    note.Text = Loc.T("analyticsDetail.geographyNote");
                     break;
                 case View.Mosaic:
-                    foreach (var c in NewsAnalytics.Coverage(news, 40)) tiles.Add((c.Headline, T($"ομάδες εκδοτών: {c.Publishers}", $"publisher groups: {c.Publishers}"), null));
+                    foreach (var c in NewsAnalytics.Coverage(news, 40)) tiles.Add((c.Headline, Loc.T("evidence.groups", c.Publishers), null));
                     break;
                 case View.Heatmap:
                     foreach (var (inst, quote) in host.QuoteService.LastQuotes.Take(80))
                         tiles.Add((inst.Symbol.Length > 0 ? inst.Symbol : inst.DisplayName(Loc.IsGreek),
                             quote.ChangePercent is { } p ? $"{p:+0.00;-0.00;0.00}%" + (quote.Delayed ? " · " + Loc.T("intelDetail.delayed") : "") : Loc.T("analyticsR5.noChange"),
                             (double?)quote.ChangePercent));
-                    note.Text = T("Μεταβολή ημέρας στο νόμισμα του κάθε τίτλου· γκρι = λείπουν δεδομένα.", "Day change in each instrument's own currency; grey = no data.");
+                    note.Text = Loc.T("analyticsDetail.heatNote");
                     break;
                 case View.Risk: FillRisk(); break;
                 case View.Allocation: FillAllocation(); break;
@@ -231,13 +229,12 @@ public sealed class AnalyticsForm : Form
                     foreach (var e in EconomicCalendar.Select(host.Config.EconomicEvents, DateTimeOffset.Now, days, 0, null, past: past, category: wanted))
                     {
                         var (forecastDelta, previousDelta) = past ? EconomicCalendar.ReleaseDeltas(e) : (null, null);
-                        var differences = (forecastDelta is { } fd ? T($" · Δ πρόβλεψης {fd:+0.####;-0.####;0} {e.Unit}", $" · Δ forecast {fd:+0.####;-0.####;0} {e.Unit}") : "")
-                            + (previousDelta is { } pd ? T($" · Δ προηγ. {pd:+0.####;-0.####;0} {e.Unit}", $" · Δ previous {pd:+0.####;-0.####;0} {e.Unit}") : "");
+                        var differences = (forecastDelta is { } fd ? " · " + Loc.T("analyticsDetail.forecast", $"{fd:+0.####;-0.####;0}", e.Unit ?? "") : "")
+                            + (previousDelta is { } pd ? " · " + Loc.T("analyticsDetail.previous", $"{pd:+0.####;-0.####;0}", e.Unit ?? "") : "");
                         Add(e.Title, $"{EconomicCalendar.DisplayDate(e,Loc.IsGreek)} · {e.Country} · {e.Source}" + (e.Period is { } per ? " · " + per : "") +
-                            $" · A {e.Actual ?? "—"} / F {e.Forecast ?? "—"} / P {e.Previous ?? "—"}" + (e.Unit is { } u ? " " + u : "") + (e.Revised is { } r ? T(" · αναθεώρηση ", " · revised ") + r : "") + differences, e.Url);
+                            $" · A {e.Actual ?? "—"} / F {e.Forecast ?? "—"} / P {e.Previous ?? "—"}" + (e.Unit is { } u ? " " + u : "") + (e.Revised is { } r ? " · " + Loc.T("analyticsDetail.revised") + " " + r : "") + differences, e.Url);
                     }
-                    note.Text = T("JSON/ICS ή πρόγραμμα BLS/Eurostat. Αποκλίσεις = πραγματική τιμή μείον πρόβλεψη/προηγούμενη, μόνο από αριθμητικά στοιχεία με δηλωμένη μονάδα. Όχι ζωντανές τιμές.",
-                        "JSON/ICS or BLS/Eurostat schedules. Deltas = actual minus forecast/previous, only from numeric fields with an explicit unit. Not live values.");
+                    note.Text = Loc.T("analyticsDetail.calendarNote");
                     break;
                 case View.Indicators:
                     var seriesId = IndicatorIds[Math.Clamp(indicatorSeries.SelectedIndex, 0, IndicatorIds.Length - 1)];
@@ -248,21 +245,19 @@ public sealed class AnalyticsForm : Form
                         Add(IndicatorName(o.SeriesId) + " · " + o.Month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture),
                             $"{o.Value:0.####} {IndicatorUnit(o)} · {source}" + (o.Footnote.Length > 0 ? " · " + o.Footnote : ""), o.SourceUrl);
                     }
-                    note.Text = T("Μήνας αναφοράς, όχι ημερομηνία ανακοίνωσης. Κενά μηνών δεν συμπληρώνονται. Επίσημες τιμές, όχι προβλέψεις.",
-                        "Reference month, not release date. Missing months are not filled. Published values, not forecasts.")
+                    note.Text = Loc.T("analyticsDetail.monthNote")
                         + (observationFetchedAt is { } fetched ? " · BLS: " + fetched.ToLocalTime().ToString("dd/MM HH:mm") : "")
                         + (eurostatFetchedAt is { } euFetched ? " · Eurostat: " + euFetched.ToLocalTime().ToString("dd/MM HH:mm") : "");
                     break;
                 case View.Search:
-                    if (!host.Config.ArchiveNews) note.Text = T("Το αρχείο είναι κλειστό: εμφανίζονται μόνο οι τρέχουσες ειδήσεις.", "The archive is off: only the current news are searched.");
+                    if (!host.Config.ArchiveNews) note.Text = Loc.T("analyticsDetail.archiveOff");
                     var query = new NewsQuery(box.Value);
                     foreach (var n in host.Config.ArchiveNews ? host.Archive.Search(query) : NewsSearch.Find(news, query)) Add(n.Title, $"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}", n.Url);
                     break;
                 case View.Changes:
                     foreach (var c in host.Config.ArchiveNews ? host.Archive.Changes : Array.Empty<ArticleChange>())
-                        Add(c.NewTitle, T($"ήταν: {c.OldTitle} · {c.SeenAt.ToLocalTime():dd/MM HH:mm}", $"was: {c.OldTitle} · {c.SeenAt.ToLocalTime():dd/MM HH:mm}"), c.Url);
-                    note.Text = T("Αλλαγές τίτλου ή περίληψης στην ίδια διεύθυνση, όπως τις έδωσε η τροφοδοσία (απαιτεί το τοπικό αρχείο).",
-                        "Headline or summary changes at the same address, as the feed delivered them (needs the local archive).");
+                        Add(c.NewTitle, Loc.T("analyticsDetail.was", c.OldTitle, $"{c.SeenAt.ToLocalTime():dd/MM HH:mm}"), c.Url);
+                    note.Text = Loc.T("analyticsDetail.changesNote");
                     break;
             }
             if (drawn && tiles.Count == 0) { drawn = false; canvas.Visible = false; lines.Visible = true; }   // say so instead of showing an empty drawing
@@ -289,15 +284,14 @@ public sealed class AnalyticsForm : Form
             var series = SeriesOf(key);
             var vol = MarketMetrics.AnnualisedVolatility(series);
             var dd = MarketMetrics.MaxDrawdown(series);
-            var text = vol is null ? T($"λίγα δείγματα ({series.Count})", $"too few samples ({series.Count})")
-                : T($"μεταβλητότητα {vol.AnnualisedPercent:0.0}% (ετησ., {vol.Returns} αποδ.)", $"volatility {vol.AnnualisedPercent:0.0}% (annualised, {vol.Returns} returns)");
-            if (dd is not null) text += T($" · μέγιστη υποχώρηση {dd.Percent:0.0}%", $" · max drawdown {dd.Percent:0.0}%");
+            var text = vol is null ? Loc.T("analyticsDetail.samples", series.Count)
+                : Loc.T("analyticsDetail.volatility", $"{vol.AnnualisedPercent:0.0}", vol.Returns);
+            if (dd is not null) text += " · " + Loc.T("analyticsDetail.drawdown", $"{dd.Percent:0.0}");
             if (bench.Count > 0 && MarketMetrics.Compare(series, bench) is { } c)
-                text += T($" · τιμή {c.SeriesPercent:+0.0;-0.0}% έναντι δείκτη {c.BenchmarkPercent:+0.0;-0.0}% ({c.CommonDays} ημ.)", $" · price {c.SeriesPercent:+0.0;-0.0}% vs benchmark {c.BenchmarkPercent:+0.0;-0.0}% ({c.CommonDays} days)");
+                text += " · " + Loc.T("analyticsDetail.benchmark", $"{c.SeriesPercent:+0.0;-0.0}", $"{c.BenchmarkPercent:+0.0;-0.0}", c.CommonDays);
             Add(label, text);
         }
-        note.Text = T("Από τις αποθηκευμένες τιμές κλεισίματος· μόνο μεταβολή τιμής (όχι μερίσματα). Δώστε κωδικό τιμής για σύγκριση ίδιας περιόδου.",
-            "From stored closing prices; price change only (no dividends). Type a price code to compare the same period.");
+        note.Text = Loc.T("analyticsDetail.riskNote");
     }
 
     private void FillAllocation()
@@ -308,7 +302,7 @@ public sealed class AnalyticsForm : Form
             return (p.DisplayName(Loc.IsGreek), p.Currency, series.Count > 0 ? (decimal?)(series[^1].Close * p.Quantity) : null);
         });
         var result = MarketMetrics.Allocation(holdings);
-        foreach (var r in result.Rows) Add(r.Name, $"{r.Value:0.00} {r.Currency} · {r.PercentOfCurrency:0.0}% " + T("του νομίσματος", "of its currency"));
+        foreach (var r in result.Rows) Add(r.Name, $"{r.Value:0.00} {r.Currency} · {r.PercentOfCurrency:0.0}% " + Loc.T("analyticsDetail.currency"));
         if (result.Unvalued > 0) Add(Loc.T("analyticsR5.noPrice"), result.Unvalued.ToString());
         foreach (var group in host.Config.PortfolioTransactions.GroupBy(t => (Key: (t.InstrumentKey ?? "").Trim().ToUpperInvariant(), Currency: (t.Currency ?? "").Trim().ToUpperInvariant())).Take(40))
         {
@@ -316,10 +310,9 @@ public sealed class AnalyticsForm : Form
             var storeKey = holding?.StoreKey ?? group.Key.Key.Split('|').LastOrDefault() ?? "";
             var points = MarketMetrics.LedgerValuations(group, SeriesOf(storeKey));
             var twr = points is null ? null : MarketMetrics.TimeWeightedReturnPercent(points);
-            Add($"TWR · {group.Key.Key} · {group.Key.Currency}", twr is { } v ? $"{v:+0.00;-0.00;0.00}%" : T("μη διαθέσιμη (λείπουν τιμές ή υπάρχει split)", "unavailable (prices missing or a split)"));
+            Add($"TWR · {group.Key.Key} · {group.Key.Currency}", twr is { } v ? $"{v:+0.00;-0.00;0.00}%" : Loc.T("analyticsDetail.twr"));
         }
-        note.Text = T("Η αξία είναι ποσότητα × τελευταία αποθηκευμένη τιμή· ποτέ άθροισμα διαφορετικών νομισμάτων. Η TWR χρειάζεται τιμή σε κάθε ημέρα συναλλαγής.",
-            "Value = quantity × last stored price; currencies are never added together. TWR needs a price on every trade day.");
+        note.Text = Loc.T("analyticsDetail.allocationNote");
     }
 
     private void FillNearMoves(IReadOnlyList<NewsItem> news)
@@ -328,11 +321,10 @@ public sealed class AnalyticsForm : Form
         {
             var name = string.IsNullOrWhiteSpace(box.Value) ? inst.DisplayName(Loc.IsGreek) : box.Value;
             var near = NewsAnalytics.NearMove(news, name, quote.AsOf);
-            Add($"▸ {inst.DisplayName(Loc.IsGreek)}  {quote.ChangePercent:+0.00;-0.00}%", T($"{near.Count} ειδήσεις με το όνομα ±24 ώρες", $"{near.Count} headlines naming it within ±24 hours"));
+            Add($"▸ {inst.DisplayName(Loc.IsGreek)}  {quote.ChangePercent:+0.00;-0.00}%", Loc.T("analyticsDetail.near", near.Count));
             foreach (var n in near.Take(5)) Add("     " + n.Title, $"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}", n.Url);
         }
-        note.Text = T("Κινήσεις ≥ 3% και ειδήσεις που αναφέρουν το όνομα στο ίδιο χρονικό παράθυρο: σύμπτωση στον χρόνο, όχι αιτία.",
-            "Moves of 3% or more and headlines naming the instrument in the same window: coincidence in time, not a cause.");
+        note.Text = Loc.T("analyticsDetail.movesNote");
     }
 
     private int TileHeight => Math.Max(92, Font.Height * 5);
@@ -451,15 +443,15 @@ public sealed class AnalyticsForm : Form
 
     private static string IndicatorName(string id) => id switch
     {
-        EconomicCalendar.BlsCpiSeries => T("ΔΤΚ ΗΠΑ (CPI-U, μη εποχικά διορθ.)", "US CPI-U (not seasonally adjusted)"),
-        EconomicCalendar.BlsUnemploymentSeries => T("Ανεργία ΗΠΑ (εποχικά διορθ.)", "US unemployment (seasonally adjusted)"),
-        EconomicCalendar.EurostatInflationSeries => T("ΕΕ-27 HICP (ετήσια μεταβολή)", "EU-27 HICP (annual change)"),
-        EconomicCalendar.EurostatUnemploymentSeries => T("ΕΕ-27 ανεργία (εποχικά διορθ.)", "EU-27 unemployment (seasonally adjusted)"),
+        EconomicCalendar.BlsCpiSeries => Loc.T("analyticsDetail.cpi"),
+        EconomicCalendar.BlsUnemploymentSeries => Loc.T("analyticsDetail.jobs"),
+        EconomicCalendar.EurostatInflationSeries => Loc.T("analyticsDetail.hicp"),
+        EconomicCalendar.EurostatUnemploymentSeries => Loc.T("analyticsDetail.euJobs"),
         _ => id
     };
 
     private static string IndicatorUnit(EconomicObservation observation) => observation.Unit == "%" ? "%" :
-        T("δείκτης (1982–84=100)", "index (1982–84=100)");
+        Loc.T("analyticsDetail.index");
 
     private void PaintIndicators(Graphics g)
     {
@@ -467,7 +459,7 @@ public sealed class AnalyticsForm : Form
         var area = canvas.ClientRectangle;
         if (rows.Count == 0)
         {
-            TextRenderer.DrawText(g, T("Επίλεξε λήψη της αντίστοιχης πηγής.", "Fetch the selected source to view its observations."),
+            TextRenderer.DrawText(g, Loc.T("analyticsDetail.fetchPrompt"),
                 Font, area, Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
             return;
         }
@@ -550,7 +542,7 @@ public sealed class AnalyticsForm : Form
         indicatorRequest = request;
         UpdateIndicatorButtons();
         var provider = eurostat ? "Eurostat" : "BLS";
-        note.Text = T($"Λήψη δημοσιευμένων τιμών {provider}…", $"Fetching published {provider} values…");
+        note.Text = Loc.T("analyticsDetail.fetching", provider);
         try
         {
             var result = eurostat ? await EconomicCalendar.FetchEurostatObservationsAsync(request.Token)
@@ -575,7 +567,7 @@ public sealed class AnalyticsForm : Form
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException)
         {
             if (!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex == (int)View.Indicators)
-                note.Text = T("Η λήψη απέτυχε. Οι προηγούμενες τιμές της συνεδρίας διατηρήθηκαν.", "Fetch failed. Previous session values retained.");
+                note.Text = Loc.T("analyticsDetail.fetchFailed");
         }
         finally
         {
