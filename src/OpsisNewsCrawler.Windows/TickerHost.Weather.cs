@@ -189,6 +189,7 @@ public sealed partial class TickerHost
     private bool refreshingWeather;
     private bool hasWeather;
     private bool weatherFailed;
+    private HashSet<string> retainedWeatherCities = new(StringComparer.OrdinalIgnoreCase);
     private DateTimeOffset? weatherDataAt;
     private TickerWindow? miniWeather;
     private readonly TickerState miniState = new();
@@ -201,9 +202,23 @@ public sealed partial class TickerHost
     private IReadOnlyList<NewsItem> WeatherForDisplay()
     {
         if (Config.WeatherCities.Count == 0) return new[] { Placeholder(Loc.T("ph.noCities")) };
-        var items = WeatherService.ToItems(Config.WeatherCities, weatherReadings, Loc.IsGreek, Config.WeatherFields);
-        var notice = weatherFailed ? Notice(new[] { "Open-Meteo" }, weatherDataAt) : null;
-        if (items.Count > 0) return WithNotice(notice, items);
+        var now = DateTimeOffset.UtcNow;
+        var available = weatherReadings.Where(r => HostWeatherFreshness.IsFresh(r, now, TimeSpan.FromHours(2))).ToArray();
+        var byCity = available.GroupBy(r => r.CityId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var items = WeatherService.ToItems(Config.WeatherCities, available, Loc.IsGreek, Config.WeatherFields)
+            .Select(item =>
+            {
+                if (item.Key is null || !byCity.TryGetValue(item.Key, out var reading)) return item;
+                var retained = retainedWeatherCities.Contains(reading.CityId) || !HostWeatherFreshness.IsCurrent(reading, now);
+                var state = retained ? (Loc.IsGreek ? "Αποθηκευμένη μέτρηση" : "Stored reading") : "";
+                var provider = string.IsNullOrWhiteSpace(reading.Source) ? "" : reading.Source;
+                var reported = reading.At.ToLocalTime().ToString("dd/MM HH:mm");
+                var detail = string.Join(" · ", new[] { item.Title, state, provider, reported }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                return item with { Title = detail };
+            }).ToArray();
+        var notice = weatherFailed ? Notice(new[] { "Open-Meteo", "MET Norway" }, weatherDataAt) : null;
+        if (items.Length > 0) return WithNotice(notice, items);
         return new[] { notice ?? Placeholder(hasWeather ? Loc.T("ph.weatherUnavailable") : Loc.T("ph.loadingWeather")) };
     }
 
@@ -218,30 +233,32 @@ public sealed partial class TickerHost
             var ids = Config.WeatherCities.Distinct().ToList();
             if (!NeedsWeatherForBars) ids = ids.Take(1).ToList();   // only the icon wants it
             var shared = await TryHostWeatherAsync(ids, token);
-            var missing = HostWeatherPayload.MissingCities(ids, shared);
+            var missing = HostWeatherPayload.MissingCities(ids,
+                shared.Where(r => HostWeatherFreshness.IsCurrent(r, DateTimeOffset.UtcNow)));
             var fallback = missing.Length == 0 ? Array.Empty<WeatherReading>() : await weather.FetchAsync(missing, token);
             token.ThrowIfCancellationRequested();
             var freshFallback = weather.LastFailed && missing.Length > 0
                 ? Array.Empty<WeatherReading>()
                 : fallback.Where(r => missing.Contains(r.CityId, StringComparer.OrdinalIgnoreCase)).ToArray();
-            var fresh = HostWeatherPayload.Merge(ids, shared, freshFallback, Array.Empty<WeatherReading>());
-            var failed = HostWeatherPayload.MissingCities(ids, fresh).Length > 0;
-            var readings = HostWeatherPayload.Merge(ids, fresh, fallback, weatherReadings);
+            var now = DateTimeOffset.UtcNow;
+            var fresh = HostWeatherFreshness.Merge(ids, shared, freshFallback, Array.Empty<WeatherReading>(), now);
+            var missingFresh = HostWeatherPayload.MissingCities(ids, fresh);
+            var failed = missingFresh.Length > 0;
+            var readings = HostWeatherFreshness.Merge(ids, fresh, Array.Empty<WeatherReading>(),
+                fallback.Concat(weatherReadings), now);
             void Apply()
             {
                 if (disposed || !started || token.IsCancellationRequested || epoch != startEpoch || !NeedsWeather) return;
                 hasWeather = true;
                 weatherFailed = failed;
-                if (readings.Count > 0)
-                {
-                    weatherReadings = readings; // a failed request returns the previous readings: they stay, with a message
-                    if (!failed)
-                    {
-                        weatherDataAt = DateTimeOffset.Now;
-                        if (shared.Count == 0) DataCache.Save("weather", readings.ToList()); // Opsis already caches its own weather
-                    }
-                }
-                foreach (var item in WeatherForDisplay().Where(x => x.Kind == NewsItemKind.Weather).Take(15))
+                weatherReadings = readings;
+                retainedWeatherCities = missingFresh.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (fresh.Count > 0)
+                    weatherDataAt = fresh.Max(r => r.At);
+                if (!failed && fresh.Count > 0 && shared.Count == 0)
+                    DataCache.Save("weather", fresh.ToList()); // Opsis already caches its own weather
+                foreach (var item in WeatherForDisplay().Where(x => x.Kind == NewsItemKind.Weather &&
+                    x.Key is not null && !retainedWeatherCities.Contains(x.Key)).Take(15))
                     PublishSuiteEvent(new SuiteEvent(SuiteEventKind.Weather, "crawler", item.Key ?? item.Title,
                         item.Title, item.PublishedAt, item.Url, item.Summary));
                 PushAll();
@@ -261,6 +278,7 @@ public sealed partial class TickerHost
             {
                 hasWeather = true;
                 weatherFailed = true;
+                retainedWeatherCities = weatherReadings.Select(r => r.CityId).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 _ = RetryWeatherLater();
             }
         }

@@ -233,7 +233,7 @@ public sealed class WeatherService
         var lat = string.Join(",", cities.Select(c => c.Lat.ToString("0.####", CultureInfo.InvariantCulture)));
         var lon = string.Join(",", cities.Select(c => c.Lon.ToString("0.####", CultureInfo.InvariantCulture)));
         var url = $"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}" +
-                  "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day,apparent_temperature,precipitation,cloud_cover,pressure_msl,wind_gusts_10m&wind_speed_unit=kmh&timezone=auto";
+                  "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,is_day,apparent_temperature,precipitation,cloud_cover,pressure_msl,wind_gusts_10m&wind_speed_unit=kmh&timezone=GMT";
         var results = new List<WeatherReading>();
         try
         {
@@ -248,8 +248,8 @@ public sealed class WeatherService
                 if (!nodes[i].TryGetProperty("current", out var cur)) continue;
                 double D(string n) => cur.GetProperty(n).GetDouble();
                 double? O(string n) => cur.TryGetProperty(n, out var e) && e.ValueKind == JsonValueKind.Number ? e.GetDouble() : null;
-                var at = cur.TryGetProperty("time", out var t) && DateTime.TryParse(t.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)
-                    ? new DateTimeOffset(dt, TimeSpan.Zero) : DateTimeOffset.UtcNow;
+                if (!cur.TryGetProperty("time", out var t) || t.ValueKind != JsonValueKind.String ||
+                    !TryParseUtcObservation(t.GetString(), out var at)) continue;
                 results.Add(new WeatherReading(cities[i].Id, D("temperature_2m"), (int)Math.Round(D("relative_humidity_2m")), D("wind_speed_10m"),
                     (int)Math.Round(D("wind_direction_10m")), (int)D("weather_code"), cur.GetProperty("is_day").GetInt32() == 1, at,
                     O("apparent_temperature"), O("precipitation"), O("cloud_cover") is { } cloud ? (int)Math.Round(cloud) : null, O("pressure_msl"), O("wind_gusts_10m"), "Open-Meteo"));
@@ -261,12 +261,14 @@ public sealed class WeatherService
         }
 
         // The second, independent source answers for the places the first one did not (at most a few per refresh: one request each).
+        var checkedAt = DateTimeOffset.UtcNow;
+        results.RemoveAll(r => !HostWeatherFreshness.IsCurrent(r, checkedAt));
         var missing = cities.Where(c => results.All(r => r.CityId != c.Id)).Take(MaxFallbackPlaces).ToList();
         foreach (var city in missing)
         {
             if (ct.IsCancellationRequested) break;
             var reading = await metNo.GetAsync(city, ct).ConfigureAwait(false);
-            if (reading != null) results.Add(reading);
+            if (reading != null && HostWeatherFreshness.IsCurrent(reading, DateTimeOffset.UtcNow)) results.Add(reading);
         }
 
         if (results.Count == 0)
@@ -280,6 +282,11 @@ public sealed class WeatherService
         lastFetch = DateTimeOffset.UtcNow;
         return results;
     }
+
+    /// <summary>Parse the GMT observation time from Open-Meteo without depending on the machine time zone.</summary>
+    public static bool TryParseUtcObservation(string? value, out DateTimeOffset at) =>
+        DateTimeOffset.TryParseExact(value, new[] { "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss" },
+            CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out at);
 
     /// <summary>How many places the second source is asked for in one refresh (its terms ask for few requests, and it is only a fallback).</summary>
     public const int MaxFallbackPlaces = 8;

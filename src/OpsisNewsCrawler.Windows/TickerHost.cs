@@ -1377,7 +1377,8 @@ public sealed partial class TickerHost : IDisposable
         var cached = DataCache.Load<List<WeatherReading>>("weather");
         if (cached?.Data is not { Count: > 0 } readings) return;
         weatherReadings = readings;
-        weatherDataAt = cached.At;
+        retainedWeatherCities = readings.Select(r => r.CityId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        weatherDataAt = readings.Max(r => r.At);
         hasWeather = true;
     }
 
@@ -1617,7 +1618,10 @@ public sealed partial class TickerHost : IDisposable
         if (disposed || !Config.WeatherMapOnClick || GreekCities.Find(item.Key) is not { } city) return;
         var reading = weatherReadings.FirstOrDefault(r => string.Equals(r.CityId, city.Id, StringComparison.OrdinalIgnoreCase));
         weatherMap?.Close();
-        weatherMap = new WeatherMapForm(city, reading, weatherFailed, barBounds);
+        var now = DateTimeOffset.UtcNow;
+        if (reading is not null && !HostWeatherFreshness.IsFresh(reading, now, TimeSpan.FromHours(2))) reading = null;
+        weatherMap = new WeatherMapForm(city, reading, reading is null || retainedWeatherCities.Contains(city.Id) ||
+            !HostWeatherFreshness.IsCurrent(reading, now), barBounds);
         var shown = weatherMap;
         shown.FormClosed += (_, _) => { if (ReferenceEquals(weatherMap, shown)) weatherMap = null; };
         shown.Show();
