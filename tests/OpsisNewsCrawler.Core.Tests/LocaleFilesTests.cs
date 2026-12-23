@@ -126,6 +126,18 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void DividendDialogResourcesExistInEveryLanguage()
+    {
+        var required = new[] { "dividendR5.title", "dividendR5.exDate", "dividendR5.fetch", "dividendR5.usDate", "dividendR5.note", "dividendR5.cooldown", "dividendR5.declared", "dividendR5.refused", "dividendR5.failed", "dividendR5.saveFailed" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+            Assert.Contains("{0}", values["dividendR5.declared"]);
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]

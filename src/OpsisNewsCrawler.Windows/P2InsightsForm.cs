@@ -730,20 +730,20 @@ public sealed class P2InsightsForm : Form
     private async Task UpdateCorporateCalendarAsync()
     {
         if(calendarDownload is not null || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4 || DividendUnavailable)return;
-        using var dialog=new Form { Text=Loc.IsGreek?"Δωρεάν μερίσματα — SmarterDividends":"Free dividends — SmarterDividends",
+        using var dialog=new Form { Text=Loc.T("dividendR5.title"),
             StartPosition=FormStartPosition.CenterParent, FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
             ClientSize=new Size(440,180), ShowInTaskbar=false, AutoScaleMode=AutoScaleMode.Dpi, Font=Font,
             BackColor=Theme.Background, ForeColor=Theme.Text };
         using var panel=new TableLayoutPanel { Dock=DockStyle.Fill, Padding=new Padding(12), ColumnCount=1, RowCount=4 };
         using var date=new DateTimePicker { Dock=DockStyle.Top, Format=DateTimePickerFormat.Short, MinDate=DateTime.Today.AddDays(-90),
-            MaxDate=DateTime.Today.AddDays(90), Value=DateTime.Today, AccessibleName=Loc.IsGreek?"Ημερομηνία αποκοπής":"Ex-dividend date" };
-        using var submit=new Button { Text=Loc.IsGreek?"Λήψη":"Fetch", DialogResult=DialogResult.OK, AutoSize=true };
-        using var cancel=new Button { Text=Loc.IsGreek?"Ακύρωση":"Cancel", DialogResult=DialogResult.Cancel, AutoSize=true };
+            MaxDate=DateTime.Today.AddDays(90), Value=DateTime.Today, AccessibleName=Loc.T("dividendR5.exDate") };
+        using var submit=new Button { Text=Loc.T("dividendR5.fetch"), DialogResult=DialogResult.OK, AutoSize=true };
+        using var cancel=new Button { Text=Loc.T("calendar.import.cancel"), DialogResult=DialogResult.Cancel, AutoSize=true };
         using var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, FlowDirection=FlowDirection.RightToLeft };
         buttons.Controls.AddRange(new Control[]{cancel,submit});
-        panel.Controls.Add(new Label { Text=Loc.IsGreek?"Ημερομηνία αποκοπής — τίτλοι εισηγμένοι στις ΗΠΑ":"Ex-dividend date — US-listed securities", AutoSize=true });
+        panel.Controls.Add(new Label { Text=Loc.T("dividendR5.usDate"), AutoSize=true });
         panel.Controls.Add(date);
-        panel.Controls.Add(new Label { Text=Loc.IsGreek?"Δωρεάν, χωρίς λογαριασμό ή κλειδί. Πηγή: SmarterDividends.":"Free, no account or key. Source: SmarterDividends.", AutoSize=true });
+        panel.Controls.Add(new Label { Text=Loc.T("dividendR5.note"), AutoSize=true });
         panel.Controls.Add(buttons);dialog.Controls.Add(panel);dialog.AcceptButton=submit;dialog.CancelButton=cancel;
         if(dialog.ShowDialog(this)!=DialogResult.OK)return;
         await FetchDividendDayAsync(DateOnly.FromDateTime(date.Value));
@@ -764,7 +764,7 @@ public sealed class P2InsightsForm : Form
             {
                 if(!dividendBudget.TryReserve(now))
                 {
-                    summary.Text=Loc.IsGreek?"Ισχύει προσωρινό όριο αιτημάτων της πηγής.":"Provider request cooldown is active.";
+                    summary.Text=Loc.T("dividendR5.cooldown");
                     return;
                 }
                 events=await EconomicCalendar.FetchFreeDividendsAsync(day,request.Token);
@@ -774,7 +774,7 @@ public sealed class P2InsightsForm : Form
             if(request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex!=4)return;
             SaveCalendar(EconomicCalendar.Merge(host.Config.EconomicEvents,events));
             Reload();
-            summary.Text=Loc.IsGreek?$"SmarterDividends: {events.Count} δηλωμένες εγγραφές":$"SmarterDividends: {events.Count} declared entries";
+            summary.Text=Loc.T("dividendR5.declared", events.Count);
         }
         catch(OperationCanceledException) when(request.IsCancellationRequested) { }
         catch(HttpRequestException ex) when(EconomicCalendar.IsAccessRefused(ex.StatusCode))
@@ -782,12 +782,12 @@ public sealed class P2InsightsForm : Form
             dividendBudget.Refuse();
             if(!IsDisposed && !Disposing)BlockDividendProvider();
             if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
-                summary.Text=Loc.IsGreek?"Η πηγή αρνήθηκε πρόσβαση. Η λήψη σταμάτησε για τη συνεδρία.":"Provider refused access. Fetching stopped for the session.";
+                summary.Text=Loc.T("dividendR5.refused");
         }
         catch(Exception ex) when(ex is ArgumentException or IOException or InvalidDataException or HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
         {
             if(!request.IsCancellationRequested && !IsDisposed && !Disposing && Visible && views.SelectedIndex==4)
-                summary.Text=Loc.IsGreek?"Η δωρεάν λήψη απέτυχε. Οι προηγούμενες εγγραφές διατηρήθηκαν.":"Free fetch failed. Previous entries retained.";
+                summary.Text=Loc.T("dividendR5.failed");
         }
         finally
         {
@@ -803,7 +803,7 @@ public sealed class P2InsightsForm : Form
         host.Config.EconomicEvents=merged;
         if(host.TrySaveConfig())return;
         host.Config.EconomicEvents=previous;
-        throw new IOException(Loc.IsGreek?"Η αποθήκευση απέτυχε. Το υπάρχον ημερολόγιο διατηρήθηκε.":"Save failed. Existing calendar retained.");
+        throw new IOException(Loc.T("dividendR5.saveFailed"));
     }
 
     private void RefreshCalendarCountries()
