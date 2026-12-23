@@ -772,7 +772,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
         {
             using var limit = QuoteHttp.Limit(ct, 15);
             var csv = await http.GetStringAsync($"https://fred.stlouisfed.org/graph/fredgraph.csv?id={Uri.EscapeDataString(inst.Code)}&cosd={since}", limit.Token).ConfigureAwait(false);
-            var points = ParseDailyCsv(csv, DateTime.UtcNow.Date);
+            var points = ParseDailyCsv(csv, DateTime.UtcNow.Date, inst.Code);
             if (points.Count == 0)
             {
                 // FRED answered with something that is not the CSV (a bot-check page): use the EIA history pages instead.
@@ -798,11 +798,25 @@ public sealed class FredEnergyProvider : IQuoteProvider
         }
     }
 
-    internal static List<(DateTime Day, decimal Value)> ParseDailyCsv(string csv, DateTime through)
+    internal static List<(DateTime Day, decimal Value)> ParseDailyCsv(string csv, DateTime through, string? expectedSeries = null)
     {
+        // A valid-looking numeric column is not evidence that the response is
+        // the requested benchmark. Reject wrong series, HTML and headerless data.
+        using var reader = new StringReader(csv);
+        var header = reader.ReadLine()?.TrimStart('\uFEFF').Split(',');
+        if (header is not { Length: 2 }) return new();
+        var dateColumn = header[0].Trim();
+        var series = header[1].Trim();
+        if ((!dateColumn.Equals("observation_date", StringComparison.OrdinalIgnoreCase) &&
+             !dateColumn.Equals("DATE", StringComparison.OrdinalIgnoreCase)) ||
+            !EiaDaily.Pages.ContainsKey(series) ||
+            (expectedSeries is not null && !series.Equals(expectedSeries, StringComparison.Ordinal)))
+            return new();
+
         var points = new Dictionary<DateTime, decimal>();
         var conflicts = new HashSet<DateTime>();
-        foreach (var line in csv.Split('\n').Skip(1))
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
         {
             var f = line.Trim().Split(',');
             if (f.Length != 2 || !DateTime.TryParseExact(f[0].Trim(), "yyyy-MM-dd",

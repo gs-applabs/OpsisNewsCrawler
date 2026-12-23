@@ -57,6 +57,31 @@ public class EiaTests
         Assert.Equal(80m, points[^1].Value);
     }
 
+    [Theory]
+    [InlineData("observation_date,DCOILWTICO", "DCOILBRENTEU")]
+    [InlineData("observation_date,DHHNGSP", "DCOILWTICO")]
+    [InlineData("observation_date,UNRELATED", "DHHNGSP")]
+    [InlineData("not_a_date,DCOILBRENTEU", "DCOILBRENTEU")]
+    [InlineData("observation_date,DCOILBRENTEU,extra", "DCOILBRENTEU")]
+    [InlineData("2026-12-18,80", "DCOILBRENTEU")]
+    public void FredRejectsWrongSeriesAndMalformedHeaders(string header, string requested)
+    {
+        var csv = header + "\n2026-12-19,81";
+        Assert.Empty(FredEnergyProvider.ParseDailyCsv(csv, new DateTime(2026,12,23), requested));
+    }
+
+    [Theory]
+    [InlineData("observation_date,DCOILBRENTEU", "DCOILBRENTEU")]
+    [InlineData("DATE,DCOILWTICO", "DCOILWTICO")]
+    [InlineData("\uFEFFobservation_date,DHHNGSP", "DHHNGSP")]
+    public void FredAcceptsMatchingSeriesWithSupportedDateHeaders(string header, string requested)
+    {
+        var row = Assert.Single(FredEnergyProvider.ParseDailyCsv(
+            header + "\r\n2026-12-19,81\r\n", new DateTime(2026,12,23), requested));
+        Assert.Equal(new DateTime(2026,12,19), row.Day);
+        Assert.Equal(81m, row.Value);
+    }
+
     [Fact]
     public void WeeklyHistoryRejectsConflictAndSupportsQuotedAttributes()
     {
