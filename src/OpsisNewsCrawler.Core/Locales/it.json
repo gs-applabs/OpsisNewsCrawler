@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "indice (1982–84=100)",
   "analyticsDetail.fetchPrompt": "Recupera la fonte selezionata per visualizzarne le osservazioni.",
   "analyticsDetail.fetching": "Recupero dei valori pubblicati da {0}…",
-  "analyticsDetail.fetchFailed": "Recupero non riuscito. Valori precedenti della sessione conservati."
+  "analyticsDetail.fetchFailed": "Recupero non riuscito. Valori precedenti della sessione conservati.",
+  "storyR5.merge": "Unisci i gruppi selezionati",
+  "storyR5.split": "Separa le pubblicazioni selezionate",
+  "storyR5.reset": "Reimposta raggruppamento",
+  "storyR5.manual": "Raggruppamento manuale",
+  "storyR5.selectMerge": "Seleziona almeno due gruppi di notizie (Ctrl+clic).",
+  "storyR5.selectSplit": "Seleziona una parte delle pubblicazioni da separare.",
+  "storyR5.confirmMerge": "Unire i gruppi selezionati? È il tuo raggruppamento editoriale, non una verifica.",
+  "storyR5.confirmReset": "Ripristinare il raggruppamento automatico per i gruppi manuali selezionati?",
+  "storyR5.saveFailed": "Impossibile salvare il raggruppamento. Impostazioni precedenti conservate.",
+  "storyR5.limit": "Raggruppamento invariato. Controlla la selezione o il limite di 4.000 pubblicazioni.",
+  "storyR5.compare": "Confronto delle fonti",
+  "storyR5.evidenceCaution": "{0} gruppi editoriali · Non è una verifica dei fatti.",
+  "storyR5.correction": "Correzione?",
+  "storyR5.review": "Esamina",
+  "storyR5.selectReports": "Seleziona una pubblicazione per il riepilogo RSS; Ctrl+clic su una seconda per confrontarle affiancate.",
+  "storyR5.noSummary": "Nessun riepilogo RSS disponibile."
 }

@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "सूचकांक (1982–84=100)",
   "analyticsDetail.fetchPrompt": "अवलोकन देखने के लिए चयनित स्रोत प्राप्त करें।",
   "analyticsDetail.fetching": "{0} के प्रकाशित मूल्य प्राप्त हो रहे हैं…",
-  "analyticsDetail.fetchFailed": "प्राप्ति विफल। सत्र के पिछले मूल्य सुरक्षित हैं।"
+  "analyticsDetail.fetchFailed": "प्राप्ति विफल। सत्र के पिछले मूल्य सुरक्षित हैं।",
+  "storyR5.merge": "चुने गए समूह मिलाएँ",
+  "storyR5.split": "चुनी गई रिपोर्ट अलग करें",
+  "storyR5.reset": "समूहीकरण रीसेट करें",
+  "storyR5.manual": "मैन्युअल समूहीकरण",
+  "storyR5.selectMerge": "कम से कम दो समाचार समूह चुनें (Ctrl+क्लिक)।",
+  "storyR5.selectSplit": "अलग करने के लिए रिपोर्ट का कुछ हिस्सा चुनें।",
+  "storyR5.confirmMerge": "चुने गए समूह मिलाएँ? यह आपका संपादकीय समूहीकरण है, सत्यापन नहीं।",
+  "storyR5.confirmReset": "चुने गए मैन्युअल समूहों का स्वतः समूहीकरण बहाल करें?",
+  "storyR5.saveFailed": "समूहीकरण सहेजा नहीं जा सका। पिछली सेटिंग सुरक्षित हैं।",
+  "storyR5.limit": "समूहीकरण नहीं बदला। चयन या 4,000 रिपोर्ट की सीमा जाँचें।",
+  "storyR5.compare": "स्रोतों की तुलना",
+  "storyR5.evidenceCaution": "{0} प्रकाशक समूह · तथ्य सत्यापन नहीं।",
+  "storyR5.correction": "सुधार?",
+  "storyR5.review": "समीक्षा",
+  "storyR5.selectReports": "RSS सारांश के लिए रिपोर्ट चुनें; साथ-साथ तुलना के लिए दूसरी रिपोर्ट पर Ctrl+क्लिक करें।",
+  "storyR5.noSummary": "कोई RSS सारांश उपलब्ध नहीं है।"
 }

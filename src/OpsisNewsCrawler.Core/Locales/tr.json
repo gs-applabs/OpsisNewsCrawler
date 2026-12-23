@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "endeks (1982–84=100)",
   "analyticsDetail.fetchPrompt": "Gözlemlerini görmek için seçili kaynağı getirin.",
   "analyticsDetail.fetching": "{0} yayımlanmış değerleri getiriliyor…",
-  "analyticsDetail.fetchFailed": "Getirme başarısız. Önceki oturum değerleri korundu."
+  "analyticsDetail.fetchFailed": "Getirme başarısız. Önceki oturum değerleri korundu.",
+  "storyR5.merge": "Seçilen grupları birleştir",
+  "storyR5.split": "Seçilen haberleri ayır",
+  "storyR5.reset": "Gruplamayı sıfırla",
+  "storyR5.manual": "Elle gruplama",
+  "storyR5.selectMerge": "En az iki haber grubu seçin (Ctrl+tıklama).",
+  "storyR5.selectSplit": "Ayırmak için haberlerin bir bölümünü seçin.",
+  "storyR5.confirmMerge": "Seçili gruplar birleştirilsin mi? Bu sizin editoryal gruplamanızdır, doğrulama değildir.",
+  "storyR5.confirmReset": "Seçili elle gruplar için otomatik gruplama geri yüklensin mi?",
+  "storyR5.saveFailed": "Gruplama kaydedilemedi. Önceki ayarlar korundu.",
+  "storyR5.limit": "Gruplama değişmedi. Seçimi veya 4.000 haber sınırını kontrol edin.",
+  "storyR5.compare": "Kaynak karşılaştırması",
+  "storyR5.evidenceCaution": "{0} yayıncı grubu · Olgu doğrulaması değildir.",
+  "storyR5.correction": "Düzeltme?",
+  "storyR5.review": "İncele",
+  "storyR5.selectReports": "RSS özetini görmek için bir haber seçin; yan yana karşılaştırmak için ikinci habere Ctrl ile tıklayın.",
+  "storyR5.noSummary": "RSS özeti mevcut değil."
 }

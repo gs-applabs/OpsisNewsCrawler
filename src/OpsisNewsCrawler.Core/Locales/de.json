@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "Index (1982–84=100)",
   "analyticsDetail.fetchPrompt": "Rufen Sie die ausgewählte Quelle ab, um ihre Werte zu sehen.",
   "analyticsDetail.fetching": "Veröffentlichte Werte von {0} werden abgerufen…",
-  "analyticsDetail.fetchFailed": "Abruf fehlgeschlagen. Vorherige Sitzungswerte beibehalten."
+  "analyticsDetail.fetchFailed": "Abruf fehlgeschlagen. Vorherige Sitzungswerte beibehalten.",
+  "storyR5.merge": "Ausgewählte Gruppen zusammenführen",
+  "storyR5.split": "Ausgewählte Meldungen abtrennen",
+  "storyR5.reset": "Gruppierung zurücksetzen",
+  "storyR5.manual": "Manuelle Gruppierung",
+  "storyR5.selectMerge": "Wählen Sie mindestens zwei Meldungsgruppen (Strg+Klick).",
+  "storyR5.selectSplit": "Wählen Sie einen Teil der Meldungen zum Abtrennen.",
+  "storyR5.confirmMerge": "Ausgewählte Gruppen zusammenführen? Dies ist Ihre redaktionelle Gruppierung, keine Verifikation.",
+  "storyR5.confirmReset": "Automatische Gruppierung für die ausgewählten manuellen Gruppen wiederherstellen?",
+  "storyR5.saveFailed": "Gruppierung konnte nicht gespeichert werden. Vorherige Einstellungen beibehalten.",
+  "storyR5.limit": "Gruppierung nicht geändert. Auswahl oder Grenze von 4.000 Meldungen prüfen.",
+  "storyR5.compare": "Quellenvergleich",
+  "storyR5.evidenceCaution": "{0} Verlagsgruppen · Keine Faktenprüfung.",
+  "storyR5.correction": "Korrektur?",
+  "storyR5.review": "Prüfen",
+  "storyR5.selectReports": "Wählen Sie eine Meldung für ihre RSS-Zusammenfassung und mit Strg+Klick eine zweite zum direkten Vergleich.",
+  "storyR5.noSummary": "Keine RSS-Zusammenfassung verfügbar."
 }

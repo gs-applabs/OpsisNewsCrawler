@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "指数（1982–84=100）",
   "analyticsDetail.fetchPrompt": "選択した情報源を取得して観測値を表示してください。",
   "analyticsDetail.fetching": "{0} の公表値を取得中…",
-  "analyticsDetail.fetchFailed": "取得に失敗しました。セッション内の以前の値は保持されました。"
+  "analyticsDetail.fetchFailed": "取得に失敗しました。セッション内の以前の値は保持されました。",
+  "storyR5.merge": "選択グループを結合",
+  "storyR5.split": "選択した報道を分離",
+  "storyR5.reset": "グループ分けをリセット",
+  "storyR5.manual": "手動グループ分け",
+  "storyR5.selectMerge": "ニュースグループを2つ以上選択してください（Ctrl+クリック）。",
+  "storyR5.selectSplit": "分離する報道の一部を選択してください。",
+  "storyR5.confirmMerge": "選択グループを結合しますか？編集上のグループ分けであり、検証ではありません。",
+  "storyR5.confirmReset": "選択した手動グループを自動グループ分けに戻しますか？",
+  "storyR5.saveFailed": "グループ分けを保存できませんでした。以前の設定は保持されました。",
+  "storyR5.limit": "グループ分けは変更されませんでした。選択または報道4,000件の上限を確認してください。",
+  "storyR5.compare": "情報源の比較",
+  "storyR5.evidenceCaution": "発行元グループ {0} 件 · ファクトチェックではありません。",
+  "storyR5.correction": "訂正？",
+  "storyR5.review": "確認",
+  "storyR5.selectReports": "報道を選択して RSS 要約を表示し、Ctrl+クリックで2件目を選んで並べて比較します。",
+  "storyR5.noSummary": "RSS 要約はありません。"
 }

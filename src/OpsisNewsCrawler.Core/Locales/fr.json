@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "indice (1982–84=100)",
   "analyticsDetail.fetchPrompt": "Récupérez la source sélectionnée pour afficher ses observations.",
   "analyticsDetail.fetching": "Récupération des valeurs publiées par {0}…",
-  "analyticsDetail.fetchFailed": "Échec de la récupération. Valeurs précédentes de la session conservées."
+  "analyticsDetail.fetchFailed": "Échec de la récupération. Valeurs précédentes de la session conservées.",
+  "storyR5.merge": "Fusionner les groupes sélectionnés",
+  "storyR5.split": "Séparer les publications sélectionnées",
+  "storyR5.reset": "Réinitialiser le regroupement",
+  "storyR5.manual": "Regroupement manuel",
+  "storyR5.selectMerge": "Sélectionnez au moins deux groupes d’actualités (Ctrl+clic).",
+  "storyR5.selectSplit": "Sélectionnez une partie des publications à séparer.",
+  "storyR5.confirmMerge": "Fusionner les groupes sélectionnés ? Il s’agit de votre regroupement éditorial, pas d’une vérification.",
+  "storyR5.confirmReset": "Rétablir le regroupement automatique des groupes manuels sélectionnés ?",
+  "storyR5.saveFailed": "Impossible d’enregistrer le regroupement. Réglages précédents conservés.",
+  "storyR5.limit": "Regroupement inchangé. Vérifiez la sélection ou la limite de 4 000 publications.",
+  "storyR5.compare": "Comparaison des sources",
+  "storyR5.evidenceCaution": "{0} groupes éditoriaux · Pas de vérification des faits.",
+  "storyR5.correction": "Correction ?",
+  "storyR5.review": "Examiner",
+  "storyR5.selectReports": "Sélectionnez une publication pour son résumé RSS ; Ctrl+clic sur une seconde pour les comparer côte à côte.",
+  "storyR5.noSummary": "Aucun résumé RSS disponible."
 }

@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "index (1982–84=100)",
   "analyticsDetail.fetchPrompt": "Fetch the selected source to view its observations.",
   "analyticsDetail.fetching": "Fetching published {0} values…",
-  "analyticsDetail.fetchFailed": "Fetch failed. Previous session values retained."
+  "analyticsDetail.fetchFailed": "Fetch failed. Previous session values retained.",
+  "storyR5.merge": "Merge selected groups",
+  "storyR5.split": "Split selected reports",
+  "storyR5.reset": "Reset grouping",
+  "storyR5.manual": "Manual grouping",
+  "storyR5.selectMerge": "Select at least two story groups (Ctrl+click).",
+  "storyR5.selectSplit": "Select a nonempty subset of reports to separate.",
+  "storyR5.confirmMerge": "Merge the selected story groups? This is your editorial grouping, not verification.",
+  "storyR5.confirmReset": "Restore automatic grouping for the selected manual groups?",
+  "storyR5.saveFailed": "Could not save grouping. Previous settings retained.",
+  "storyR5.limit": "Grouping could not be changed. Check the selection or the 4,000-report limit.",
+  "storyR5.compare": "Source comparison",
+  "storyR5.evidenceCaution": "{0} publisher groups · Not fact verification.",
+  "storyR5.correction": "Correction?",
+  "storyR5.review": "Review",
+  "storyR5.selectReports": "Select a report for its RSS summary; Ctrl+click a second one to compare them side by side.",
+  "storyR5.noSummary": "No RSS summary available."
 }

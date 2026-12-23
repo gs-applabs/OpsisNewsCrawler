@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "指数（1982–84=100）",
   "analyticsDetail.fetchPrompt": "获取所选来源以查看观测值。",
   "analyticsDetail.fetching": "正在获取 {0} 公布的数值…",
-  "analyticsDetail.fetchFailed": "获取失败，已保留本会话之前的数值。"
+  "analyticsDetail.fetchFailed": "获取失败，已保留本会话之前的数值。",
+  "storyR5.merge": "合并所选分组",
+  "storyR5.split": "拆分所选报道",
+  "storyR5.reset": "重置分组",
+  "storyR5.manual": "手动分组",
+  "storyR5.selectMerge": "至少选择两个新闻分组（Ctrl+单击）。",
+  "storyR5.selectSplit": "选择部分报道进行拆分。",
+  "storyR5.confirmMerge": "合并所选分组？这是您的编辑分组，并非事实核实。",
+  "storyR5.confirmReset": "恢复所选手动分组的自动分组方式？",
+  "storyR5.saveFailed": "无法保存分组，已保留之前的设置。",
+  "storyR5.limit": "分组未更改。请检查选择或 4,000 篇报道上限。",
+  "storyR5.compare": "来源比较",
+  "storyR5.evidenceCaution": "{0} 个发布者分组 · 并非事实核查。",
+  "storyR5.correction": "更正？",
+  "storyR5.review": "审阅",
+  "storyR5.selectReports": "选择报道以查看 RSS 摘要；按 Ctrl 单击第二篇进行并排比较。",
+  "storyR5.noSummary": "暂无 RSS 摘要。"
 }

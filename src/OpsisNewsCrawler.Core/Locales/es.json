@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "índice (1982–84=100)",
   "analyticsDetail.fetchPrompt": "Obtén la fuente seleccionada para ver sus observaciones.",
   "analyticsDetail.fetching": "Obteniendo valores publicados por {0}…",
-  "analyticsDetail.fetchFailed": "Error al obtener datos. Se conservan los valores previos de la sesión."
+  "analyticsDetail.fetchFailed": "Error al obtener datos. Se conservan los valores previos de la sesión.",
+  "storyR5.merge": "Combinar grupos seleccionados",
+  "storyR5.split": "Separar publicaciones seleccionadas",
+  "storyR5.reset": "Restablecer agrupación",
+  "storyR5.manual": "Agrupación manual",
+  "storyR5.selectMerge": "Selecciona al menos dos grupos de noticias (Ctrl+clic).",
+  "storyR5.selectSplit": "Selecciona una parte de las publicaciones que quieras separar.",
+  "storyR5.confirmMerge": "¿Combinar los grupos seleccionados? Es tu agrupación editorial, no una verificación.",
+  "storyR5.confirmReset": "¿Restaurar la agrupación automática de los grupos manuales seleccionados?",
+  "storyR5.saveFailed": "No se pudo guardar la agrupación. Se conservan los ajustes anteriores.",
+  "storyR5.limit": "No se cambió la agrupación. Revisa la selección o el límite de 4.000 publicaciones.",
+  "storyR5.compare": "Comparación de fuentes",
+  "storyR5.evidenceCaution": "{0} grupos editoriales · No es verificación de hechos.",
+  "storyR5.correction": "¿Corrección?",
+  "storyR5.review": "Revisar",
+  "storyR5.selectReports": "Selecciona una publicación para ver su resumen RSS; Ctrl+clic en otra para compararlas lado a lado.",
+  "storyR5.noSummary": "No hay resumen RSS disponible."
 }

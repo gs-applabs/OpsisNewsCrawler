@@ -1104,5 +1104,21 @@
   "analyticsDetail.index": "مؤشر (1982–84=100)",
   "analyticsDetail.fetchPrompt": "اجلب المصدر المحدد لعرض مشاهداته.",
   "analyticsDetail.fetching": "جارٍ جلب القيم المنشورة من {0}…",
-  "analyticsDetail.fetchFailed": "فشل الجلب. تم الاحتفاظ بقيم الجلسة السابقة."
+  "analyticsDetail.fetchFailed": "فشل الجلب. تم الاحتفاظ بقيم الجلسة السابقة.",
+  "storyR5.merge": "دمج المجموعات المحددة",
+  "storyR5.split": "فصل المنشورات المحددة",
+  "storyR5.reset": "إعادة ضبط التجميع",
+  "storyR5.manual": "تجميع يدوي",
+  "storyR5.selectMerge": "حدد مجموعتين من الأخبار على الأقل (Ctrl مع النقر).",
+  "storyR5.selectSplit": "حدد جزءاً من المنشورات لفصله.",
+  "storyR5.confirmMerge": "دمج المجموعات المحددة؟ هذا تجميع تحريري تختاره، وليس تحققاً.",
+  "storyR5.confirmReset": "استعادة التجميع التلقائي للمجموعات اليدوية المحددة؟",
+  "storyR5.saveFailed": "تعذر حفظ التجميع. تم الاحتفاظ بالإعدادات السابقة.",
+  "storyR5.limit": "لم يتغير التجميع. تحقق من التحديد أو حد 4000 منشور.",
+  "storyR5.compare": "مقارنة المصادر",
+  "storyR5.evidenceCaution": "مجموعات ناشرين {0} · ليس تحققاً من الحقائق.",
+  "storyR5.correction": "تصحيح؟",
+  "storyR5.review": "مراجعة",
+  "storyR5.selectReports": "اختر منشوراً لملخص RSS؛ انقر مع Ctrl على منشور ثانٍ للمقارنة جنباً إلى جنب.",
+  "storyR5.noSummary": "لا يتوفر ملخص RSS."
 }
