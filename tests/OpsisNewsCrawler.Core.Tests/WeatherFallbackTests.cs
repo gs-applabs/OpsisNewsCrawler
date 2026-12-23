@@ -90,6 +90,33 @@ public class WeatherFallbackTests
     }
 
     [Fact]
+    public async Task ExpiredForecastIsNotReinterpretedAfterHttpFailure()
+    {
+        var clock = new DateTimeOffset(2026, 11, 11, 10, 30, 0, TimeSpan.Zero);
+        var calls = 0;
+        var handler = new Handler(_ =>
+        {
+            if (++calls != 1) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Sample) };
+            response.Content.Headers.Expires = clock.AddMinutes(10);
+            return response;
+        });
+        using var http = new HttpClient(handler);
+        var service = new MetNoWeather(http, () => clock);
+        Assert.NotNull(await service.GetAsync(Athens, default));
+        clock = clock.AddMinutes(40);
+        Assert.Null(await service.GetAsync(Athens, default));
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
+    public void FutureOnlyForecastIsNotTreatedAsCurrent()
+    {
+        Assert.Null(MetNoWeather.Parse(Athens, Sample,
+            new DateTimeOffset(2026, 11, 11, 9, 59, 0, TimeSpan.Zero)));
+    }
+
+    [Fact]
     public async Task OfflineGivesNullWithoutThrowing()
     {
         using var http = new HttpClient(new Handler(_ => throw new HttpRequestException("offline")));

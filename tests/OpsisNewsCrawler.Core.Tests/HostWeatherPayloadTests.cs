@@ -32,6 +32,41 @@ public sealed class HostWeatherPayloadTests
         Assert.Null(HostWeatherPayload.Parse("athens", json, Now));
 
     [Fact]
+    public void SharedSpectrumPayloadKeepsRichWeatherFields()
+    {
+        const string json = """{"ok":true,"temp":20,"wind":8,"code":0,"gust":30,"precip":1.5,"cloud":60,"source":"Open-Meteo","observedAt":"2026-11-24T11:57:00Z"}""";
+        var reading = Assert.IsType<WeatherReading>(HostWeatherPayload.Parse("athens", json, Now));
+        Assert.Equal(30d, reading.GustsKmh);
+        Assert.Equal(1.5d, reading.PrecipitationMm);
+        Assert.Equal(60, reading.CloudPercent);
+    }
+
+    [Fact]
+    public void UnknownOptionalSpectrumFieldsRemainUnknown()
+    {
+        const string json = """{"ok":true,"temp":20,"wind":8,"code":0,"gust":-1,"precip":-1,"cloud":101,"observedAt":"2026-11-24T11:57:00Z"}""";
+        var reading = Assert.IsType<WeatherReading>(HostWeatherPayload.Parse("athens", json, Now));
+        Assert.Null(reading.GustsKmh);
+        Assert.Null(reading.PrecipitationMm);
+        Assert.Null(reading.CloudPercent);
+    }
+
+    [Fact]
+    public void FractionalWeatherCodeIsRejected()
+    {
+        const string json = """{"ok":true,"temp":20,"wind":8,"code":2.5,"observedAt":"2026-11-24T11:57:00Z"}""";
+        Assert.Null(HostWeatherPayload.Parse("athens", json, Now));
+    }
+
+    [Fact]
+    public void SharedHourlyModelUsesSameFreshnessPolicyAsDirectFallback()
+    {
+        const string json = """{"ok":true,"temp":20,"wind":8,"code":0,"source":"MET Norway","observedAt":"2026-11-24T11:15:00Z"}""";
+        Assert.NotNull(HostWeatherPayload.Parse("athens", json, Now));
+        Assert.Null(HostWeatherPayload.Parse("athens", json, Now.AddMinutes(16)));
+    }
+
+    [Fact]
     public void PartialHostCoverageRequestsOnlyMissingCitiesAndPreservesOrder()
     {
         WeatherReading Reading(string id, double temp) => new(id, temp, 65, 8, 0, 0, true, Now);

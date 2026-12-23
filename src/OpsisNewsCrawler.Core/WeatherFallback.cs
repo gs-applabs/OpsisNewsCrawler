@@ -59,7 +59,9 @@ public sealed class MetNoWeather
             using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
             string body;
             if (resp.StatusCode == HttpStatusCode.NotModified && cached != null) body = cached.Body;
-            else if (!resp.IsSuccessStatusCode) return cached == null ? null : Parse(city, cached.Body, now());
+            // An expired forecast must not be reinterpreted for the current hour
+            // after a failed provider request. The host can retain its last reading.
+            else if (!resp.IsSuccessStatusCode) return null;
             else body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             var entry = new Entry
             {
@@ -88,7 +90,7 @@ public sealed class MetNoWeather
             foreach (var step in series.EnumerateArray())
             {
                 if (!DateTimeOffset.TryParse(step.GetProperty("time").GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t)) continue;
-                if (t > at && pick != null) break;
+                if (t > at || (pick != null && t <= pickTime)) continue;
                 pick = step; pickTime = t;
             }
             if (pick == null) return null;

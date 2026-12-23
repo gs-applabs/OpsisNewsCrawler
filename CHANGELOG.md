@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — R5 owner functional audit 28–29 (2026-12-23)
+
+- PASS 26 Windows, installer E2E and cumulative continuity succeeded. PASS 27 standalone candidate Windows/plugin/soak succeeded; installer pending at verification. Carry forward its selector on the actual R5 branch, not by replacing the R5 source with main.
+- Correct Open-Meteo current timestamp to explicitly requested GMT, reject missing timestamps, prefer current shared readings and current independent fallback. Expire retained observations after two hours, label retained values in bars and widgets, do not publish failed-refresh retained values as fresh suite events, and use actual observation time on the weather map.
+- Consume the existing Spectrum WeatherHub cloud, gust and precipitation fields. Keep unavailable optional readings unknown, reject fractional weather codes, align shared hourly MET Norway freshness, prevent stale cached forecast from being reinterpreted after a failed request, and ignore future-only forecast steps.
+- Reuse existing translated stored-data and source keys. Added deterministic regressions; candidate CI and installed UI acceptance pending. Weather warning sharing into the native Spectrum widget, live source acceptance, and the final installer/upgrade/intro gates remain open.
+
+
 ## Unreleased — R5 owner functional audit 26 (2026-12-23)
 
 - PASS 25 has 945 core and 171 plugin tests passing, installer E2E and cumulative continuity passed. Automatic weather notices used a fixed map URL, with no check at opening time. Three xUnit analyzer warnings remained.

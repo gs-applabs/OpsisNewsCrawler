@@ -39,6 +39,8 @@ internal sealed class WeatherMapForm : MapDetailForm
             if (r.PrecipitationMm is { } rain) rows.Add(H(Loc.T("weather.rain")) + ": " + rain.ToString("0.0", culture) + " mm");
             if (r.CloudPercent is { } cloud) rows.Add(H(Loc.T("weather.cloud")) + ": " + cloud + "%");
             if (r.PressureHpa is { } pressure) rows.Add(H(Loc.T("weather.pressure")) + ": " + pressure.ToString("0", culture) + " hPa");
+            if (!string.IsNullOrWhiteSpace(r.Source))
+                rows.Add(H(Loc.T("diag.source")) + ": " + H(r.Source));
             rows.Add("<span class='muted'>" + H(Loc.T("pk.data.time")) + ": " + r.At.ToLocalTime().ToString("dd/MM HH:mm", culture) + (stored ? " · " + H(Loc.T("pk.stored.data")) : "") + "</span>");
         }
         var lat = city.Lat.ToString("0.####", CultureInfo.InvariantCulture);

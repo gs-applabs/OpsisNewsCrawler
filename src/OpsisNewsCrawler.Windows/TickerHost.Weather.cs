@@ -211,7 +211,7 @@ public sealed partial class TickerHost
             {
                 if (item.Key is null || !byCity.TryGetValue(item.Key, out var reading)) return item;
                 var retained = retainedWeatherCities.Contains(reading.CityId) || !HostWeatherFreshness.IsCurrent(reading, now);
-                var state = retained ? (Loc.IsGreek ? "Αποθηκευμένη μέτρηση" : "Stored reading") : "";
+                var state = retained ? Loc.T("pk.stored.data") : "";
                 var provider = string.IsNullOrWhiteSpace(reading.Source) ? "" : reading.Source;
                 var reported = reading.At.ToLocalTime().ToString("dd/MM HH:mm");
                 var detail = string.Join(" · ", new[] { item.Title, state, provider, reported }.Where(s => !string.IsNullOrWhiteSpace(s)));
