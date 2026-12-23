@@ -140,6 +140,10 @@ public sealed class QuoteBackoffTests : IDisposable
         Assert.StartsWith("⚠ ", partial[1].Title);
         Assert.Equal(at, service.StaleSources[QuoteSource.Euronext]);
         Assert.Single(service.LastQuotes);
+        var retained = Assert.Single(service.LastDisplayQuotes, p => p.Instrument.Code == amsterdam.Code);
+        Assert.True(retained.Cached);
+        Assert.True(retained.IsStale(clock.Now));
+        Assert.Equal(90m, retained.Quote!.Price);
         Assert.False(service.LatestByKey.ContainsKey(QuoteService.KeyOf(amsterdam)));
         provider.Results = new[] { a with { AsOf = at.AddDays(-1), Price = 1m }, b with { AsOf = at.AddMinutes(2) } };
         var regressed = await service.FetchItemsAsync(new[] { paris, amsterdam }, false, default);
@@ -255,5 +259,16 @@ public sealed class QuoteBackoffTests : IDisposable
         cancelled.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Run(service, cancelled.Token));
         Assert.Null(service.Backoff(QuoteSource.Metals));
+    }
+
+    [Fact]
+    public void DailyEnergyReservationIncludesFailedAttempts()
+    {
+        var cache = new System.Collections.Concurrent.ConcurrentDictionary<string,(MarketQuote? Quote,DateTimeOffset At)>();
+        var now = DateTimeOffset.UtcNow;
+        var hour = TimeSpan.FromHours(1);
+        Assert.True(FinanceSourcePolicy.TryReserveQuote(cache,"DHHNGSP",now,hour));
+        Assert.False(FinanceSourcePolicy.TryReserveQuote(cache,"DHHNGSP",now.AddMinutes(59),hour));
+        Assert.True(FinanceSourcePolicy.TryReserveQuote(cache,"DHHNGSP",now.AddHours(1),hour));
     }
 }

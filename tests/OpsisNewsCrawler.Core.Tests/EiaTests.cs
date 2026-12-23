@@ -25,6 +25,7 @@ public class EiaTests
         var q = EiaDaily.Latest(new QuoteInstrument(QuoteSource.Energy, "DCOILBRENTEU", "BRENT", "", "Brent", "$"), Html)!;
         Assert.Equal(126.55m, q.Price);
         Assert.Equal(MarketPriceBasis.Spot, q.Basis);
+        Assert.Equal("EIA", q.ObservationProvider);
         Assert.Equal(Math.Round((126.55m - 125.78m) / 125.78m * 100, 2), q.ChangePercent);
     }
 
@@ -54,5 +55,16 @@ public class EiaTests
         Assert.Equal(2, points.Count);
         Assert.Equal(new DateTime(2026,12,19), points[^1].Day);
         Assert.Equal(80m, points[^1].Value);
+    }
+
+    [Fact]
+    public void WeeklyHistoryRejectsConflictAndSupportsQuotedAttributes()
+    {
+        const string html = "<td class=\"B6\">2026 Oct-5 to Oct-9</td><td class=\"B3\">81</td><td class=\"B3\">&nbsp;</td><td class=\"B3\">83</td>"
+            + "<td class='B6'>2026 Oct-5 to Oct-9</td><td class='B3'>82</td><td class='B3'>NA</td><td class='B3'>83</td>"
+            + "<td class='B6'>2026 Oct-6 to Oct-10</td><td class='B3'>999</td>";
+        var row = Assert.Single(EiaDaily.Parse(html));
+        Assert.Equal(new DateTime(2026,10,7), row.Day);
+        Assert.Equal(83m, row.Value);
     }
 }

@@ -35,6 +35,26 @@ public sealed record MarketQuote(string Symbol, string Name, decimal Price, deci
     // Symbols are display labels, not globally unique instrument identities.
     public string? InstrumentKey { get; init; }
     public MarketPriceBasis Basis { get; init; }
+    /// <summary>Actual adapter which supplied this observation; absent in older caches.</summary>
+    public string? ObservationProvider { get; init; }
+    /// <summary>Existing observation retained after a failed provider refresh; never actionable.</summary>
+    public bool ProviderRetained { get; init; }
+}
+
+/// <summary>Presentation only: includes unavailable and cached entries without altering valuation or alert eligibility.</summary>
+public sealed record MarketDisplayQuote(QuoteInstrument Instrument, MarketQuote? Quote, bool Cached)
+{
+    public bool IsStale(DateTimeOffset now) => Quote is not { } q || Cached || q.ProviderRetained ||
+        q.AsOf == default || q.AsOf > now.AddMinutes(5) ||
+        (q.Basis == MarketPriceBasis.FuturesReference ? now - q.AsOf > TimeSpan.FromMinutes(30)
+            : Instrument.Source == QuoteSource.Energy ? FredEnergyProvider.NeedsDailyAlternative(q, now)
+            : (Instrument.Source is QuoteSource.Metals or QuoteSource.Crypto) && now - q.AsOf > TimeSpan.FromMinutes(30));
+
+    public string Provider => Quote?.ObservationProvider switch
+    {
+        "FRED" => "FRED", "EIA" => "EIA", "Yahoo Finance" => "Yahoo Finance",
+        _ => QuoteService.ProviderName(Instrument.Source)
+    };
 }
 
 public enum MarketPriceBasis { Unspecified, Spot, FuturesReference }

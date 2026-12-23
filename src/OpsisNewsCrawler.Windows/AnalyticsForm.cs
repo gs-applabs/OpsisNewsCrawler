@@ -36,7 +36,8 @@ public sealed class AnalyticsForm : Form
     private readonly Label note = new() { Dock = DockStyle.Bottom, Height = 46, Padding = new Padding(8, 4, 8, 4) };
     private bool fittingColumns, manualColumnWidths;
     private readonly List<string?> links = new();
-    private readonly List<(string Title, string Detail, double? Value)> tiles = new();
+    private sealed record VisualTile(string Title, string Detail, string Foot, double? Value);
+    private readonly List<VisualTile> tiles = new();
 
     // the data of the drawn views (N11-N14)
     private IReadOnlyList<PlaceCount> places = Array.Empty<PlaceCount>();
@@ -113,6 +114,24 @@ public sealed class AnalyticsForm : Form
         lines.DoubleClick += (_, _) => OpenSelected();
         lines.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { OpenSelected(); e.Handled = true; } };
         canvas.Paint += PaintTiles;
+        canvas.AccessibleName = Loc.T("analyticsR5.results");
+        canvas.MouseClick += (_, e) =>
+        {
+            if (drawing is not (View.Heatmap or View.Mosaic)) return;
+            for (int i = 0; i < tiles.Count && i < lines.Items.Count; i++)
+            {
+                var bounds = TileBounds(i);
+                bounds.Offset(0, canvas.AutoScrollPosition.Y);
+                if (!bounds.Contains(e.Location)) continue;
+                lines.SelectedIndices.Clear();
+                lines.Items[i].Selected = true;
+                lines.Items[i].EnsureVisible();
+                canvas.Invalidate();
+                break;
+            }
+        };
+        lines.SelectedIndexChanged += (_, _) => canvas.Invalidate();
+        host.QuotesUpdated += RefreshMarketPresentation;
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
         Theme.Changed += ApplyLook;
         FormClosed += (_, _) => { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; };
@@ -165,9 +184,9 @@ public sealed class AnalyticsForm : Form
         archive.Visible = view is View.Search or View.Changes;
         loadIndicators.Visible = loadEurostatIndicators.Visible = indicatorSeries.Visible = view == View.Indicators;
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
-        var picture = view is View.Places or View.Relations or View.Trend or View.Indicators;      // a drawing above the list of evidence
+        var picture = drawn || view is View.Places or View.Relations or View.Trend or View.Indicators;
         drawing = view;
-        canvas.Visible = drawn || picture; lines.Visible = !drawn;
+        canvas.Visible = picture; lines.Visible = true;
         lines.Dock = picture ? DockStyle.Bottom : DockStyle.Fill;
         // docking runs from the back of the z-order: the list must dock before the drawing that fills the rest
         Controls.SetChildIndex(canvas, 0);
@@ -213,13 +232,38 @@ public sealed class AnalyticsForm : Form
                     note.Text = Loc.T("analyticsDetail.geographyNote");
                     break;
                 case View.Mosaic:
-                    foreach (var c in NewsAnalytics.Coverage(news, 40)) tiles.Add((c.Headline, Loc.T("evidence.groups", c.Publishers), null));
+                    foreach (var c in NewsAnalytics.Coverage(news, 40))
+                    {
+                        var foot = c.Latest.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+                        var detail = Loc.T("intelDetail.reports", c.Reports, c.Publishers, foot);
+                        tiles.Add(new VisualTile(c.Headline, Loc.T("evidence.groups", c.Publishers), foot, null));
+                        Add(c.Headline, detail);
+                    }
                     break;
                 case View.Heatmap:
-                    foreach (var (inst, quote) in host.QuoteService.LastQuotes.Take(80))
-                        tiles.Add((inst.Symbol.Length > 0 ? inst.Symbol : inst.DisplayName(Loc.IsGreek),
-                            quote.ChangePercent is { } p ? $"{p:+0.00;-0.00;0.00}%" + (quote.Delayed ? " · " + Loc.T("intelDetail.delayed") : "") : Loc.T("analyticsR5.noChange"),
-                            (double?)quote.ChangePercent));
+                    var now = DateTimeOffset.UtcNow;
+                    var rows = host.QuoteService.LastDisplayQuotes;
+                    if (rows.Count == 0) rows = host.Config.Watchlist.Where(i => i.Enabled)
+                        .Select(i => new MarketDisplayQuote(i, null, false)).ToArray();
+                    foreach (var row in rows.Take(100))
+                    {
+                        var inst = row.Instrument;
+                        var quote = row.Quote;
+                        var stale = row.IsStale(now);
+                        var title = quote?.Basis == MarketPriceBasis.FuturesReference
+                            ? quote.Symbol + " · " + Loc.T("widget.futures")
+                            : inst.Symbol.Length > 0 ? inst.Symbol : inst.DisplayName(Loc.IsGreek);
+                        var detail = quote is null ? Loc.T("widget.empty") :
+                            $"{quote.Price:0.####} {inst.Unit}" +
+                            (quote.ChangePercent is { } p ? $"  {p:+0.00;-0.00;0.00}%" : " · " + Loc.T("analyticsR5.noChange"));
+                        var foot = quote is null ? row.Provider :
+                            (stale ? "⚠ " + Loc.T("pk.stored.data") + " · " : quote.Delayed ? Loc.T("intelDetail.delayed") + " · " : "") +
+                            quote.AsOf.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'") + " · " + row.Provider;
+                        // Stale observations remain visible, but their old change
+                        // never receives a current market heat colour.
+                        tiles.Add(new VisualTile(title, detail, foot, stale ? null : (double?)quote?.ChangePercent));
+                        Add(title, detail + " · " + foot, inst.Source == QuoteSource.Energy ? EiaDaily.PublicDailyReference : null);
+                    }
                     note.Text = Loc.T("analyticsDetail.heatNote");
                     break;
                 case View.Risk: FillRisk(); break;
@@ -263,8 +307,8 @@ public sealed class AnalyticsForm : Form
                     note.Text = Loc.T("analyticsDetail.changesNote");
                     break;
             }
-            if (drawn && tiles.Count == 0) { drawn = false; canvas.Visible = false; lines.Visible = true; }   // say so instead of showing an empty drawing
-            if (!drawn && lines.Items.Count == 0) Add(Loc.T("analyticsR5.notEnough"), "");
+            if (drawn && tiles.Count == 0) { drawn = false; canvas.Visible = false; lines.Dock = DockStyle.Fill; }
+            if (lines.Items.Count == 0) Add(Loc.T("analyticsR5.notEnough"), "");
         }
         finally { lines.EndUpdate(); }
         canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) : Size.Empty;
@@ -330,10 +374,24 @@ public sealed class AnalyticsForm : Form
         note.Text = Loc.T("analyticsDetail.movesNote");
     }
 
-    private int TileHeight => Math.Max(92, Font.Height * 5);
-
-    private int TileColumns() => Math.Max(1, (canvas.ClientSize.Width - 12) / 190);
+    private int TileHeight => Math.Max(126 * DeviceDpi / 96, Font.Height * 7);
+    private int TileColumns() => Math.Max(1, (canvas.ClientSize.Width - 16) / Math.Max(215 * DeviceDpi / 96, 1));
     private int TileRows() => (tiles.Count + TileColumns() - 1) / TileColumns();
+    private Rectangle TileBounds(int index)
+    {
+        var columns = TileColumns();
+        var width = Math.Max(1, (canvas.ClientSize.Width - 16) / columns);
+        var col = index % columns;
+        if (Loc.IsRtl) col = columns - 1 - col;
+        return new Rectangle(8 + col * width, 8 + index / columns * TileHeight, Math.Max(1, width - 8), TileHeight - 8);
+    }
+
+    private void RefreshMarketPresentation()
+    {
+        if (IsDisposed || Disposing || !Visible || drawing != View.Heatmap) return;
+        if (InvokeRequired) { if (IsHandleCreated) BeginInvoke(new Action(RefreshMarketPresentation)); return; }
+        Reload();
+    }
 
     private void PaintTiles(object? sender, PaintEventArgs e)
     {
@@ -344,23 +402,35 @@ public sealed class AnalyticsForm : Form
         if (drawing == View.Trend) { PaintTrend(g); return; }
         if (drawing == View.Indicators) { PaintIndicators(g); return; }
         g.TranslateTransform(0, canvas.AutoScrollPosition.Y);
-        var columns = TileColumns();
-        var width = (canvas.ClientSize.Width - 12) / columns;
         using var bold = new Font(Font, FontStyle.Bold);
+        var hc = SystemInformation.HighContrast;
+        var selected = lines.SelectedIndices.Count == 1 ? lines.SelectedIndices[0] : -1;
         for (var i = 0; i < tiles.Count; i++)
         {
-            var r = new Rectangle(8 + i % columns * width, 8 + i / columns * TileHeight, width - 8, TileHeight - 8);
-            var (title, detail, value) = tiles[i];
-            // green up, red down, grey unknown; the strength follows the size of the move, and the text is always there (not colour alone)
-            var strength = value is { } v ? Math.Min(1.0, Math.Abs(v) / 5.0) : 0;
-            var back = value is null ? Theme.Background
-                : Blend(Theme.Background, value >= 0 ? Color.SeaGreen : Color.Firebrick, 0.2 + 0.6 * strength);
-            if (SystemInformation.HighContrast) back = SystemColors.Window;
+            var r = TileBounds(i);
+            if (r.Width < 30 || r.Height < 30) continue;
+            var tile = tiles[i];
+            var strength = tile.Value is { } v ? Math.Min(1.0, Math.Abs(v) / 5.0) : 0;
+            var signal = tile.Value is null || tile.Value == 0 ? Theme.Border : tile.Value > 0 ? Color.SeaGreen : Color.Firebrick;
+            var back = hc ? SystemColors.Window : tile.Value is null || tile.Value == 0
+                ? Theme.Surface : Blend(Theme.Surface, signal, 0.13 + 0.43 * strength);
             using var brush = new SolidBrush(back);
+            using var outline = new Pen(hc ? SystemColors.WindowText : i == selected ? Theme.Accent : Theme.Border, i == selected ? 2 : 1);
+            using var stripe = new SolidBrush(hc ? SystemColors.WindowText : signal);
             g.FillRectangle(brush, r);
-            var text = SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Text;
-            TextRenderer.DrawText(g, title, bold, new Rectangle(r.X + 6, r.Y + 4, r.Width - 12, r.Height - 28), text, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform);
-            TextRenderer.DrawText(g, detail, Font, new Rectangle(r.X + 6, r.Bottom - 22, r.Width - 12, 18), text, TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform);
+            g.DrawRectangle(outline, r.X, r.Y, r.Width - 1, r.Height - 1);
+            g.FillRectangle(stripe, r.X + 1, r.Y + 1, 4, r.Height - 2);
+            var text = hc ? SystemColors.WindowText : GalleryColorContrast.Readable(Theme.Text, back);
+            var rtl = Loc.IsRtl ? TextFormatFlags.RightToLeft | TextFormatFlags.Right : TextFormatFlags.Left;
+            var flags = rtl | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsTranslateTransform;
+            int footerH = Math.Max(32, Font.Height * 2 + 5);
+            int detailH = Math.Max(23, Font.Height + 7);
+            TextRenderer.DrawText(g, tile.Title, bold, new Rectangle(r.X + 12, r.Y + 7, r.Width - 22,
+                Math.Max(12, r.Height - footerH - detailH - 12)), text, flags | TextFormatFlags.WordBreak);
+            TextRenderer.DrawText(g, tile.Detail, bold, new Rectangle(r.X + 12, r.Bottom - footerH - detailH, r.Width - 22, detailH),
+                text, flags | TextFormatFlags.SingleLine);
+            TextRenderer.DrawText(g, tile.Foot, Font, new Rectangle(r.X + 12, r.Bottom - footerH, r.Width - 22, footerH - 4),
+                text, flags | TextFormatFlags.WordBreak);
         }
     }
 
@@ -581,7 +651,7 @@ public sealed class AnalyticsForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; }
+        if (disposing) { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; host.QuotesUpdated -= RefreshMarketPresentation; }
         base.Dispose(disposing);
     }
 

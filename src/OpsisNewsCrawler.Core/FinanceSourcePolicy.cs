@@ -16,8 +16,9 @@ public static class FinanceSourcePolicy
     // after a successful response. Retain the last known quote on failure.
     internal static bool TryReserveQuote(
         System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote? Quote, DateTimeOffset At)> cache,
-        string code, DateTimeOffset now)
+        string code, DateTimeOffset now, TimeSpan? minimumInterval = null)
     {
+        var interval = minimumInterval ?? MinimumQuoteInterval;
         while (true)
         {
             if (!cache.TryGetValue(code, out var previous))
@@ -25,7 +26,7 @@ public static class FinanceSourcePolicy
                 if (cache.TryAdd(code, (null, now))) return true;
                 continue;
             }
-            if (!MayPoll(true, false, now, previous.At)) return false;
+            if (now - previous.At < interval) return false;
             if (cache.TryUpdate(code, (previous.Quote, now), previous)) return true;
         }
     }

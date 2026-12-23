@@ -587,7 +587,7 @@ public sealed class GoldApiMetalsProvider : IQuoteProvider
 public sealed class FredEnergyProvider : IQuoteProvider
 {
     private readonly HttpClient http = QuoteHttp.Create();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote Quote, DateTimeOffset At)> fredCache = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote? Quote, DateTimeOffset At)> fredCache = new(StringComparer.Ordinal);
 
     // Keep the existing constructor signature for source compatibility.
     public FredEnergyProvider(QuoteStore? store = null) { }
@@ -655,7 +655,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
                 decimal? change = snap.PreviousClose is > 0 ? Math.Round((snap.Price - snap.PreviousClose.Value) / snap.PreviousClose.Value * 100, 2) : null;
                 if (snap.At > DateTimeOffset.UtcNow.AddMinutes(5)) continue;
                 var quote = new MarketQuote(YahooSymbols[inst.Code], inst.NameEn, snap.Price, change, snap.At, Delayed: true)
-                    { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.FuturesReference };
+                    { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.FuturesReference, ObservationProvider = "Yahoo Finance" };
                 yahooCache[inst.Code] = (quote, DateTimeOffset.UtcNow);
                 result[inst.Code] = quote;
             }
@@ -675,8 +675,12 @@ public sealed class FredEnergyProvider : IQuoteProvider
         var todo = new List<QuoteInstrument>();
         foreach (var inst in wanted)
         {
-            if (fredCache.TryGetValue(inst.Code, out var cached) && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromHours(1)) result[inst.Code] = cached.Quote;
-            else todo.Add(inst);
+            // Reserve before I/O, including failed attempts. An empty result
+            // from either public endpoint must not lead to repeated bursts.
+            if (FinanceSourcePolicy.TryReserveQuote(fredCache, inst.Code, DateTimeOffset.UtcNow, TimeSpan.FromHours(1)))
+                todo.Add(inst);
+            else if (fredCache.TryGetValue(inst.Code, out var cached) && cached.Quote is { } known)
+                result[inst.Code] = known;
         }
         if (todo.Count == 0) return result;
 
@@ -687,11 +691,19 @@ public sealed class FredEnergyProvider : IQuoteProvider
             var code = todo[k].Code;
             if (fetched[k] is { } quote)
             {
-                var newest = fredCache.TryGetValue(code, out var previous) ? NewestDaily(quote, previous.Quote)! : quote;
+                var previous = fredCache.TryGetValue(code, out var cached) ? cached.Quote : null;
+                // An older reply is not a new successful observation of the last known price.
+                var newest = previous is not null && previous.AsOf > quote.AsOf
+                    ? previous with { ProviderRetained = true } : quote with { ProviderRetained = false };
                 fredCache[code] = (newest, DateTimeOffset.UtcNow);
                 result[code] = newest;
             }
-            else if (fredCache.TryGetValue(code, out var old)) result[code] = old.Quote; // keep the last known value when the request failed
+            else if (fredCache.TryGetValue(code, out var old) && old.Quote is { } known)
+            {
+                var retained = known with { ProviderRetained = true };
+                fredCache[code] = (retained, old.At);
+                result[code] = retained;
+            }
         }
         return result;
     }
@@ -712,7 +724,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
             var last = points[^1];
             decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;
             var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true)
-                { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.Spot };
+                { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.Spot, ObservationProvider = "FRED" };
             // A successful HTTP/CSV result is not proof of freshness. Consult the existing alternative, at the same hourly cadence.
             if (!NeedsDailyAlternative(fred, DateTimeOffset.UtcNow)) return fred;
             var eia = await FetchEia(inst, ct).ConfigureAwait(false);
@@ -920,6 +932,10 @@ public sealed class QuoteService
     /// <summary>The prices of the last run with their instruments (for price alerts).</summary>
     public IReadOnlyList<(QuoteInstrument Instrument, MarketQuote Quote)> LastQuotes { get; private set; } = Array.Empty<(QuoteInstrument, MarketQuote)>();
 
+    /// <summary>All enabled rows from the same existing fetch, including unavailable and retained observations.
+    /// Strictly display-only; LastQuotes/LatestByKey remain the actionable snapshot.</summary>
+    public IReadOnlyList<MarketDisplayQuote> LastDisplayQuotes { get; private set; } = Array.Empty<MarketDisplayQuote>();
+
     /// <summary>Sources that gave no price in the last run although prices were wanted (for the message on the bar and the log).</summary>
     public IReadOnlyList<QuoteSource> LastFailed { get; private set; } = Array.Empty<QuoteSource>();
 
@@ -1035,10 +1051,10 @@ public sealed class QuoteService
                     var oldDaily = source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(next, now);
                     var oldSpot = (source is QuoteSource.Metals or QuoteSource.Crypto) &&
                         now - next.AsOf > TimeSpan.FromMinutes(30);
-                    if (!oldDaily && !oldSpot) observed[key] = next;
+                    if (!oldDaily && !oldSpot && !next.ProviderRetained) observed[key] = next;
                     else if (enabled.Any(i => KeyOf(i) == key))
                         stale[source] = stale.TryGetValue(source, out var at) && at < next.AsOf ? at : next.AsOf;
-                    displayed[key] = (next, false);
+                    displayed[key] = (next, next.ProviderRetained);
                     accepted.Add(next);
                     merged.Add(next);
                 }
@@ -1068,6 +1084,16 @@ public sealed class QuoteService
         LastQuotes = enabled.Where(i => observed.ContainsKey(KeyOf(i)))
             .Select(i => (i, observed[KeyOf(i)])).ToArray();
         LatestByKey = observed;
+        var presentation = new List<MarketDisplayQuote>();
+        foreach (var inst in enabled)
+        {
+            var key = KeyOf(inst);
+            var hasSpot = displayed.TryGetValue(key, out var spot);
+            presentation.Add(new MarketDisplayQuote(inst, hasSpot ? spot.Quote : null, hasSpot && spot.Cached));
+            if (futuresReferences.TryGetValue(key, out var reference) && (!hasSpot || reference.AsOf > spot.Quote.AsOf))
+                presentation.Add(new MarketDisplayQuote(inst, reference, false));
+        }
+        LastDisplayQuotes = presentation.ToArray();
         return Build();
     }
 
@@ -1103,8 +1129,10 @@ public sealed class QuoteService
         // The 15-minute delay of the free Athens data is explained in the settings (Information), not on every price of the bar.
         if (q.Basis == MarketPriceBasis.FuturesReference)
             text += " · " + q.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
-        else if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, now))
-            text += "  · ⚠ " + Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy"));
+        else if (inst.Source == QuoteSource.Energy)
+            text += (FredEnergyProvider.NeedsDailyAlternative(q, now) || q.ProviderRetained ? "  · ⚠ " : "  · ") +
+                Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy")) +
+                (q.ObservationProvider is "FRED" or "EIA" ? " · " + q.ObservationProvider : " · EIA / FRED");
         else if (inst.Source is QuoteSource.Yahoo or QuoteSource.Metals or QuoteSource.Crypto)
             text += ((inst.Source is QuoteSource.Metals or QuoteSource.Crypto) && now - q.AsOf > TimeSpan.FromMinutes(30)
                 ? "  · ⚠ " : "  · ") + q.AsOf.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);

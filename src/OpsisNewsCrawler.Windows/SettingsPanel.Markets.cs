@@ -170,6 +170,16 @@ public sealed partial class SettingsPanel
         var health = new FlatCard(Loc.T("pk.price.source.status"));
         sourceStatus = new Label { AutoSize = true, Tag = "muted", MaximumSize = new Size(680, 0) };
         health.Controls.Add(sourceStatus);
+        // Link-only to the official publication. It may show more recent
+        // third-party observations which are not licensed as our data feed.
+        var officialEnergy = new FlatButton { Text = Loc.T("card.energy") + " · EIA" };
+        officialEnergy.AccessibleName = officialEnergy.Text;
+        officialEnergy.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(EiaDaily.PublicDailyReference) { UseShellExecute = true }); }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        };
+        health.Controls.Add(officialEnergy);
         flow.Controls.Add(health);
         sourceTimer.Tick -= UpdateSourceStatus;
         sourceTimer.Tick += UpdateSourceStatus;
@@ -246,7 +256,7 @@ public sealed partial class SettingsPanel
         QuoteSource.Metals => Loc.T("pk.metals.gold.api.com"),
         QuoteSource.Crypto => Loc.T("pk.crypto.gold.api.com"),
         QuoteSource.Currency => Loc.T("pk.currencies.ecb.once.a"),
-        QuoteSource.Energy => Loc.T("pk.energy.pyth.fred.fallback"),
+        QuoteSource.Energy => "EIA / FRED · " + Loc.T("q.daily", ""),
         QuoteSource.Yahoo => "Yahoo Finance",
         _ => source.ToString()
     };
