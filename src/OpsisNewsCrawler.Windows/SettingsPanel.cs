@@ -2207,7 +2207,8 @@ public sealed partial class SettingsPanel : UserControl
         foreach (var property in typeof(AppConfig).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
         {
             if (!property.CanRead || property.SetMethod is null || !property.SetMethod.IsPublic || property.GetIndexParameters().Length != 0) continue;
-            if (AppConfig.IsLocalAiSetting(property.Name) || property.Name == nameof(AppConfig.BarsEnabled)) continue;
+            if (AppConfig.IsLocalAiSetting(property.Name) || property.Name == nameof(AppConfig.BarsEnabled) ||
+                property.Name == nameof(AppConfig.StandaloneWidgetPlacements)) continue;
             property.SetValue(host.Config, property.GetValue(imported));
         }
         // Hide before applying other settings; show only after configuring the new layout.

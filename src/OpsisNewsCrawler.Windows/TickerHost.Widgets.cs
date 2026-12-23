@@ -28,6 +28,18 @@ public sealed partial class TickerHost
             AutoScaleMode = AutoScaleMode.Dpi, ShowInTaskbar = true
         };
         form.Controls.Add(panel);
+        // Existing standalone utility only: no automatic open, extra renderer,
+        // host placement write, or new settings store.
+        var screens = Screen.AllScreens.OrderByDescending(s => s.Primary).Select(s => s.WorkingArea).ToArray();
+        Config.StandaloneWidgetPlacements.TryGetValue(kind, out var saved);
+        if (screens.Length > 0)
+        {
+            var bounds = WidgetWindowPlacement.Resolve(saved, screens, form.Size);
+            form.StartPosition = FormStartPosition.Manual;
+            form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, bounds.Width),
+                Math.Min(form.MinimumSize.Height, bounds.Height));
+            form.Bounds = bounds;
+        }
         void Localize()
         {
             if (form.IsDisposed || form.Disposing) return;
@@ -45,6 +57,10 @@ public sealed partial class TickerHost
         Localize();
         Loc.Changed += Localize;
         form.Resize += (_, _) => panel.Visible = form.WindowState != FormWindowState.Minimized;
+        form.FormClosing += (_, e) =>
+        {
+            if (!e.Cancel && RememberStandaloneWidget(kind, form)) SaveConfig();
+        };
         form.Disposed += (_, _) =>
         {
             Loc.Changed -= Localize;
@@ -56,9 +72,27 @@ public sealed partial class TickerHost
         catch { form.Dispose(); throw; }
     }
 
+    private bool RememberStandaloneWidget(string kind, Form form)
+    {
+        if (HostedByOpsis || form.IsDisposed || !form.IsHandleCreated) return false;
+        var normal = form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds;
+        var placement = WidgetWindowPlacement.Capture(normal);
+        if (placement is null) return false;
+        if (Config.StandaloneWidgetPlacements.TryGetValue(kind, out var previous) && previous == placement)
+            return false;
+        Config.StandaloneWidgetPlacements[kind] = placement;
+        return true;
+    }
+
     private void CloseStandaloneWidgets()
     {
-        foreach (var form in standaloneWidgets.Values.ToArray()) form.Dispose();
+        bool changed = false;
+        foreach (var pair in standaloneWidgets.ToArray())
+        {
+            changed |= RememberStandaloneWidget(pair.Key, pair.Value);
+            pair.Value.Dispose();
+        }
         standaloneWidgets.Clear();
+        if (changed) SaveConfig(); // one existing atomic settings write at shutdown, not per resize tick
     }
 }

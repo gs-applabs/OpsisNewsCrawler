@@ -108,12 +108,22 @@ public sealed class RuntimeDemandTests
                 Assert.True(window.Visible);
                 Assert.Contains("news", host.ActiveRefreshServices);
                 Assert.Null(host.ShowStandaloneWidget("invalid"));
+                var work = Screen.FromControl(window).WorkingArea;
+                var width = Math.Min(380, work.Width);
+                var height = Math.Min(300, work.Height);
+                window.Bounds = new Rectangle(work.Left + Math.Min(30, work.Width-width),
+                    work.Top + Math.Min(30, work.Height-height), width, height);
+                Application.DoEvents();
+                var savedBounds = window.Bounds;
                 window.Close();
                 Application.DoEvents();
                 Assert.Empty(host.ActiveRefreshServices);
                 var reopened = host.ShowStandaloneWidget("news");
                 Assert.NotNull(reopened);
                 Assert.NotSame(window, reopened);
+                Assert.Equal(savedBounds, reopened!.Bounds);
+                Assert.Equal(WidgetWindowPlacement.Capture(savedBounds),
+                    AppConfig.ReadForImport(path).StandaloneWidgetPlacements["news"]);
                 host.Stop();
                 Assert.True(reopened!.IsDisposed);
                 Assert.Empty(host.ActiveRefreshServices);

@@ -82,6 +82,9 @@ public sealed class AppConfig
     /// No new plugin contract, background process, or wallpaper/DeskStrip surface.</summary>
     public Dictionary<string, WidgetStudioProfile> WidgetProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Local standalone window bounds only. The Spectrum host retains its own widget placement.</summary>
+    public Dictionary<string, WidgetWindowPlacement> StandaloneWidgetPlacements { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Discard dated RSS items older than this many hours. Undated items are retained.</summary>
     public int NewsMaxAgeHours { get; set; } = 168;
 
@@ -601,6 +604,7 @@ public sealed class AppConfig
     public void WritePortableSettings(string path)
     {
         var node = JsonSerializer.SerializeToNode(this, JsonOptions)!.AsObject();
+        node.Remove(nameof(StandaloneWidgetPlacements)); // machine-local monitor geometry, not portable preferences
         node.Remove(nameof(AiKeyProtected));
         node.Remove(nameof(KombosTokenProtected));
         node.Remove(nameof(AiModel));
@@ -758,6 +762,7 @@ public sealed class AppConfig
         WeatherFields = (WeatherFields ?? new()).Select(f => (f ?? "").Trim().ToLowerInvariant())
             .Where(f => f is "wind" or "humidity" or "feels" or "rain" or "cloud" or "pressure" or "gusts").Distinct().ToList();
         WidgetProfiles = WidgetStudio.CleanAll(WidgetProfiles);
+        StandaloneWidgetPlacements = WidgetWindowPlacement.CleanAll(StandaloneWidgetPlacements);
         if (WidgetProfiles.TryGetValue("news", out var newsWidget) &&
             newsWidget.NewsCategoryId.Length > 0 && FindCategory(newsWidget.NewsCategoryId) is null)
             newsWidget.NewsCategoryId = ""; // deleted RSS category, revert to active
