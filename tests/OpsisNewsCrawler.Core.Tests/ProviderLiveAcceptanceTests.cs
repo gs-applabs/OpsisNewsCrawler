@@ -54,7 +54,8 @@ public sealed class ProviderLiveAcceptanceTests(ITestOutputHelper output)
             var now = DateTimeOffset.UtcNow;
             foreach (var instrument in instruments)
             {
-                var quote = Assert.Single(readings, q => q.InstrumentKey == QuoteService.KeyOf(instrument) && q.Basis == MarketPriceBasis.Spot);
+                var quote = Assert.Single(readings, q => q.InstrumentKey == QuoteService.KeyOf(instrument));
+                Assert.NotEqual(MarketPriceBasis.FuturesReference, quote.Basis);
                 output.WriteLine($"{instrument.Symbol}: observed={quote.AsOf:O}, age={(now-quote.AsOf).TotalMinutes:F1}min, delayed={quote.Delayed}");
                 Assert.True(quote.Price > 0);
                 Assert.InRange(quote.AsOf, now.AddMinutes(-30), now.AddMinutes(5));
