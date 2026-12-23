@@ -2,7 +2,7 @@ name: R5 live provider acceptance
 on:
   workflow_dispatch:
   push:
-    branches: ['roadmap/r41-5-visual-motion', 'staged/r5-pass33-provider-repair']
+    branches: ['roadmap/r41-5-visual-motion', 'staged/r5-pass33-provider-repair', 'staged/r5-pass56-certification']
     paths:
       - '.github/workflows/r5-live-provider-acceptance.yml'
       - 'src/OpsisNewsCrawler.Core/WeatherAlerts.cs'

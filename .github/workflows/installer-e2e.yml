@@ -11,7 +11,7 @@ on:
     branches: [main, master]
     paths-ignore: ['docs/**', '**/*.md']
   push:
-    branches: [main, master, 'test/r3-installed-crawler-restart', 'integration/r41-unified', 'roadmap/r41-5-visual-motion']
+    branches: [main, master, 'test/r3-installed-crawler-restart', 'integration/r41-unified', 'roadmap/r41-5-visual-motion', 'staged/r5-pass56-certification']
     paths-ignore: ['docs/**', '**/*.md']
 
 concurrency:
@@ -44,7 +44,7 @@ jobs:
       - name: Build the setup (tools/release.ps1)
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF -eq 'refs/heads/roadmap/r41-5-visual-motion') {
+          if ($env:GITHUB_REF -in @('refs/heads/roadmap/r41-5-visual-motion','refs/heads/staged/r5-pass56-certification')) {
             ./tools/release.ps1 -RequireR7Intro
           } else {
             ./tools/release.ps1
