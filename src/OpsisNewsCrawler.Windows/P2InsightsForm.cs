@@ -45,6 +45,8 @@ public sealed class P2InsightsForm : Form
     private bool updatingCountries;
     private readonly FlatButton exportCalendar = new();
     private readonly FlatButton evidence = new();
+    private readonly FlatButton mergeStories = new();
+    private readonly FlatButton resetStories = new();
     private readonly FlatButton newTransaction = new();
     private readonly FlatButton openPortfolio = new();
     private readonly FlatButton openAnalysis = new();
@@ -153,6 +155,12 @@ public sealed class P2InsightsForm : Form
         bar.Controls.Add(activityKind);bar.Controls.Add(activityRange);bar.Controls.Add(exportActivity);
         evidence.Text=Loc.T("intelR5.compareSources");
         evidence.Click+=(_,_)=>CompareSelectedStory();
+        mergeStories.Text=Loc.T("storyR5.merge");
+        mergeStories.AccessibleName=mergeStories.Text;
+        mergeStories.Click+=(_,_)=>MergeSelectedStories();
+        resetStories.Text=Loc.T("storyR5.reset");
+        resetStories.AccessibleName=resetStories.Text;
+        resetStories.Click+=(_,_)=>ResetSelectedStories();
         newTransaction.Text=Loc.T("intelR5.addTrade");
         newTransaction.Click+=(_,_)=>AddTransaction();
         openPortfolio.Text=Loc.T("intelR5.portfolio");
@@ -176,7 +184,7 @@ public sealed class P2InsightsForm : Form
         mediaPlaylist.Text="Media Suite · M3U";
         mediaPlaylist.Click+=(_,_)=>ExportMediaPlaylist();
         bar.Controls.Add(exportWeekly);bar.Controls.Add(digestScope);bar.Controls.Add(digestDate);bar.Controls.Add(importCalendar);bar.Controls.Add(exportCalendar);
-        bar.Controls.Add(evidence);bar.Controls.Add(newTransaction);bar.Controls.Add(openPortfolio);bar.Controls.Add(openAnalysis);bar.Controls.Add(mediaPlaylist);
+        bar.Controls.Add(evidence);bar.Controls.Add(mergeStories);bar.Controls.Add(resetStories);bar.Controls.Add(newTransaction);bar.Controls.Add(openPortfolio);bar.Controls.Add(openAnalysis);bar.Controls.Add(mediaPlaylist);
         bar.Height=195;
         details.AccessibleName=Loc.T("intelR5.details");
         Controls.Add(lines);Controls.Add(details);Controls.Add(summary);Controls.Add(bar);
@@ -228,6 +236,8 @@ public sealed class P2InsightsForm : Form
         export.Visible=exportWeekly.Visible=digestScope.Visible=digestDate.Visible=mediaPlaylist.Visible=digestView;
         clusterFilter.Visible=views.SelectedIndex==1;
         evidence.Visible=evidence.Enabled=views.SelectedIndex==1;
+        mergeStories.Visible=resetStories.Visible=views.SelectedIndex==1;
+        lines.MultiSelect=views.SelectedIndex==1;
         storyTimeline.Visible=views.SelectedIndex==1;
         searchBox.Visible=views.SelectedIndex is 1 or 2;
         focusReader.Visible=views.SelectedIndex is 1 or 2;
@@ -240,7 +250,7 @@ public sealed class P2InsightsForm : Form
         switch(views.SelectedIndex)
         {
             case 1:
-                var clusters=StoryExplorer.Cluster(news).AsEnumerable();
+                var clusters=StoryExplorer.Cluster(news,null,host.Config.StoryGroupAssignments).AsEnumerable();
                 clusters=clusterFilter.SelectedIndex switch
                 {
                     1 => clusters.Where(g=>g.PublisherGroups>=2),
@@ -250,7 +260,9 @@ public sealed class P2InsightsForm : Form
                 displayedClusters.AddRange(clusters.Take(150));
                 foreach(var g in displayedClusters)
                     visible.Add((g.Headline,
-                        Loc.T("intelDetail.reports",g.Reports.Count,g.PublisherGroups,$"{g.LastUpdate:dd/MM HH:mm}")+StoryNotes(g),g.Key));
+                        Loc.T("intelDetail.reports",g.Reports.Count,g.PublisherGroups,
+                            g.LastUpdate==DateTimeOffset.MinValue?"—":$"{g.LastUpdate:dd/MM HH:mm}")+StoryNotes(g)
+                            +(g.ManualGroupId is not null?" · "+Loc.T("storyR5.manual"):""),g.Key));
                 break;
             case 2:
                 foreach(var e in EmergingTopics.Find(host.RecentNews,DateTimeOffset.Now))
@@ -336,6 +348,8 @@ public sealed class P2InsightsForm : Form
     private void ShowSelectionDetails()
     {
         var index=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        mergeStories.Enabled=displayedView==1 && lines.SelectedIndices.Count>=2;
+        resetStories.Enabled=displayedView==1 && SelectedStoryGroups().Any(g=>g.ManualGroupId is not null);
         var valid=index>=0 && index<visible.Count;
         relatedCalendarNews.Enabled=displayedView==4 && valid && index<displayedEvents.Count;
         evidence.Enabled=storyTimeline.Enabled=displayedView==1 && valid && index<displayedClusters.Count;
@@ -486,8 +500,54 @@ public sealed class P2InsightsForm : Form
         if(index<0||index>=visible.Count||views.SelectedIndex!=1)return;
         if(index>=displayedClusters.Count)return;
         var cluster=displayedClusters[index];
-        using var form=new P3EvidenceForm(cluster);
-        form.ShowDialog(this);
+        using var form=new P3EvidenceForm(cluster, selected =>
+        {
+            if(!StoryGrouping.TrySplit(host.Config.StoryGroupAssignments,cluster,selected,out var updated))
+            {
+                MessageBox.Show(this,Loc.T("storyR5.selectSplit"),Text);
+                return false;
+            }
+            return SaveStoryGrouping(updated);
+        });
+        if(form.ShowDialog(this)==DialogResult.OK)Reload();
+    }
+
+    private StoryCluster[] SelectedStoryGroups() =>
+        lines.SelectedIndices.Cast<int>().Where(i=>i>=0 && i<displayedClusters.Count)
+            .Select(i=>displayedClusters[i]).ToArray();
+
+    private bool SaveStoryGrouping(Dictionary<string,string> updated)
+    {
+        var previous=host.Config.StoryGroupAssignments;
+        host.Config.StoryGroupAssignments=updated;
+        if(host.TrySaveConfig())return true;
+        host.Config.StoryGroupAssignments=previous;
+        MessageBox.Show(this,Loc.T("storyR5.saveFailed"),Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        return false;
+    }
+
+    private void MergeSelectedStories()
+    {
+        if(views.SelectedIndex!=1)return;
+        var selected=SelectedStoryGroups();
+        if(selected.Length<2){summary.Text=Loc.T("storyR5.selectMerge");return;}
+        if(MessageBox.Show(this,Loc.T("storyR5.confirmMerge"),Text,MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(!StoryGrouping.TryMerge(host.Config.StoryGroupAssignments,selected,out var updated))
+        {
+            summary.Text=Loc.T("storyR5.limit");return;
+        }
+        if(SaveStoryGrouping(updated))Reload();
+    }
+
+    private void ResetSelectedStories()
+    {
+        if(views.SelectedIndex!=1)return;
+        var selected=SelectedStoryGroups().Where(g=>g.ManualGroupId is not null).ToArray();
+        if(selected.Length==0)return;
+        if(MessageBox.Show(this,Loc.T("storyR5.confirmReset"),Text,MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(SaveStoryGrouping(StoryGrouping.Reset(host.Config.StoryGroupAssignments,selected)))Reload();
     }
 
     private void AddTransaction()

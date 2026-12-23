@@ -169,6 +169,19 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void StoryGroupingControlsExistInAllLanguages()
+    {
+        var required=Load("en").Keys.Where(k=>k.StartsWith("storyR5.",StringComparison.Ordinal)).ToArray();
+        Assert.Equal(16,required.Length);
+        foreach(var language in Codes)
+        {
+            var values=Load(language);
+            Assert.All(required,key=>Assert.False(string.IsNullOrWhiteSpace(values[key]),language+":"+key));
+            Assert.Contains("{0}",values["storyR5.evidenceCaution"]);
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]

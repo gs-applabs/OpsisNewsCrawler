@@ -121,6 +121,8 @@ public sealed class AppConfig
     public List<EconomicEvent> EconomicEvents { get; set; } = new();
     /// <summary>Saved local topic watchlists. No remote profiling.</summary>
     public List<TopicWatch> TopicWatches { get; set; } = new();
+    /// <summary>Local editorial grouping: hashed report identity to explicit group ID.</summary>
+    public Dictionary<string, string> StoryGroupAssignments { get; set; } = new();
     /// <summary>N39: keep a local archive of headlines for offline search (off unless the user turns it on).</summary>
     public bool ArchiveNews { get; set; }
     /// <summary>Opt-in local bounded suite event history; independent of headline archive.</summary>
@@ -706,6 +708,7 @@ public sealed class AppConfig
             .Select(x => { x.Name=x.Name.Trim()[..Math.Min(80,x.Name.Trim().Length)]; x.Terms=(x.Terms ?? new()).Where(t=>t is not null && t.Trim().Length>=3).Select(t=>t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList(); x.Region=(x.Region??"").Trim(); return x; })
             .Take(50).ToList();
         TopicWatch.EnsureStableIds(TopicWatches);
+        StoryGroupAssignments = StoryGrouping.Normalize(StoryGroupAssignments);
         EconomicEvents = EconomicCalendar.Merge(Array.Empty<EconomicEvent>(), EconomicEvents ?? new());
         PortfolioTransactions = (PortfolioTransactions ?? new()).Where(x => x is not null &&
             !string.IsNullOrWhiteSpace(x.InstrumentKey) && x.Units > 0 && x.Fees >= 0 && x.UnitPrice >= 0)

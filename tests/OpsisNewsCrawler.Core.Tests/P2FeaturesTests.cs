@@ -22,6 +22,61 @@ public sealed class P2FeaturesTests
         Assert.Equal(2,g.Count); Assert.Equal(2,g[0].Reports.Count);
         Assert.Equal(2,g[0].PublisherGroups);
     }
+    [Fact] public void ManualStorySplitMergeAndResetPersistWithoutChangingNews()
+    {
+        var items = new[] {
+            new NewsItem("Markets in Europe rebound after Thursday session","https://example.org/a","A",Day),
+            new NewsItem("Markets in Europe rebound after Thursday session","https://example.net/b","B",Day.AddMinutes(-5)),
+            new NewsItem("A distinct event across the ocean","https://example.com/c","C",Day.AddMinutes(-10))
+        };
+        var original=StoryExplorer.Cluster(items);
+        var pair=Assert.Single(original.Where(g=>g.Reports.Count==2));
+        var empty=new Dictionary<string,string>();
+        Assert.False(StoryGrouping.TrySplit(empty,pair,pair.Reports,out _));
+        Assert.True(StoryGrouping.TrySplit(empty,pair,new[]{items[1]},out var split));
+        var separated=StoryExplorer.Cluster(items,null,split);
+        Assert.Equal(3,separated.Count);
+        Assert.Equal(2,separated.Count(g=>g.ManualGroupId is not null));
+        var selected=separated.Where(g=>g.Reports.Contains(items[1])||g.Reports.Contains(items[2])).ToArray();
+        Assert.True(StoryGrouping.TryMerge(split,selected,out var merged));
+        var joined=StoryExplorer.Cluster(items,null,merged);
+        Assert.Equal(2,joined.Count);
+        var manual=Assert.Single(joined.Where(g=>g.Reports.Count==2));
+        Assert.Contains(items[1],manual.Reports);
+        Assert.Contains(items[2],manual.Reports);
+        // A partial search result must not orphan unseen reports when a manual group is merged.
+        var filtered=StoryExplorer.Cluster(new[]{items[0],items[1]},null,merged);
+        Assert.True(StoryGrouping.TryMerge(merged,filtered,out var all));
+        var whole=Assert.Single(StoryExplorer.Cluster(items,null,all));
+        Assert.Equal(3,whole.Reports.Count);
+        var dir=Path.Combine(Path.GetTempPath(),"story-group-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path=Path.Combine(dir,"config.json");
+            var config=new AppConfig {StoryGroupAssignments=all};
+            Assert.True(config.TrySave(path));
+            var restored=AppConfig.ReadForImport(path).StoryGroupAssignments;
+            Assert.Equal(3,restored.Count);
+            var reloaded=Assert.Single(StoryExplorer.Cluster(items,null,restored));
+            Assert.Equal(whole.ManualGroupId,reloaded.ManualGroupId);
+            Assert.Empty(StoryGrouping.Reset(restored,new[]{reloaded}));
+            Assert.Equal(2,StoryExplorer.Cluster(items).Count);
+        }
+        finally {Directory.Delete(dir,true);}
+    }
+
+    [Fact] public void UndatedReportsStaySeparateAndUrlPathCaseIsNotFolded()
+    {
+        var a=new NewsItem("Markets in Europe rebound after Thursday session","https://example.org/News","A",DateTimeOffset.MinValue);
+        var b=a with {Url="https://example.org/news"};
+        Assert.NotEqual(StoryGrouping.ReportId(a),StoryGrouping.ReportId(b));
+        Assert.Equal(StoryGrouping.ReportId(a),StoryGrouping.ReportId(a with {Url="https://EXAMPLE.org/News#section"}));
+        Assert.Equal(2,StoryExplorer.Cluster(new[]{a,b}).Count);
+        Assert.Single(StoryExplorer.Cluster(new[]{a,a}));
+        Assert.Empty(StoryGrouping.Normalize(new Dictionary<string,string>{{"invalid","invalid"}}));
+    }
+
     [Fact] public void DigestEncodesHtmlAndNeverIncludesJavascriptUrls()
     {
         var news = new NewsItem("<script>alert(1)</script>","javascript:alert(2)","A",Day,"<img src=x>");
