@@ -19,7 +19,7 @@ public sealed class ProviderLiveAcceptanceTests(ITestOutputHelper output)
         var now = DateTimeOffset.UtcNow;
         foreach (var city in cities)
         {
-            var reading = Assert.Single(readings.Where(r => r.CityId == city));
+            var reading = Assert.Single(readings, r => r.CityId == city);
             output.WriteLine($"{city}: source={reading.Source}, observed={reading.At:O}, age={(now-reading.At).TotalMinutes:F1}min");
             Assert.True(HostWeatherFreshness.IsCurrent(reading, now), $"{city}: stale or invalid observation");
         }
@@ -54,7 +54,7 @@ public sealed class ProviderLiveAcceptanceTests(ITestOutputHelper output)
             var now = DateTimeOffset.UtcNow;
             foreach (var instrument in instruments)
             {
-                var quote = Assert.Single(readings.Where(q => q.InstrumentKey == QuoteService.KeyOf(instrument)));
+                var quote = Assert.Single(readings, q => q.InstrumentKey == QuoteService.KeyOf(instrument) && q.Basis == MarketPriceBasis.Spot);
                 output.WriteLine($"{instrument.Symbol}: observed={quote.AsOf:O}, age={(now-quote.AsOf).TotalMinutes:F1}min, delayed={quote.Delayed}");
                 Assert.True(quote.Price > 0);
                 Assert.InRange(quote.AsOf, now.AddMinutes(-30), now.AddMinutes(5));
@@ -66,24 +66,72 @@ public sealed class ProviderLiveAcceptanceTests(ITestOutputHelper output)
         finally { Directory.Delete(dir, true); }
     }
 
-    [Fact]
-    public async Task DailyEnergyReportsRealDatedSpotObservations()
+    [Theory]
+    [InlineData("DCOILBRENTEU")]
+    [InlineData("DCOILWTICO")]
+    [InlineData("DHHNGSP")]
+    public async Task DailyEnergyReportsRealDatedSpotObservations(string code)
     {
         if (!Enabled) return;
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(100));
-        var instruments = QuoteInstrument.Defaults().Where(i => i.Source == QuoteSource.Energy && i.Enabled).ToArray();
-        var readings = await new FredEnergyProvider().FetchAsync(instruments, limit.Token);
+        var instrument = Assert.Single(QuoteInstrument.Defaults(), i => i.Source == QuoteSource.Energy && i.Code == code);
+        var readings = await new FredEnergyProvider().FetchAsync(new[] { instrument }, limit.Token);
         var now = DateTimeOffset.UtcNow;
-        foreach (var instrument in instruments)
+        var quote = Assert.Single(readings, q => q.InstrumentKey == QuoteService.KeyOf(instrument) && q.Basis == MarketPriceBasis.Spot);
+        var stale = FredEnergyProvider.NeedsDailyAlternative(quote, now);
+        output.WriteLine($"{instrument.Symbol}: dated spot={quote.AsOf:O}, age={(now-quote.AsOf).TotalDays:F1}days, stale={stale}");
+        Assert.True(quote.Price > 0);
+        Assert.InRange(quote.AsOf, now.AddDays(-30), now.AddMinutes(5));
+        var item = QuoteService.ToItem(instrument, quote, false);
+        Assert.Equal(quote.AsOf, item.PublishedAt);
+        if (stale) Assert.Contains("⚠", item.Title);
+        Assert.False(stale, $"{instrument.Symbol}: provider observation is stale under production policy; daily spot is not live intraday.");
+    }
+
+    // Discovery only: the exact JSON link published by the newer official EIA WTI
+    // history page. No assumption about schema, no production admission, no API key.
+    [Fact]
+    public async Task EiaPublishedWtiJsonDiscovery()
+    {
+        if (!Enabled) return;
+        const string url = "https://www.eia.gov/petroleum/prices/data/12_series/D/history/PET_PRI_SPT_S1_D/RWTC.json";
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+        output.WriteLine($"EIA JSON discovery: HTTP {(int)response.StatusCode}; media={response.Content.Headers.ContentType?.MediaType}");
+        response.EnsureSuccessStatusCode();
+        using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
+        using var memory = new MemoryStream();
+        var buffer = new byte[8192];
+        int n;
+        while ((n = await stream.ReadAsync(buffer.AsMemory(), limit.Token)) > 0)
         {
-            var quote = Assert.Single(readings.Where(q => q.InstrumentKey == QuoteService.KeyOf(instrument)));
-            var stale = FredEnergyProvider.NeedsDailyAlternative(quote, now);
-            output.WriteLine($"{instrument.Symbol}: dated spot={quote.AsOf:O}, age={(now-quote.AsOf).TotalDays:F1}days, stale={stale}");
-            Assert.True(quote.Price > 0);
-            Assert.Equal(MarketPriceBasis.Spot, quote.Basis);
-            Assert.InRange(quote.AsOf, now.AddDays(-30), now.AddMinutes(5));
-            Assert.Equal(quote.AsOf, QuoteService.ToItem(instrument,quote,false).PublishedAt);
-            Assert.False(stale, $"{instrument.Symbol}: provider observation is stale under production policy; daily spot is not live intraday.");
+            if (memory.Length + n > 4 * 1024 * 1024) throw new InvalidDataException("Discovery payload exceeds 4 MiB");
+            memory.Write(buffer, 0, n);
         }
+        using var doc = System.Text.Json.JsonDocument.Parse(memory.ToArray());
+        var root = doc.RootElement;
+        output.WriteLine($"JSON root: {root.ValueKind}; bytes={memory.Length}");
+        if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            foreach (var property in root.EnumerateObject().Take(12))
+            {
+                var value = property.Value;
+                output.WriteLine($"Property {property.Name}: {value.ValueKind}");
+                if (value.ValueKind == System.Text.Json.JsonValueKind.Array && value.GetArrayLength() > 0)
+                {
+                    var first = value[0].GetRawText();
+                    var last = value[value.GetArrayLength()-1].GetRawText();
+                    output.WriteLine($"Count={value.GetArrayLength()}, first={first[..Math.Min(first.Length, 400)]}, last={last[..Math.Min(last.Length, 400)]}");
+                }
+            }
+        }
+        else if (root.ValueKind == System.Text.Json.JsonValueKind.Array && root.GetArrayLength() > 0)
+        {
+            var first = root[0].GetRawText();
+            var last = root[root.GetArrayLength()-1].GetRawText();
+            output.WriteLine($"Count={root.GetArrayLength()}, first={first[..Math.Min(first.Length, 400)]}, last={last[..Math.Min(last.Length, 400)]}");
+        }
+        Assert.True(root.ValueKind is System.Text.Json.JsonValueKind.Object or System.Text.Json.JsonValueKind.Array);
     }
 }

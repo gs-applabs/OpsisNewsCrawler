@@ -2,7 +2,7 @@ name: R5 live provider acceptance
 on:
   workflow_dispatch:
   push:
-    branches: ['roadmap/r41-5-visual-motion']
+    branches: ['roadmap/r41-5-visual-motion', 'staged/r5-pass33-provider-repair']
     paths:
       - '.github/workflows/r5-live-provider-acceptance.yml'
       - 'tests/OpsisNewsCrawler.Core.Tests/ProviderLiveAcceptanceTests.cs'

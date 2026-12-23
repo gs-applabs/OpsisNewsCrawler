@@ -45,4 +45,14 @@ public class EiaTests
     [Fact]
     public void Latest_OnGarbage_IsNull() =>
         Assert.Null(EiaDaily.Latest(new QuoteInstrument(QuoteSource.Energy, "X", "X", "", "X", "$"), "<html>bot check</html>"));
+
+    [Fact]
+    public void FredDailyCsvRejectsFutureInvalidAndConflictingObservations()
+    {
+        const string csv = "observation_date,DCOILBRENTEU\n2026-12-19,80\n2026-12-20,81\n2026-12-20,82\n2026-12-21,.\n2026-12-22,0\n2026-12-23,-1\n2026-12-24,85\n2026-12-19,80\n2026-12-18,79";
+        var points = FredEnergyProvider.ParseDailyCsv(csv, new DateTime(2026,12,23));
+        Assert.Equal(2, points.Count);
+        Assert.Equal(new DateTime(2026,12,19), points[^1].Day);
+        Assert.Equal(80m, points[^1].Value);
+    }
 }

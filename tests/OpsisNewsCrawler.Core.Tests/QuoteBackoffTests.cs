@@ -15,7 +15,7 @@ public sealed class QuoteBackoffTests : IDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class Provider : IQuoteProvider
+    private sealed class Provider(Clock clock) : IQuoteProvider
     {
         public int Calls;
         public bool Works;
@@ -26,7 +26,7 @@ public sealed class QuoteBackoffTests : IDisposable
             Calls++;
             ct.ThrowIfCancellationRequested();
             return Task.FromResult<IReadOnlyList<MarketQuote>>(Works
-                ? instruments.Select(i => new MarketQuote(i.Symbol, i.Symbol, 1m, null, ObservationTime ?? DateTimeOffset.UtcNow)).ToArray()
+                ? instruments.Select(i => new MarketQuote(i.Symbol, i.Symbol, 1m, null, ObservationTime ?? clock.GetUtcNow())).ToArray()
                 : Array.Empty<MarketQuote>());
         }
     }
@@ -41,7 +41,7 @@ public sealed class QuoteBackoffTests : IDisposable
     private (QuoteService Service, Provider Provider, Clock Clock) New()
     {
         var clock = new Clock();
-        var provider = new Provider();
+        var provider = new Provider(clock);
         return (new QuoteService(new QuoteStore(Path.Combine(folder, "q.json")), new[] { provider }, clock), provider, clock);
     }
 

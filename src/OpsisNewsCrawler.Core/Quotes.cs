@@ -702,34 +702,45 @@ public sealed class FredEnergyProvider : IQuoteProvider
         {
             using var limit = QuoteHttp.Limit(ct, 15);
             var csv = await http.GetStringAsync($"https://fred.stlouisfed.org/graph/fredgraph.csv?id={Uri.EscapeDataString(inst.Code)}&cosd={since}", limit.Token).ConfigureAwait(false);
-            var points = new List<(DateTime Day, decimal Value)>();
-            foreach (var line in csv.Split('\n').Skip(1))
-            {
-                var f = line.Trim().Split(',');
-                if (f.Length < 2 || !DateTime.TryParse(f[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)) continue;
-                if (decimal.TryParse(f[1], NumberStyles.Number, CultureInfo.InvariantCulture, out var v)) points.Add((day, v)); // holidays are "."
-            }
+            var points = ParseDailyCsv(csv, DateTime.UtcNow.Date);
             if (points.Count == 0)
             {
                 // FRED answered with something that is not the CSV (a bot-check page): use the EIA history pages instead.
                 if (!fredWarned) { fredWarned = true; Log.Write("FRED did not return a CSV (bot check?): using the EIA daily prices for oil and gas."); }
                 return await FetchEia(inst, ct).ConfigureAwait(false);
             }
-            points = points.Where(x => x.Day.Date <= DateTime.UtcNow.Date).OrderBy(x => x.Day).ToList();
-            if (points.Count == 0) return await FetchEia(inst, ct).ConfigureAwait(false);
             var last = points[^1];
             decimal? change = points.Count > 1 && points[^2].Value > 0 ? Math.Round((last.Value - points[^2].Value) / points[^2].Value * 100, 2) : null;
             var fred = new MarketQuote(inst.Symbol, inst.NameEn, last.Value, change, new DateTimeOffset(last.Day, TimeSpan.Zero), Delayed: true)
                 { InstrumentKey = QuoteService.KeyOf(inst), Basis = MarketPriceBasis.Spot };
             // A successful HTTP/CSV result is not proof of freshness. Consult the existing alternative, at the same hourly cadence.
             if (!NeedsDailyAlternative(fred, DateTimeOffset.UtcNow)) return fred;
-            return NewestDaily(fred, await FetchEia(inst, ct).ConfigureAwait(false));
+            var eia = await FetchEia(inst, ct).ConfigureAwait(false);
+            Log.Write($"Energy {inst.Code}: FRED observation {fred.AsOf:yyyy-MM-dd}, EIA observation {(eia is null ? "unavailable" : eia.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))}.");
+            return NewestDaily(fred, eia);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             if (!ct.IsCancellationRequested) Log.Write($"FRED {inst.Code}: {ex.GetType().Name}: {ex.Message}");
             return ct.IsCancellationRequested ? null : await FetchEia(inst, ct).ConfigureAwait(false);
         }
+    }
+
+    internal static List<(DateTime Day, decimal Value)> ParseDailyCsv(string csv, DateTime through)
+    {
+        var points = new Dictionary<DateTime, decimal>();
+        var conflicts = new HashSet<DateTime>();
+        foreach (var line in csv.Split('\n').Skip(1))
+        {
+            var f = line.Trim().Split(',');
+            if (f.Length != 2 || !DateTime.TryParseExact(f[0].Trim(), "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) || day.Date > through.Date) continue;
+            if (!decimal.TryParse(f[1], NumberStyles.Number, CultureInfo.InvariantCulture, out var value) || value <= 0) continue;
+            if (points.TryGetValue(day, out var prior) && prior != value) conflicts.Add(day);
+            else points[day] = value;
+        }
+        return points.Where(p => !conflicts.Contains(p.Key)).OrderBy(p => p.Key)
+            .Select(p => (p.Key, p.Value)).ToList();
     }
 
     public static bool NeedsDailyAlternative(MarketQuote quote, DateTimeOffset now) =>
