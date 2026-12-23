@@ -66,6 +66,71 @@ public sealed class RuntimeDemandTests
     }
 
     [Fact]
+    public void StandaloneWidgetWindowReusesOnePanelAndSurvivesSettingsNavigation()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-widget-window-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var path = Path.Combine(dir, "config.json");
+                new AppConfig
+                {
+                    BarsEnabled = false, CheckForUpdates = false, HistoryFromYahoo = false,
+                    WeatherInIcon = false, HazardInIcon = false, WeatherAlertsEnabled = false, BreakingEnabled = false
+                }.Save(path);
+                var config = AppConfig.ReadForImport(path);
+                foreach (var category in config.Categories)
+                    foreach (var feed in category.Feeds) feed.Enabled = false;
+                config.Save(path);
+                using var host = new TickerHost(path);
+                host.Start();
+                using var form = new Form { Size = new Size(1100, 800), ShowInTaskbar = false };
+                using var settings = new SettingsPanel(host, showCloseButton: false) { Dock = DockStyle.Fill };
+                form.Controls.Add(settings);
+                form.Show();
+                Assert.True(settings.SelectPage("widgets"));
+                Application.DoEvents();
+                var open = Assert.Single(settings.Controls.Find("widget-window-open", true));
+                typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(open, new object[] { EventArgs.Empty });
+                Application.DoEvents();
+                var window = Assert.Single(Application.OpenForms.Cast<Form>().Where(f => f.Name == "crawler-widget-news"));
+                Assert.Same(window, host.ShowStandaloneWidget("news"));
+                Assert.IsType<CrawlerWidgetPanel>(Assert.Single(window.Controls.Cast<Control>()));
+                Assert.Contains("news", host.ActiveRefreshServices);
+                Assert.False(host.Window.Visible);
+                Assert.True(settings.SelectPage("general"));
+                form.Close();
+                Application.DoEvents();
+                Assert.True(window.Visible);
+                Assert.Contains("news", host.ActiveRefreshServices);
+                Assert.Null(host.ShowStandaloneWidget("invalid"));
+                window.Close();
+                Application.DoEvents();
+                Assert.Empty(host.ActiveRefreshServices);
+                var reopened = host.ShowStandaloneWidget("news");
+                Assert.NotNull(reopened);
+                Assert.NotSame(window, reopened);
+                host.Stop();
+                Assert.True(reopened!.IsDisposed);
+                Assert.Empty(host.ActiveRefreshServices);
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try
+        {
+            Assert.True(thread.Join(60000), "Standalone widget test timed out");
+            if (error is not null) throw new Exception("Standalone widget regression", error);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void ImportedBarVisibilityChangesRealWindowsWithoutStoppingWidgetDemand()
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-import-" + Guid.NewGuid().ToString("N"));

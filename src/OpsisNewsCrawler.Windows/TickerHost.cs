@@ -1041,6 +1041,7 @@ public sealed partial class TickerHost : IDisposable
         // A stopped host can still have windows opened through settings.
         // Cleanup is idempotent and must close those as well.
         started = false;
+        CloseStandaloneWidgets();
         StopActivityTimeline();
         CancelResumeRefresh();
         CancelHistoryBackfill();
@@ -1786,6 +1787,7 @@ public sealed partial class TickerHost : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        CloseStandaloneWidgets();
         StopActivityTimeline();
         CancelResumeRefresh();
         CancelHistoryBackfill();

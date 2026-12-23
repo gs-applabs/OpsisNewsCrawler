@@ -308,6 +308,14 @@ internal static class Program
         menu.Items.Add(snoozeMenu);
         var menuPortfolio = menu.Items.Add(Loc.T("tray.portfolio"), null, (_, _) => host.ShowPortfolio());
         var menuAnalysis = menu.Items.Add(Loc.T("tray.analysis"), null, (_, _) => host.ShowAnalysis());
+        var widgetMenu = new ToolStripMenuItem(Loc.T("nav.widgetStudio"));
+        foreach (var kind in WidgetStudio.Kinds)
+        {
+            var item = new ToolStripMenuItem(WidgetStudio.Title(kind)) { Tag = kind };
+            item.Click += (_, _) => host.ShowStandaloneWidget(kind);
+            widgetMenu.DropDownItems.Add(item);
+        }
+        menu.Items.Add(widgetMenu);
         var menuSettings = menu.Items.Add(Loc.T("tray.settings"), null, (_, _) => settings.Value.ShowSettings());
         var menuRefresh = menu.Items.Add(Loc.T("tray.refresh"), null, (_, _) => host.Refresh());
         var menuWelcome = menu.Items.Add(Loc.T("tray.welcome"), null, (_, _) => host.ShowWelcome());
@@ -349,6 +357,9 @@ internal static class Program
             menuBars.Text = Loc.T("chk.barsEnabled");
             menuPortfolio.Text = Loc.T("tray.portfolio");
             menuAnalysis.Text = Loc.T("tray.analysis");
+            widgetMenu.Text = Loc.T("nav.widgetStudio");
+            foreach (ToolStripMenuItem item in widgetMenu.DropDownItems)
+                if (item.Tag is string kind) item.Text = WidgetStudio.Title(kind);
             menuSettings.Text = Loc.T("tray.settings");
             menuRefresh.Text = Loc.T("tray.refresh");
             menuWelcome.Text = Loc.T("tray.welcome");

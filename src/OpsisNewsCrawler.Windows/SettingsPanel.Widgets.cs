@@ -59,6 +59,22 @@ public sealed partial class SettingsPanel
         var previewActions = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
         previewActions.Controls.Add(openPreview);
         previewActions.Controls.Add(closePreview);
+        if (!host.HostedByOpsis)
+        {
+            var openWindow = new FlatButton { Name = "widget-window-open", Text = Loc.T("widget.openWindow") };
+            openWindow.AccessibleName = openWindow.Text;
+            openWindow.Width = Math.Max(180, TextRenderer.MeasureText(openWindow.Text, openWindow.Font).Width + 32);
+            transientControls.Add(openWindow);
+            openWindow.Click += (_, _) =>
+            {
+                if (!PageVisible("widgets") || previewKind.SelectedIndex < 0 ||
+                    previewKind.SelectedIndex >= WidgetStudio.Kinds.Count) return;
+                FlushPendingChanges();
+                CloseWidgetPreview();
+                host.ShowStandaloneWidget(WidgetStudio.Kinds[previewKind.SelectedIndex]);
+            };
+            previewActions.Controls.Add(openWindow);
+        }
         previewOptions.Controls.Add(previewActions);
         previewOptions.Controls.Add(widgetPreviewSurface);
         previewCard.Controls.Add(previewOptions);
