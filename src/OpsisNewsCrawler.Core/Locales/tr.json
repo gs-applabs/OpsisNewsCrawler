@@ -1121,5 +1121,9 @@
   "storyR5.correction": "Düzeltme?",
   "storyR5.review": "İncele",
   "storyR5.selectReports": "RSS özetini görmek için bir haber seçin; yan yana karşılaştırmak için ikinci habere Ctrl ile tıklayın.",
-  "storyR5.noSummary": "RSS özeti mevcut değil."
+  "storyR5.noSummary": "RSS özeti mevcut değil.",
+  "analysis.compare.title": "Araçları karşılaştır",
+  "analysis.compare.select": "En fazla beş araç seçin. En az iki araç için iki ortak tarih gerekir.",
+  "analysis.compare.note": "İlk ortak tarihte baz 100. Kendi para biriminde yalnızca fiyat değişimi; temettü, kur dönüşümü veya uydurma fiyat yoktur.",
+  "analysis.compare.dates": "Ortak tarihler: {0} · {1} – {2}"
 }

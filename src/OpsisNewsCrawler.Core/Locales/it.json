@@ -1121,5 +1121,9 @@
   "storyR5.correction": "Correzione?",
   "storyR5.review": "Esamina",
   "storyR5.selectReports": "Seleziona una pubblicazione per il riepilogo RSS; Ctrl+clic su una seconda per confrontarle affiancate.",
-  "storyR5.noSummary": "Nessun riepilogo RSS disponibile."
+  "storyR5.noSummary": "Nessun riepilogo RSS disponibile.",
+  "analysis.compare.title": "Confronta strumenti",
+  "analysis.compare.select": "Seleziona fino a cinque strumenti. Almeno due richiedono due date comuni.",
+  "analysis.compare.note": "Base 100 alla prima data comune. Solo variazione del prezzo nella propria valuta, senza dividendi, conversioni o prezzi inventati.",
+  "analysis.compare.dates": "Date comuni: {0} · {1} – {2}"
 }

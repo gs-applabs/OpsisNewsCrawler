@@ -1121,5 +1121,9 @@
   "storyR5.correction": "更正？",
   "storyR5.review": "审阅",
   "storyR5.selectReports": "选择报道以查看 RSS 摘要；按 Ctrl 单击第二篇进行并排比较。",
-  "storyR5.noSummary": "暂无 RSS 摘要。"
+  "storyR5.noSummary": "暂无 RSS 摘要。",
+  "analysis.compare.title": "比较金融工具",
+  "analysis.compare.select": "最多选择五个工具。至少两个工具需要两个共同日期。",
+  "analysis.compare.note": "首个共同日期为100。仅显示各工具本币价格变化，不含股息、汇率换算或虚构价格。",
+  "analysis.compare.dates": "共同日期：{0} · {1} – {2}"
 }

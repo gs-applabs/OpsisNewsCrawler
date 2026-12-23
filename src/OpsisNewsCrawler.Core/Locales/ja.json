@@ -1121,5 +1121,9 @@
   "storyR5.correction": "訂正？",
   "storyR5.review": "確認",
   "storyR5.selectReports": "報道を選択して RSS 要約を表示し、Ctrl+クリックで2件目を選んで並べて比較します。",
-  "storyR5.noSummary": "RSS 要約はありません。"
+  "storyR5.noSummary": "RSS 要約はありません。",
+  "analysis.compare.title": "銘柄の比較",
+  "analysis.compare.select": "最大5銘柄を選択してください。2銘柄以上に2日以上の共通日付が必要です。",
+  "analysis.compare.note": "最初の共通日を100とします。各銘柄の通貨での価格変動のみ。配当、為替換算、架空の価格は含みません。",
+  "analysis.compare.dates": "共通日付: {0} · {1} – {2}"
 }

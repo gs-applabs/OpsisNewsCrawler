@@ -286,6 +286,8 @@ internal sealed class CandleChart : Control
 internal sealed class LineChart : Control
 {
     private IReadOnlyList<double> a = Array.Empty<double>(), b = Array.Empty<double>();
+    private IndexedPriceComparison? comparison;
+    private bool comparisonMode;
 
     public LineChart()
     {
@@ -311,8 +313,18 @@ internal sealed class LineChart : Control
 
     public void SetData(IReadOnlyList<double> strategy, IReadOnlyList<double> buyHold)
     {
-        if (a.SequenceEqual(strategy) && b.SequenceEqual(buyHold)) return;
-        a = strategy.ToArray(); b = buyHold.ToArray(); Invalidate();
+        if(!comparisonMode&&a.SequenceEqual(strategy)&&b.SequenceEqual(buyHold))return;
+        comparisonMode=false;comparison=null;
+        a=strategy.ToArray();b=buyHold.ToArray();Invalidate();
+    }
+
+    public void SetComparison(IndexedPriceComparison? value)
+    {
+        if(comparisonMode&&comparison is not null&&value is not null&&
+            comparison.Days.SequenceEqual(value.Days)&&comparison.Lines.Count==value.Lines.Count&&
+            comparison.Lines.Zip(value.Lines).All(p=>p.First.Key==p.Second.Key&&p.First.Label==p.Second.Label&&
+                p.First.Values.SequenceEqual(p.Second.Values)))return;
+        comparisonMode=true;comparison=value;Invalidate();
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -322,51 +334,72 @@ internal sealed class LineChart : Control
         g.Clear(Theme.Surface);
         using var border = new Pen(Theme.Border);
         g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
-        var finite = a.Concat(b).Where(double.IsFinite).ToArray();
         var hc=SystemInformation.HighContrast;
+        var surface=hc?SystemColors.Window:Theme.Surface;
         var ink=hc?SystemColors.WindowText:Theme.Text;
-        if (finite.Length == 0)
+        if(hc)g.Clear(surface);
+        IReadOnlyList<IndexedPriceLine> data=comparisonMode?(comparison?.Lines??Array.Empty<IndexedPriceLine>()):
+            new[]{new IndexedPriceLine("a",NameA,a),new IndexedPriceLine("b",NameB,b)};
+        var finite=data.SelectMany(s=>s.Values).Where(double.IsFinite).ToArray();
+        if(finite.Length==0)
         {
             TextRenderer.DrawText(g,Loc.T("analyticsR5.notEnough"),Font,ClientRectangle,ink,
                 TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak);
             return;
         }
-        int side=Math.Max(60,Font.Height*4+8),legendHeight=Font.Height*2+16;
-        var plot = new Rectangle(side,12,Width-side-14,Height-12-legendHeight);
+        var dates=comparisonMode?comparison?.Days:null;
+        int side=Math.Max(60,Font.Height*4+8),legendHeight=Font.Height*(data.Count+(dates is null?0:1))+16;
+        var plot=new Rectangle(side,12,Width-side-14,Height-12-legendHeight);
         if(plot.Width<20||plot.Height<20)return;
-        var lo = finite.Min(); var hi = finite.Max();
-        if (hi - lo < 1) { hi += 1; lo -= 1; }
-        float Y(double v) => plot.Bottom - (float)((v - lo) / (hi - lo) * plot.Height);
-        using (var grid = new Pen(Color.FromArgb(60, Theme.Border)) { DashStyle = DashStyle.Dot })
-            for (var k = 0; k <= 3; k++)
+        double lo=finite.Min(),hi=finite.Max();
+        if(hi-lo<1){hi+=1;lo-=1;}
+        float Y(double v)=>plot.Bottom-(float)((v-lo)/(hi-lo)*plot.Height);
+        using(var grid=new Pen(hc?SystemColors.GrayText:Theme.Border){DashStyle=DashStyle.Dot})
+            for(var k=0;k<=3;k++)
             {
-                var v = lo + (hi - lo) * k / 3; var y = Y(v);
-                g.DrawLine(grid, plot.Left, y, plot.Right, y);
-                TextRenderer.DrawText(g, v.ToString(hi-lo<10?"0.00":"0.#"), Font, new Rectangle(2,(int)y-Font.Height/2,plot.Left-6,Font.Height),ink,TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+                var v=lo+(hi-lo)*k/3;var y=Y(v);
+                g.DrawLine(grid,plot.Left,y,plot.Right,y);
+                TextRenderer.DrawText(g,v.ToString(hi-lo<10?"0.00":"0.#"),Font,new Rectangle(2,(int)y-Font.Height/2,plot.Left-6,Font.Height),ink,
+                    TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
             }
-        void Draw(IReadOnlyList<double> s, Color c, float w,bool dashed)
+        float X(int index,int count)
         {
-            if(s.Count==0)return;
-            using var pen=new Pen(c,w){DashStyle=dashed?DashStyle.Dash:DashStyle.Solid};
-            using var brush=new SolidBrush(c);
-            foreach(var (start,length) in FiniteRuns(s))
+            if(dates is not null&&dates.Count==count&&count>1)
+                return plot.Left+(float)((dates[index].DayNumber-dates[0].DayNumber)/(double)Math.Max(1,dates[^1].DayNumber-dates[0].DayNumber)*plot.Width);
+            return count<=1?plot.Left+plot.Width/2f:plot.Left+(float)(index*(double)plot.Width/(count-1));
+        }
+        var colors=new[]{Theme.Accent,Theme.TextMuted,Color.FromArgb(211,143,45),Color.FromArgb(146,119,221),Color.FromArgb(44,165,155)};
+        var dashes=new[]{DashStyle.Solid,DashStyle.Dash,DashStyle.Dot,DashStyle.DashDot,DashStyle.DashDotDot};
+        Color SeriesColor(int i)=>hc?SystemColors.WindowText:GalleryColorContrast.Readable(colors[i%colors.Length],surface);
+        for(int i=data.Count-1;i>=0;i--)
+        {
+            var series=data[i].Values;
+            using var pen=new Pen(SeriesColor(i),i==0?2.3f:1.9f){DashStyle=dashes[i%dashes.Length]};
+            using var dot=new SolidBrush(pen.Color);
+            foreach(var (start,length) in FiniteRuns(series))
             {
-                var pts=Enumerable.Range(start,length).Select(i=>new PointF(
-                    s.Count==1?plot.Left+plot.Width/2f:plot.Left+(float)(i*(double)plot.Width/(s.Count-1)),Y(s[i]))).ToArray();
+                var pts=Enumerable.Range(start,length).Select(j=>new PointF(X(j,series.Count),Y(series[j]))).ToArray();
                 if(pts.Length>1)g.DrawLines(pen,pts);
-                else if(pts.Length==1)g.FillEllipse(brush,pts[0].X-3,pts[0].Y-3,6,6);
+                if(pts.Length==1||dates is not null&&series.Count<=60)
+                    foreach(var p in pts)g.FillEllipse(dot,p.X-2.5f,p.Y-2.5f,5,5);
             }
         }
-        var first=hc?SystemColors.WindowText:Theme.Accent;
-        var second=hc?SystemColors.WindowText:Theme.TextMuted;
-        Draw(b,second,1.7f,true);Draw(a,first,2.2f,false);
-        int row=0;
-        foreach(var (name,color,dashed) in new[]{(NameA,first,false),(NameB,second,true)})
+        int legendY=plot.Bottom+5;
+        if(dates is {Count:>0})
         {
-            int y=plot.Bottom+6+row++*Font.Height;
-            using var marker=new Pen(color,2){DashStyle=dashed?DashStyle.Dash:DashStyle.Solid};
+            TextRenderer.DrawText(g,dates[0].ToString("dd/MM/yyyy"),Font,new Rectangle(plot.Left,legendY,plot.Width,Font.Height),ink,TextFormatFlags.Left|TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g,dates[^1].ToString("dd/MM/yyyy"),Font,new Rectangle(plot.Left,legendY,plot.Width,Font.Height),ink,TextFormatFlags.Right|TextFormatFlags.NoPrefix);
+            legendY+=Font.Height+3;
+        }
+        for(int i=0;i<data.Count;i++)
+        {
+            int y=legendY+i*Font.Height;
+            using var marker=new Pen(SeriesColor(i),2){DashStyle=dashes[i%dashes.Length]};
             g.DrawLine(marker,plot.Left,y+Font.Height/2,plot.Left+19,y+Font.Height/2);
-            TextRenderer.DrawText(g,name,Font,new Rectangle(plot.Left+25,y,Math.Max(1,plot.Width-25),Font.Height),
+            var label=data[i].Label;
+            if(dates is not null&&data[i].Values.Count>0)
+                label+=" · "+(data[i].Values[^1]-100d).ToString("+0.00;-0.00;0.00")+"%";
+            TextRenderer.DrawText(g,label,Font,new Rectangle(plot.Left+25,y,Math.Max(1,plot.Width-25),Font.Height),
                 ink,TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         }
     }

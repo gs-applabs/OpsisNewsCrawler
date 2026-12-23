@@ -1121,5 +1121,9 @@
   "storyR5.correction": "Korrektur?",
   "storyR5.review": "Prüfen",
   "storyR5.selectReports": "Wählen Sie eine Meldung für ihre RSS-Zusammenfassung und mit Strg+Klick eine zweite zum direkten Vergleich.",
-  "storyR5.noSummary": "Keine RSS-Zusammenfassung verfügbar."
+  "storyR5.noSummary": "Keine RSS-Zusammenfassung verfügbar.",
+  "analysis.compare.title": "Wertpapiere vergleichen",
+  "analysis.compare.select": "Bis zu fünf Instrumente wählen. Mindestens zwei benötigen zwei gemeinsame Kurstage.",
+  "analysis.compare.note": "Basis 100 am ersten gemeinsamen Datum. Nur Kursänderungen in der jeweiligen Währung; keine Dividenden, Umrechnung oder erfundenen Kurse.",
+  "analysis.compare.dates": "Gemeinsame Tage: {0} · {1} – {2}"
 }

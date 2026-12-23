@@ -1121,5 +1121,9 @@
   "storyR5.correction": "Correction?",
   "storyR5.review": "Review",
   "storyR5.selectReports": "Select a report for its RSS summary; Ctrl+click a second one to compare them side by side.",
-  "storyR5.noSummary": "No RSS summary available."
+  "storyR5.noSummary": "No RSS summary available.",
+  "analysis.compare.title": "Compare instruments",
+  "analysis.compare.select": "Select up to five instruments. At least two need two or more common dates.",
+  "analysis.compare.note": "Base 100 on the first common date. Price change in each instrument's own currency only; no dividends, FX conversion or invented prices.",
+  "analysis.compare.dates": "Common dates: {0} · {1} – {2}"
 }

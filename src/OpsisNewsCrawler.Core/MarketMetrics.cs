@@ -14,6 +14,10 @@ public sealed record Drawdown(double Percent, DateOnly Peak, DateOnly Trough);
 /// <summary>Two price series over their common days (N24): price return only, no dividends.</summary>
 public sealed record Comparison(double SeriesPercent, double BenchmarkPercent, int CommonDays, DateOnly From, DateOnly To);
 
+/// <summary>Observed prices on shared dates, indexed to 100. Price return only.</summary>
+public sealed record IndexedPriceLine(string Key,string Label,IReadOnlyList<double> Values);
+public sealed record IndexedPriceComparison(IReadOnlyList<DateOnly> Days,IReadOnlyList<IndexedPriceLine> Lines);
+
 /// <summary>A holding's weight inside its own currency (N25); different currencies are never added together.</summary>
 public sealed record AllocationRow(string Name, string Currency, decimal Value, double PercentOfCurrency);
 
@@ -79,6 +83,30 @@ public static class MarketMetrics
         var last = common[^1];
         double Percent(decimal from, decimal to) => Math.Round((double)((to - from) / from) * 100, 2);
         return new Comparison(Percent(first.Close, last.Close), Percent(other[first.Day], other[last.Day]), common.Count, first.Day, last.Day);
+    }
+
+    public static IndexedPriceComparison? CompareAligned(
+        IEnumerable<(string Key,string Label,IReadOnlyList<DatedClose> Prices)> selected,int? calendarDays=null)
+    {
+        var instruments=selected.Where(x=>!string.IsNullOrWhiteSpace(x.Key))
+            .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).Take(6).ToArray();
+        if(instruments.Length is <2 or >5)return null;
+        var data=instruments.Select(x=>x.Prices.Where(p=>p.Close>0)
+            .GroupBy(p=>p.Day).Where(g=>g.Select(p=>p.Close).Distinct().Count()==1)
+            .ToDictionary(g=>g.Key,g=>g.First().Close)).ToArray();
+        var dates=data[0].Keys.ToHashSet();
+        foreach(var series in data.Skip(1))dates.IntersectWith(series.Keys);
+        var common=dates.OrderBy(d=>d).ToArray();
+        if(common.Length<2)return null;
+        if(calendarDays is >0)
+        {
+            int earliest=common[^1].DayNumber-Math.Clamp(calendarDays.Value,2,36500)+1;
+            common=common.Where(d=>d.DayNumber>=earliest).ToArray();
+        }
+        if(common.Length<2)return null;
+        var lines=instruments.Select((x,i)=>new IndexedPriceLine(x.Key,x.Label,
+            common.Select(d=>(double)data[i][d]/(double)data[i][common[0]]*100d).ToArray())).ToArray();
+        return new IndexedPriceComparison(common,lines);
     }
 
     public static AllocationResult Allocation(IEnumerable<(string Name, string Currency, decimal? Value)> holdings)

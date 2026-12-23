@@ -1121,5 +1121,9 @@
   "storyR5.correction": "Correção?",
   "storyR5.review": "Rever",
   "storyR5.selectReports": "Selecione uma publicação para ver o resumo RSS; Ctrl+clique numa segunda para as comparar lado a lado.",
-  "storyR5.noSummary": "Sem resumo RSS disponível."
+  "storyR5.noSummary": "Sem resumo RSS disponível.",
+  "analysis.compare.title": "Comparar instrumentos",
+  "analysis.compare.select": "Selecione até cinco instrumentos. Pelo menos dois precisam de duas datas comuns.",
+  "analysis.compare.note": "Base 100 na primeira data comum. Apenas variação de preço na sua moeda, sem dividendos, conversão cambial ou preços inventados.",
+  "analysis.compare.dates": "Datas comuns: {0} · {1} – {2}"
 }

@@ -1121,5 +1121,9 @@
   "storyR5.correction": "Correction ?",
   "storyR5.review": "Examiner",
   "storyR5.selectReports": "Sélectionnez une publication pour son résumé RSS ; Ctrl+clic sur une seconde pour les comparer côte à côte.",
-  "storyR5.noSummary": "Aucun résumé RSS disponible."
+  "storyR5.noSummary": "Aucun résumé RSS disponible.",
+  "analysis.compare.title": "Comparer les instruments",
+  "analysis.compare.select": "Sélectionnez jusqu’à cinq instruments. Au moins deux nécessitent deux dates communes.",
+  "analysis.compare.note": "Base 100 à la première date commune. Variation du cours uniquement dans sa devise, sans dividendes, conversion ni cours inventés.",
+  "analysis.compare.dates": "Dates communes : {0} · {1} – {2}"
 }

@@ -274,4 +274,22 @@ public sealed class NewsIntelligenceTests
         Assert.Equal(new[]{"σεισμός","δονήσεις"},match.MatchedTerms);
         Assert.True(match.RegionMatched);
     }
+
+    [Fact]
+    public void IndexedMarketComparisonUsesOnlyCommonRealDates()
+    {
+        var d=new DateOnly(2026,12,1);
+        IReadOnlyList<DatedClose> a=new[]{new DatedClose(d,10),new DatedClose(d.AddDays(1),15),new DatedClose(d.AddDays(2),20)};
+        IReadOnlyList<DatedClose> b=new[]{new DatedClose(d,100),new DatedClose(d.AddDays(2),90),new DatedClose(d.AddDays(3),110)};
+        IReadOnlyList<DatedClose> c=new[]{new DatedClose(d,20),new DatedClose(d.AddDays(2),30)};
+        var result=MarketMetrics.CompareAligned(new[]{("A","A",a),("B","B",b),("C","C",c)})!;
+        Assert.Equal(new[]{d,d.AddDays(2)},result.Days);
+        Assert.Equal(new[]{100d,200d},result.Lines[0].Values);
+        Assert.Equal(new[]{100d,90d},result.Lines[1].Values);
+        Assert.Equal(new[]{100d,150d},result.Lines[2].Values);
+        Assert.Null(MarketMetrics.CompareAligned(new[]{("A","A",a),("B","B",b)},2));
+        var conflicted=c.Append(new DatedClose(d.AddDays(2),31)).ToArray();
+        Assert.Null(MarketMetrics.CompareAligned(new[]{("A","A",a),("B","B",(IReadOnlyList<DatedClose>)conflicted)}));
+        Assert.Null(MarketMetrics.CompareAligned(Enumerable.Range(0,6).Select(i=>(i.ToString(),i.ToString(),a))));
+    }
 }

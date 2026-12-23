@@ -24,6 +24,12 @@ internal sealed class AnalysisForm : Form
     // chart page
     private FlatComboBox chartInstrument = null!, chartRange = null!;
     private CandleChart chart = null!;
+    private FlatList compareInstruments=null!;
+    private FlatComboBox compareRange=null!;
+    private LineChart compareChart=null!;
+    private Label compareSummary=null!;
+    private readonly HashSet<string> selectedComparison=new(StringComparer.OrdinalIgnoreCase);
+    private bool comparisonInitialized;
     private Label chartInfo = null!;
     private FlatCheckBox chartBands = null!;
     private FlatCheckBox chartMacd = null!;
@@ -80,8 +86,9 @@ internal sealed class AnalysisForm : Form
         nav.AddPage(Loc.T("analysis.tab.fear"), BuildFearPage());
         nav.AddPage(Loc.T("analysis.tab.mood"), BuildMoodPage());
         nav.AddPage(Loc.T("analysis.tab.ai"), BuildAiPage());
+        nav.AddPage(Loc.T("analysis.compare.title"),BuildComparisonPage());
         Controls.Add(nav);
-        AcceptButton = sendButton;   // Enter sends the question
+        nav.SelectedIndexChanged+=(_,_)=>AcceptButton=nav.SelectedIndex==4?sendButton:null;
 
         LoadItems();
         nav.SelectedIndexChanged += (_, _) => { if (nav.SelectedIndex != 4) { LoadItems(); Refill(); } };
@@ -160,6 +167,19 @@ internal sealed class AnalysisForm : Form
                 var index = keep is null ? 0 : Math.Max(0, items.FindIndex(i => string.Equals(i.Code, keep.Code, StringComparison.OrdinalIgnoreCase)));
                 combo.SetItems(items.Select(i => i.Label), items.Count == 0 ? -1 : index);
             }
+            selectedComparison.IntersectWith(items.Select(i=>i.Code));
+            if(!comparisonInitialized&&items.Count>0)
+            {
+                foreach(var item in items.Take(2))selectedComparison.Add(item.Code);
+                comparisonInitialized=true;
+            }
+            compareInstruments.BeginUpdate();
+            try
+            {
+                compareInstruments.ClearRows();
+                foreach(var item in items)compareInstruments.AddRow(item.Label,selectedComparison.Contains(item.Code));
+            }
+            finally{compareInstruments.EndUpdate();}
         }
         finally { syncing = false; }
     }
@@ -177,6 +197,7 @@ internal sealed class AnalysisForm : Form
             case 1: FillBacktest(); break;
             case 2: FillFear(); break;
             case 3: FillMood(); break;
+            case 5: FillComparison();break;
         }
     }
 
@@ -249,6 +270,48 @@ internal sealed class AnalysisForm : Form
     }
 
     // ---- 2. back-test --------------------------------------------------------------------------------------------
+
+    private Control BuildComparisonPage()
+    {
+        var page=NewPage();
+        compareInstruments=new FlatList{Dock=DockStyle.Fill,AccessibleName=Loc.T("analysis.instrument")};
+        compareInstruments.SetShowChecks(true);
+        compareRange=new FlatComboBox{Width=170};
+        compareRange.SetItems(new[]{Loc.T("analysis.range.30"),Loc.T("analysis.range.60"),
+            Loc.T("analysis.range.130"),Loc.T("analysis.range.all")},2);
+        compareRange.AccessibleName=Loc.T("analysis.range");
+        compareSummary=Muted(Loc.T("analysis.compare.select"));compareSummary.Dock=DockStyle.Top;
+        compareChart=new LineChart{Dock=DockStyle.Fill,AccessibleName=Loc.T("analysis.compare.title")};
+        var note=Muted(Loc.T("analysis.compare.note"));note.Dock=DockStyle.Bottom;
+        var split=new SplitContainer{Size=new Size(600,400),Dock=DockStyle.Fill,Orientation=Orientation.Horizontal,
+            SplitterWidth=6,SplitterDistance=120,Panel1MinSize=60,Panel2MinSize=90};
+        split.Panel1.Controls.Add(compareInstruments);split.Panel2.Controls.Add(compareChart);
+        page.Controls.Add(split);page.Controls.Add(note);page.Controls.Add(compareSummary);
+        page.Controls.Add(Bar(Labelled(Loc.T("analysis.range"),compareRange),Muted(Loc.T("analysis.compare.select"))));
+        compareRange.SelectedIndexChanged+=(_,_)=>FillComparison();
+        compareInstruments.ItemChecked+=(index,value)=>
+        {
+            if(syncing||index<0||index>=items.Count)return;
+            var key=items[index].Code;
+            if(value&&selectedComparison.Count>=5){compareInstruments.SetChecked(index,false);return;}
+            if(value)selectedComparison.Add(key);else selectedComparison.Remove(key);
+            FillComparison();
+        };
+        return page;
+    }
+
+    private void FillComparison()
+    {
+        if(syncing||compareChart is null||IsDisposed)return;
+        int? range=compareRange.SelectedIndex switch{0=>30,1=>60,2=>130,_=>null};
+        var selected=items.Where(i=>selectedComparison.Contains(i.Code))
+            .Select(i=>(i.Code,i.Label,MarketMetrics.Series(CandlesOf(i))));
+        var comparison=MarketMetrics.CompareAligned(selected,range);
+        compareChart.SetComparison(comparison);
+        compareSummary.Text=comparison is null?Loc.T("analysis.compare.select"):
+            Loc.T("analysis.compare.dates",comparison.Days.Count,comparison.Days[0].ToString("dd/MM/yyyy"),
+                comparison.Days[^1].ToString("dd/MM/yyyy"));
+    }
 
     private Control BuildBacktestPage()
     {

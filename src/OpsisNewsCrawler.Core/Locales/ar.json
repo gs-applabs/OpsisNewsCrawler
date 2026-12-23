@@ -1121,5 +1121,9 @@
   "storyR5.correction": "تصحيح؟",
   "storyR5.review": "مراجعة",
   "storyR5.selectReports": "اختر منشوراً لملخص RSS؛ انقر مع Ctrl على منشور ثانٍ للمقارنة جنباً إلى جنب.",
-  "storyR5.noSummary": "لا يتوفر ملخص RSS."
+  "storyR5.noSummary": "لا يتوفر ملخص RSS.",
+  "analysis.compare.title": "مقارنة الأدوات المالية",
+  "analysis.compare.select": "اختر ما يصل إلى خمس أدوات. يجب توفر تاريخين مشتركين على الأقل لأداتين.",
+  "analysis.compare.note": "الأساس 100 في أول تاريخ مشترك. تغير السعر فقط بعملة كل أداة، دون توزيعات أو تحويل عملات أو أسعار مختلقة.",
+  "analysis.compare.dates": "التواريخ المشتركة: {0} · {1} – {2}"
 }
