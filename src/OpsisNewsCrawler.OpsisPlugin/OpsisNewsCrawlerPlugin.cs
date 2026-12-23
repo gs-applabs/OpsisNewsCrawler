@@ -84,6 +84,10 @@ public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin, IPluginPro
         _controller.ConfigureP0Environment(safeMode, shellHold, weatherProvider);
     }
 
+    /// <summary>Optional, ABI-preserving read of the already active local forecast warning.</summary>
+    public string[] ReadSharedWeatherWarnings(double latitude, double longitude) =>
+        _controller.ReadSharedWeatherWarnings(latitude, longitude);
+
     /// <summary>Optional Opsis 2.8 host-owned settings. No UI creation,
     /// changes to process-global Opsis.UI or file writes.</summary>
     public void SetHostSettings(PluginHostSettings settings)
@@ -175,6 +179,9 @@ internal sealed class TickerController
     private bool hostSafeMode;
     private bool runtimeActive;
     internal bool CanCreateView => runtimeActive && _guard.IsOwner && !hostSafeMode;
+    internal string[] ReadSharedWeatherWarnings(double latitude, double longitude) =>
+        CanCreateView && _host is not null
+            ? _host.ReadSharedWeatherWarnings(latitude, longitude) : Array.Empty<string>();
     internal event Action? AvailabilityChanged;
 
     internal Control CreateView(Func<TickerHost, Control> factory) => new OwnedCrawlerView(this, factory);

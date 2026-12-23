@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R5 owner functional audit 30 (2026-12-23)
+
+- Add optional read-only weather warning bridge to existing native Spectrum weather widget. Return the existing active same-location forecast warnings only, bounded to six, with computed-warning context; reject inactive, expired, wrong-location and standalone snapshots. No new request, no changes to announcement checkpoint, no ABI change.
+- Add a hosted runtime regression and extend standalone isolation regression. Consumer in Spectrum is a separate commit and needs exact cross-product certification. No all-clear assertion when the Crawler is inactive or its selected alert city differs.
+
+
 ## Unreleased — R5 owner functional audit 28–29 (2026-12-23)
 
 - PASS 26 Windows, installer E2E and cumulative continuity succeeded. PASS 27 standalone candidate Windows/plugin/soak succeeded; installer pending at verification. Carry forward its selector on the actual R5 branch, not by replacing the R5 source with main.

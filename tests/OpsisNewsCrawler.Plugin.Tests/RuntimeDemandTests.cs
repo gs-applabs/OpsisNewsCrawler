@@ -187,6 +187,48 @@ public sealed class RuntimeDemandTests
     }
 
     [Fact]
+    public void HostedWeatherWarningSnapshotIsReadOnlyAndLocationBound()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-weather-bridge-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        Exception? error = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var path = Path.Combine(dir, "config.json");
+                new AppConfig
+                {
+                    BarsEnabled = false, CheckForUpdates = false, HistoryFromYahoo = false,
+                    WeatherInIcon = false, HazardInIcon = false, WeatherAlertsEnabled = true, BreakingEnabled = true
+                }.Save(path);
+                using var host = new TickerHost(path, null, hostedByOpsis: true, languageFollowsHost: false);
+                host.Start();
+                host.SetWidgetVisible("breaking", true);
+                var city = host.Config.ResolveAlertCity();
+                host.ApplyWeatherAlertForecast(city, new[] {
+                    new WeatherAlert("wind", "Άνεμος", "Wind", DateTimeOffset.UtcNow) });
+                Assert.Single(host.ReadSharedWeatherWarnings(city.Lat, city.Lon));
+                Assert.Empty(host.ReadSharedWeatherWarnings(city.Lat + 1, city.Lon));
+                Assert.Empty(host.ReadSharedWeatherWarnings(double.NaN, city.Lon));
+                Assert.False(File.Exists(path + ".weather-alerts.json"));
+                host.SetWidgetVisible("breaking", false);
+                Assert.Empty(host.ReadSharedWeatherWarnings(city.Lat, city.Lon));
+                host.Stop();
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try
+        {
+            Assert.True(thread.Join(60000), "Shared weather snapshot timed out");
+            if (error is not null) throw new Exception("Shared weather snapshot regression", error);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void DisabledBarsAndUpdatesDoNotStartRefreshServicesOrLoadMarketHistory()
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-demand-" + Guid.NewGuid().ToString("N"));
@@ -251,6 +293,8 @@ public sealed class RuntimeDemandTests
                 Assert.Equal(2, warnings.Count);
                 Assert.All(warnings, i => Assert.True(TickerHost.IsWeatherNotice(i)));
                 Assert.All(warnings, i => Assert.Equal("https://www.meteo.gr/alerts.cfm", i.Url));
+                // Standalone hosts never serve the optional Spectrum bridge.
+                Assert.Empty(host.ReadSharedWeatherWarnings(city.Lat, city.Lon));
                 Assert.False(host.Window.Visible);
                 Assert.False(File.Exists(path + ".weather-alerts.json"));
                 host.ApplyWeatherAlertForecast(city, Array.Empty<WeatherAlert>());

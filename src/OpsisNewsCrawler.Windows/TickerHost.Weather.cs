@@ -19,6 +19,23 @@ public sealed partial class TickerHost
         DateTimeOffset.UtcNow - weatherAlertObservedAt <= TimeSpan.FromHours(1);
     private bool HasCurrentWeatherWarning => HasFreshWeatherForecast && weatherAlertItems.Count > 0;
 
+    /// <summary>Read-only, same-location snapshot for the existing native Spectrum weather widget.
+    /// No new requests, no announcements, no all-clear assertion, no new widget and no configuration writes.</summary>
+    public string[] ReadSharedWeatherWarnings(double latitude, double longitude)
+    {
+        if (disposed || !HostedByOpsis || !HasCurrentWeatherWarning ||
+            !double.IsFinite(latitude) || !double.IsFinite(longitude) ||
+            Math.Abs(latitude) > 90 || Math.Abs(longitude) > 180)
+            return Array.Empty<string>();
+        var city = Config.ResolveAlertCity();
+        // Spectrum rounds provider locations to two decimal places. Never show a
+        // warning for a different weather location or silently move either app's location.
+        if (Math.Round(latitude, 2) != Math.Round(city.Lat, 2) ||
+            Math.Round(longitude, 2) != Math.Round(city.Lon, 2)) return Array.Empty<string>();
+        return weatherAlertItems.Take(6).Select(item =>
+            string.IsNullOrWhiteSpace(item.Summary) ? item.Title : item.Title + " — " + item.Summary).ToArray();
+    }
+
     private void ClearObsoleteWeatherWarning()
     {
         if (HasFreshWeatherForecast) return;
