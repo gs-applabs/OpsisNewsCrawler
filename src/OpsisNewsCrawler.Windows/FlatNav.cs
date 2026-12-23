@@ -10,7 +10,9 @@ namespace OpsisNewsCrawler.Windows;
 /// </summary>
 internal sealed class FlatNav : Control
 {
-    private const int RailWidth = 250;
+    // Preserve the familiar rail at normal widths, give the current page
+    // more room in a narrow hosted window instead of enlarging the form.
+    private int RailWidth => Math.Clamp(Width/4,170,250);
     private const int SearchTop = 12;
     private const int ListTop = 56;
     private const int ItemHeight = 36;
@@ -199,7 +201,7 @@ internal sealed class FlatNav : Control
 
     private void LayoutPages()
     {
-        search.Location = new Point(RailLeft + 14, SearchTop);
+        search.SetBounds(RailLeft + 14, SearchTop, Math.Max(1,RailWidth-28), Math.Max(27,search.PreferredHeight));
         var footerHeight = footerShown && footer is not null ? Math.Min(preferredFooterHeight, Math.Max(0, Height - TitleHeight - 100)) : 0;
         foreach (var p in pages) p.SetBounds(ContentLeft, TitleHeight, ContentWidth, Math.Max(0, Height - TitleHeight - footerHeight));
         if (footer is not null)
@@ -265,6 +267,16 @@ internal sealed class FlatNav : Control
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (keyData == (Keys.Control | Keys.F)) { search.Focus(); search.SelectAll(); return true; }
+        if (keyData == (Keys.Control | Keys.PageDown) || keyData == (Keys.Control | Keys.PageUp))
+        {
+            var candidates = entries.Where(e=>e.Page is not null&&Matches(e)).Select(e=>e.Leaf).ToArray();
+            if(candidates.Length>0)
+            {
+                int index=Array.IndexOf(candidates,selected);
+                SelectedIndex=candidates[Math.Clamp(index<0?0:index+(keyData==(Keys.Control|Keys.PageDown)?1:-1),0,candidates.Length-1)];
+            }
+            return true;
+        }
         if (keyData == Keys.Escape && search.Focused && search.TextLength > 0) { search.Clear(); return true; }
         if (search.Focused && (keyData == Keys.Down || keyData == Keys.Up ||
             keyData == (Keys.Control | Keys.Home) || keyData == (Keys.Control | Keys.End)))
@@ -292,14 +304,21 @@ internal sealed class FlatNav : Control
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Theme.Background);
+        var hc=SystemInformation.HighContrast;
+        var background=hc?SystemColors.Window:Theme.Background;
+        var surface=hc?SystemColors.Window:Theme.Surface;
+        var ink=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.Text,surface);
+        var muted=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.TextMuted,surface);
+        var borderColor=hc?SystemColors.WindowText:Theme.Border;
+        var accent=hc?SystemColors.Highlight:GalleryColorContrast.Readable(Theme.Accent,surface);
+        g.Clear(background);
         Measure();
-        search.BackColor = Theme.Surface;
-        search.ForeColor = Theme.Text;
+        search.BackColor = surface;
+        search.ForeColor = ink;
         var rtlFlag = Rtl ? TextFormatFlags.Right | TextFormatFlags.RightToLeft : TextFormatFlags.Left;
 
-        using (var rail = new SolidBrush(Theme.Surface)) g.FillRectangle(rail, RailLeft, 0, RailWidth, Height);
-        using (var line = new Pen(Theme.Border))
+        using (var rail = new SolidBrush(surface)) g.FillRectangle(rail, RailLeft, 0, RailWidth, Height);
+        using (var line = new Pen(borderColor))
         {
             var x = Rtl ? RailLeft : RailWidth;
             g.DrawLine(line, x, 0, x, Height);
@@ -314,7 +333,7 @@ internal sealed class FlatNav : Control
             if (entry.Page is null)
             {
                 var text = new Rectangle(rect.Left + 8, rect.Top + 8, rect.Width - 12, rect.Height - 8);
-                TextRenderer.DrawText(g, Loc.Upper(entry.Title), GroupFont, text, Theme.Accent,
+                TextRenderer.DrawText(g, Loc.Upper(entry.Title), GroupFont, text, accent,
                     rtlFlag | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
                 continue;
             }
@@ -323,24 +342,25 @@ internal sealed class FlatNav : Control
             if (active)
             {
                 using var path = FlatDraw.Rounded(body, 8);
-                using var brush = new SolidBrush(FlatDraw.SurfaceHover);
+                using var brush = new SolidBrush(hc?SystemColors.Highlight:FlatDraw.SurfaceHover);
                 g.FillPath(brush, path);
-                using var pen = new Pen(Theme.Accent, 3f);
+                using var pen = new Pen(hc?SystemColors.HighlightText:accent, 3f);
                 var bx = Rtl ? body.Right - 2 : body.Left + 2;
                 g.DrawLine(pen, bx, body.Top + 8, bx, body.Bottom - 8);
             }
             else if (i == hover)
             {
                 using var path = FlatDraw.Rounded(body, 8);
-                using var brush = new SolidBrush(FlatDraw.Blend(Theme.Surface, Theme.Text, Theme.IsDark ? .06 : .04));
+                using var brush = new SolidBrush(hc?SystemColors.Control:FlatDraw.Blend(Theme.Surface, Theme.Text, Theme.IsDark ? .06 : .04));
                 g.FillPath(brush, path);
             }
             var textRect = new Rectangle(body.Left + 16, body.Top, body.Width - 28, body.Height);
-            TextRenderer.DrawText(g, entry.Title, Font, textRect, active ? Theme.Text : Theme.TextMuted,
+            var rowInk=active?(hc?SystemColors.HighlightText:GalleryColorContrast.Readable(Theme.Text,FlatDraw.SurfaceHover)):muted;
+            TextRenderer.DrawText(g, entry.Title, Font, textRect, rowInk,
                 rtlFlag | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
         if (hits.Count == 0)
-            TextRenderer.DrawText(g, Loc.T("settings.noResults"), Font, new Rectangle(RailLeft + 14, ListTop + 4, RailWidth - 28, 44), Theme.TextMuted,
+            TextRenderer.DrawText(g, Loc.T("settings.noResults"), Font, new Rectangle(RailLeft + 14, ListTop + 4, RailWidth - 28, 44), muted,
                 TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         g.Restore(clip);
 
@@ -349,9 +369,9 @@ internal sealed class FlatNav : Control
         {
             var reserve = badge is null ? 0 : badge.Width + 12;
             var title = new Rectangle(ContentLeft + 22 + (Rtl ? reserve : 0), 10, Math.Max(0, ContentWidth - 44 - reserve), 34);
-            TextRenderer.DrawText(g, SelectedTitle, TitleFont, title, Theme.Text,
+            TextRenderer.DrawText(g, SelectedTitle, TitleFont, title, hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.Text,background),
                 rtlFlag | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-            using var line = new Pen(Theme.Border);
+            using var line = new Pen(borderColor);
             g.DrawLine(line, ContentLeft + 18, TitleHeight - 2, ContentLeft + ContentWidth - 18, TitleHeight - 2);
         }
     }

@@ -231,64 +231,83 @@ internal sealed class FlatList : ListBox
         base.OnMouseDown(e);
         if (!showChecks) return;
         var index = IndexFromPoint(e.Location);
-        if (index < 0 || e.X > 34) return;
-        checks[index] = !checks[index];
+        bool rtl=RightToLeft==RightToLeft.Yes;
+        if(index<0||index>=checks.Count||(rtl?e.X<ClientSize.Width-34:e.X>34))return;
+        ToggleRow(index);
+    }
+
+    private void ToggleRow(int index)
+    {
+        if(index<0||index>=checks.Count||!showChecks)return;
+        checks[index]=!checks[index];
         Invalidate();
-        ItemChecked?.Invoke(index, checks[index]);
+        ItemChecked?.Invoke(index,checks[index]);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if(showChecks&&e.KeyCode==Keys.Space&&SelectedIndex>=0)
+        {
+            ToggleRow(SelectedIndex);e.Handled=true;e.SuppressKeyPress=true;return;
+        }
+        base.OnKeyDown(e);
     }
 
     protected override void OnDrawItem(DrawItemEventArgs e)
     {
-        var g = e.Graphics;
-        using (var back = new SolidBrush(Theme.Surface)) g.FillRectangle(back, e.Bounds);
-        if (e.Index < 0 || e.Index >= Items.Count) return;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-
-        var selected = (e.State & DrawItemState.Selected) != 0;
-        var row = Rectangle.Inflate(e.Bounds, -4, -2);
-        if (selected)
+        var g=e.Graphics;
+        bool hc=SystemInformation.HighContrast,rtl=RightToLeft==RightToLeft.Yes;
+        var surface=hc?SystemColors.Window:Theme.Surface;
+        using(var back=new SolidBrush(surface))g.FillRectangle(back,e.Bounds);
+        if(e.Index<0||e.Index>=Items.Count)return;
+        var selected=(e.State&DrawItemState.Selected)!=0;
+        var row=Rectangle.Inflate(e.Bounds,-4,-2);
+        if(row.Width<12||row.Height<12)return;
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        var background=selected?(hc?SystemColors.Highlight:FlatDraw.SurfaceHover):surface;
+        var ink=hc?(selected?SystemColors.HighlightText:SystemColors.WindowText):
+            GalleryColorContrast.Readable(showChecks&&!GetChecked(e.Index)?Theme.TextMuted:Theme.Text,background);
+        if(selected)
         {
-            using var path = FlatDraw.Rounded(row, 6);
-            using var brush = new SolidBrush(FlatDraw.SurfaceHover);
-            g.FillPath(brush, path);
-            using var bar = new SolidBrush(Theme.Accent);
-            g.FillRectangle(bar, row.X, row.Y + 6, 3, row.Height - 12);
+            using var path=FlatDraw.Rounded(row,6);
+            using var brush=new SolidBrush(background);g.FillPath(brush,path);
+            using var bar=new SolidBrush(hc?SystemColors.HighlightText:Theme.Accent);
+            g.FillRectangle(bar,rtl?row.Right-3:row.X,row.Y+4,3,Math.Max(1,row.Height-8));
         }
-
-        var x = row.X + 10;
-        if (showChecks)
+        var textRect=Rectangle.Inflate(row,-10,0);
+        if(showChecks)
         {
-            var box = new Rectangle(x, row.Y + (row.Height - 16) / 2, 16, 16);
-            using var path = FlatDraw.Rounded(box, 4);
-            if (checks[e.Index])
+            var box=new Rectangle(rtl?row.Right-26:row.X+10,row.Y+(row.Height-16)/2,16,16);
+            using var path=FlatDraw.Rounded(box,4);
+            var accent=hc?SystemColors.Highlight:Theme.Accent;
+            if(GetChecked(e.Index))
             {
-                using var fill = new SolidBrush(Theme.Accent);
-                g.FillPath(fill, path);
-                using var tick = new Pen(Color.White, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-                g.DrawLines(tick, new[] { new PointF(box.X + 3.5f, box.Y + 8.5f), new PointF(box.X + 6.8f, box.Y + 12f), new PointF(box.X + 12.5f, box.Y + 4.5f) });
+                using var fill=new SolidBrush(accent);g.FillPath(fill,path);
+                using var tick=new Pen(GalleryColorContrast.Foreground(accent),2f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
+                g.DrawLines(tick,new[]{new PointF(box.X+3.5f,box.Y+8.5f),new PointF(box.X+6.8f,box.Y+12f),new PointF(box.X+12.5f,box.Y+4.5f)});
             }
             else
             {
-                using var fill = new SolidBrush(Theme.Background);
-                g.FillPath(fill, path);
-                using var pen = new Pen(Theme.TextMuted, 1.4f);
-                g.DrawPath(pen, path);
+                using var fill=new SolidBrush(background);g.FillPath(fill,path);
+                using var outline=new Pen(ink,1.4f);g.DrawPath(outline,path);
             }
-            x += 26;
+            if(!rtl)textRect.X+=26;
+            textRect.Width=Math.Max(1,textRect.Width-26);
         }
-
-        TextRenderer.DrawText(g, Items[e.Index]?.ToString() ?? "", Font, new Rectangle(x, row.Y, row.Right - x, row.Height),
-            showChecks && !checks[e.Index] ? Theme.TextMuted : Theme.Text,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+        var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|
+            (rtl?TextFormatFlags.RightToLeft|TextFormatFlags.Right:TextFormatFlags.Left);
+        TextRenderer.DrawText(g,Items[e.Index]?.ToString()??"",Font,textRect,ink,flags);
+        if((e.State&DrawItemState.Focus)!=0)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(row,-4,-2),ink,background);
     }
 }
 
 /// <summary>Rounded card with a heading (replaces GroupBox).</summary>
 internal sealed class FlatCard : Panel
 {
-    private readonly Label heading = new() { AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+    private readonly Label heading = new() { AutoSize = true, UseMnemonic=false, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
     private readonly Panel body = new() { Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Color.Transparent };
-    private readonly Label resetLink = new() { AutoSize = true, Cursor = Cursors.Hand, Visible = false, Font = new Font("Segoe UI", 8.5f, FontStyle.Underline) };
+    private readonly LinkLabel resetLink = new() { AutoSize=true, Cursor=Cursors.Hand, Visible=false, TabStop=true, UseMnemonic=false, Font=new Font("Segoe UI",8.5f,FontStyle.Underline) };
+    private bool placingHeading;
 
     /// <summary>Raised when the user clicks "Reset" in the heading of the card (only shown when <see cref="ShowReset"/> is true).</summary>
     public event EventHandler? ResetRequested;
@@ -302,10 +321,22 @@ internal sealed class FlatCard : Panel
 
     private void PlaceReset()
     {
-        // Placed from the common card width and anchored to the right edge: its position never depends on the current width, so it cannot make an
-        // auto-sized card grow. The heading stays at the left also in right-to-left languages, so the link stays at the right.
-        resetLink.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        resetLink.Location = new Point(Math.Max(0, CardWidth - resetLink.PreferredSize.Width - 18), 12);
+        if(placingHeading)return;
+        placingHeading=true;
+        try
+        {
+            int side=Math.Max(18,18*DeviceDpi/96);
+            int top=Math.Max(12,12*DeviceDpi/96);
+            int width=Math.Max(CardWidth,ClientSize.Width);
+            int reserve=resetLink.Visible?resetLink.PreferredSize.Width+14:0;
+            heading.MaximumSize=new Size(Math.Max(60,width-side*2-reserve),0);
+            heading.Location=new Point(side,top);
+            resetLink.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+            resetLink.Location=new Point(Math.Max(side,width-resetLink.PreferredSize.Width-side),top);
+            var padding=new Padding(side,Math.Max(34,top+Math.Max(heading.PreferredHeight,resetLink.Visible?resetLink.PreferredHeight:0)+10),side,Math.Max(14,14*DeviceDpi/96));
+            if(Padding!=padding)Padding=padding;
+        }
+        finally{placingHeading=false;}
     }
 
     /// <summary>The common width of all cards (px). Content that is wider makes its card grow, so keep controls inside it.</summary>
@@ -319,12 +350,16 @@ internal sealed class FlatCard : Panel
         Padding = new Padding(18, 34, 18, 14);
         Margin = new Padding(0, 8, 0, 8);
         MinimumSize = new Size(CardWidth, 0); // every card of every page has the same width
+        AccessibleName=title;
         heading.Text = Loc.Upper(title);
         heading.Location = new Point(18, 12);
         base.Controls.Add(heading);
         base.Controls.Add(resetLink);
         base.Controls.Add(body);
-        resetLink.Click += (_, _) => ResetRequested?.Invoke(this, EventArgs.Empty);
+        resetLink.LinkClicked+=(_,_)=>ResetRequested?.Invoke(this,EventArgs.Empty);
+        SizeChanged+=(_,_)=>PlaceReset();
+        DpiChangedAfterParent+=(_,_)=>PlaceReset();
+        PlaceReset();
     }
 
     public new Control.ControlCollection Controls => body.Controls;
@@ -335,13 +370,17 @@ internal sealed class FlatCard : Panel
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Parent?.BackColor ?? Theme.Background); // Clear, not an antialiased fill: that leaves a faint line on the edge pixels
         using var path = FlatDraw.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 8);
-        using (var brush = new SolidBrush(Theme.Surface)) g.FillPath(brush, path);
-        using var pen = new Pen(Theme.Border);
-        g.DrawPath(pen, path);
-        heading.ForeColor = Theme.Accent;
-        heading.BackColor = Theme.Surface;
-        resetLink.ForeColor = Theme.TextMuted;
-        resetLink.BackColor = Theme.Surface;
+        var hc=SystemInformation.HighContrast;
+        var surface=hc?SystemColors.Window:Theme.Surface;
+        var text=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.TextMuted,surface);
+        using(var brush=new SolidBrush(surface))g.FillPath(brush,path);
+        using var pen=new Pen(hc?SystemColors.WindowText:Theme.Border);
+        g.DrawPath(pen,path);
+        heading.ForeColor=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.Accent,surface);
+        heading.BackColor=surface;
+        resetLink.ForeColor=text;resetLink.LinkColor=text;
+        resetLink.ActiveLinkColor=hc?SystemColors.Highlight:GalleryColorContrast.Readable(Theme.Accent,surface);
+        resetLink.VisitedLinkColor=text;resetLink.BackColor=surface;
     }
 }
 

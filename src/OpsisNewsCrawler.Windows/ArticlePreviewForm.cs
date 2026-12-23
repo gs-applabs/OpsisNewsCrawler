@@ -22,6 +22,7 @@ internal sealed class ArticlePreviewForm : Form
     private static readonly HttpClient Http = CreateClient();
     private static readonly Dictionary<string, Bitmap> ImageCache = new();
     private static readonly Queue<string> ImageOrder = new();
+    private static readonly object CacheGate=new();
 
     private const TextFormatFlags WrapFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
     private const TextFormatFlags LineFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
@@ -75,16 +76,17 @@ internal sealed class ArticlePreviewForm : Form
     public void ShowFor(NewsItem newItem, Rectangle anchorScreen, bool preferAbove)
     {
         CancelImageLoad();
-        BackColor = Theme.Surface;
+        BackColor=SystemInformation.HighContrast?SystemColors.Window:Theme.Surface;
         item = newItem;
         anchor = anchorScreen;
         above = preferAbove;
+        image?.Dispose();
         image = null;
         imageLoading = false;
 
         var time = newItem.PublishedAt == DateTimeOffset.MinValue
             ? ""
-            : " · " + newItem.PublishedAt.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
+            : " · " + newItem.PublishedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
         meta = HistoryFeedPresentation.IsHistory(newItem)?HistoryFeedPresentation.DetailLabel(newItem):newItem.Source + time;
         body = newItem.Summary is { Length: > 0 } s && !s.StartsWith(newItem.Title, StringComparison.OrdinalIgnoreCase) ? s : "";
         // why the program thinks this is urgent ("3 sources in 4 min · official warning")
@@ -92,13 +94,11 @@ internal sealed class ArticlePreviewForm : Form
         var evidence = ArticleEvidenceFormatter.Summary(newItem, Loc.IsGreek);
         if (evidence.Length > 0) body = evidence + (body.Length > 0 ? "\n" + body : "");
 
-        if (!string.IsNullOrEmpty(newItem.ImageUrl))
+        if (NetGuard.IsPublicHttpUrl(newItem.ImageUrl))
         {
-            if (ImageCache.TryGetValue(newItem.ImageUrl, out var cached))
-            {
-                image = cached;
-            }
-            else
+            lock(CacheGate)
+                if(ImageCache.TryGetValue(newItem.ImageUrl!,out var cached))image=new Bitmap(cached);
+            if(image is null)
             {
                 imageLoading = true;
                 cts = new CancellationTokenSource();
@@ -116,6 +116,7 @@ internal sealed class ArticlePreviewForm : Form
     {
         CancelImageLoad();
         item = null;
+        image?.Dispose();image=null;imageLoading=false;
         if (Visible) Hide();
     }
 
@@ -156,8 +157,9 @@ internal sealed class ArticlePreviewForm : Form
             return;
         }
 
-        if (bmp is not null) RememberImage(forItem.ImageUrl!, bmp);
-        image = bmp;
+        if(bmp is not null)RememberImage(forItem.ImageUrl!,bmp);
+        image?.Dispose();
+        image=bmp;
         imageLoading = false;
         ComputeLayout();
         PlaceNearAnchor();
@@ -166,23 +168,31 @@ internal sealed class ArticlePreviewForm : Form
 
     private static void RememberImage(string url, Bitmap bmp)
     {
-        if (ImageCache.ContainsKey(url)) return;
-        ImageCache[url] = bmp;
-        ImageOrder.Enqueue(url);
-        while (ImageOrder.Count > MaxCachedImages) ImageCache.Remove(ImageOrder.Dequeue());
+        lock(CacheGate)
+        {
+            if(ImageCache.ContainsKey(url))return;
+            ImageCache[url]=new Bitmap(bmp); // cache and visible card own different bitmaps
+            ImageOrder.Enqueue(url);
+            while(ImageOrder.Count>MaxCachedImages)
+                if(ImageCache.Remove(ImageOrder.Dequeue(),out var old))old.Dispose();
+        }
     }
 
     private void ComputeLayout()
     {
         if (item is null) return;
 
-        var w = CardWidth - 2 * Pad;
-        var y = Pad;
+        var working=Screen.FromRectangle(anchor).WorkingArea;
+        int width=Math.Min(CardWidth,Math.Max(100,working.Width-16));
+        int maxHeight=Math.Max(100,working.Height-16);
+        var w=Math.Max(1,width-2*Pad);
+        var y=Pad;
 
         if (!string.IsNullOrEmpty(item.ImageUrl) && (image is not null || imageLoading))
         {
-            imageRect = new Rectangle(0, 0, CardWidth, ImageHeight);
-            y = ImageHeight + Pad;
+            int h=Math.Min(ImageHeight,Math.Max(0,maxHeight/3));
+            imageRect=new Rectangle(0,0,width,h);
+            y=h+Pad;
         }
         else
         {
@@ -193,7 +203,8 @@ internal sealed class ArticlePreviewForm : Form
         metaRect = new Rectangle(Pad, y, w, metaHeight);
         y += metaHeight + 6;
 
-        var titleHeight = TextRenderer.MeasureText(item.Title, titleFont, new Size(w, 2000), WrapFlags).Height;
+        var titleHeight=Math.Min(TextRenderer.MeasureText(item.Title,titleFont,new Size(w,2000),WrapFlags).Height,
+            Math.Max(titleFont.Height,Math.Min(titleFont.Height*5,maxHeight-y-metaFont.Height-Pad-12)));
         titleRect = new Rectangle(Pad, y, w, titleHeight);
         y += titleHeight + 8;
 
@@ -201,7 +212,7 @@ internal sealed class ArticlePreviewForm : Form
         {
             var bodyHeight = Math.Min(
                 TextRenderer.MeasureText(body, bodyFont, new Size(w, 2000), WrapFlags).Height,
-                bodyFont.Height * MaxSummaryLines);
+                Math.Max(0,Math.Min(bodyFont.Height*MaxSummaryLines,maxHeight-y-metaFont.Height-Pad-10)));
             bodyRect = new Rectangle(Pad, y, w, bodyHeight);
             y += bodyHeight + 10;
         }
@@ -214,7 +225,7 @@ internal sealed class ArticlePreviewForm : Form
         hintRect = new Rectangle(Pad, y, w, hintHeight);
         y += hintHeight + Pad;
 
-        ClientSize = new Size(CardWidth, y);
+        ClientSize=new Size(width,Math.Min(maxHeight,y));
     }
 
     private void PlaceNearAnchor()
@@ -227,7 +238,7 @@ internal sealed class ArticlePreviewForm : Form
 
         var y = above ? anchor.Top - Height - 8 : anchor.Bottom + 8;
         if (y < wa.Top) y = anchor.Bottom + 8;
-        if (y + Height > screen.Bounds.Bottom) y = Math.Max(screen.Bounds.Top, screen.Bounds.Bottom - Height - 8);
+        y=Math.Clamp(y,wa.Top+8,Math.Max(wa.Top+8,wa.Bottom-Height-8));
 
         Location = new Point(x, y);
     }
@@ -237,7 +248,10 @@ internal sealed class ArticlePreviewForm : Form
         base.OnPaint(e);
         var g = e.Graphics;
         g.Clear(BackColor);
-        using (var border = new Pen(Theme.Border))
+        var hc=SystemInformation.HighContrast;
+        var ink=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.Text,BackColor);
+        var muted=hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.TextMuted,BackColor);
+        using (var border = new Pen(hc?SystemColors.WindowText:Theme.Border))
             g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
 
         if (item is null) return;
@@ -252,11 +266,12 @@ internal sealed class ArticlePreviewForm : Form
             }
         }
 
-        TextRenderer.DrawText(g, meta, metaFont, metaRect, Theme.IsDark ? Color.FromArgb(125, 190, 255) : Color.FromArgb(0, 95, 170), LineFlags);
-        TextRenderer.DrawText(g, item.Title, titleFont, titleRect, Theme.Text, WrapFlags);
-        if (!bodyRect.IsEmpty)
-            TextRenderer.DrawText(g, body, bodyFont, bodyRect, Theme.TextMuted, WrapFlags | TextFormatFlags.EndEllipsis);
-        TextRenderer.DrawText(g, Loc.T("pv.click"), metaFont, hintRect, Theme.TextMuted, LineFlags);
+        var rtl=Loc.IsRtl?TextFormatFlags.RightToLeft|TextFormatFlags.Right:TextFormatFlags.Left;
+        TextRenderer.DrawText(g,meta,metaFont,metaRect,hc?ink:GalleryColorContrast.Readable(Theme.Accent,BackColor),LineFlags|rtl);
+        TextRenderer.DrawText(g,item.Title,titleFont,titleRect,ink,WrapFlags|rtl|TextFormatFlags.EndEllipsis);
+        if(!bodyRect.IsEmpty&&bodyRect.Height>0)
+            TextRenderer.DrawText(g,body,bodyFont,bodyRect,muted,WrapFlags|rtl|TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g,Loc.T("pv.click"),metaFont,hintRect,muted,LineFlags|rtl);
     }
 
     private static void DrawCover(Graphics g, Bitmap img, Rectangle dest)
@@ -285,6 +300,7 @@ internal sealed class ArticlePreviewForm : Form
         if (disposing)
         {
             CancelImageLoad();
+            image?.Dispose();image=null;
             metaFont.Dispose();
             titleFont.Dispose();
             bodyFont.Dispose();

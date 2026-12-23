@@ -26,7 +26,9 @@ public sealed class FocusReaderForm : Form
     {
         this.items = (items ?? throw new ArgumentNullException(nameof(items))).ToArray();
         index = this.items.Count == 0 ? 0 : Math.Clamp(start, 0, this.items.Count - 1);
-        Text = Loc.IsGreek ? "Λειτουργία εστίασης" : "Focus mode";
+        Text=Loc.T("intelR5.focus");
+        RightToLeft=Loc.IsRtl?RightToLeft.Yes:RightToLeft.No;
+        RightToLeftLayout=Loc.IsRtl;
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(860, 600);
         MinimumSize = new Size(480, 360);
@@ -40,11 +42,11 @@ public sealed class FocusReaderForm : Form
         title.AccessibleRole = AccessibleRole.StaticText;
         title.Margin = new Padding(0, 0, 0, 16);
         body.Margin = new Padding(0, 0, 0, 12);
-        reading.AccessibleName = Loc.IsGreek ? "Κείμενο είδησης" : "Story text";
+        reading.AccessibleName=Loc.T("intelR5.focus");
         hint.Text = Loc.IsGreek ? "← →: προηγούμενο/επόμενο · ↑ ↓: κύλιση · Enter: άνοιγμα · Esc: κλείσιμο" : "← →: previous/next · ↑ ↓: scroll · Enter: open · Esc: close";
         previous.Text = previous.AccessibleName = Loc.IsGreek ? "Προηγούμενη" : "Previous";
         next.Text = next.AccessibleName = Loc.IsGreek ? "Επόμενη" : "Next";
-        open.Text = open.AccessibleName = Loc.IsGreek ? "Άνοιγμα" : "Open article";
+        open.Text=open.AccessibleName=Loc.T("menu.openArticle");
         previous.Click += (_, _) => MoveStory(-1);
         next.Click += (_, _) => MoveStory(1);
         open.Click += (_, _) => Open();
@@ -91,18 +93,18 @@ public sealed class FocusReaderForm : Form
         open.Enabled = items.Count > 0 && NetGuard.IsPublicHttpUrl(items[index].Url);
         if (items.Count == 0)
         {
-            title.Text = Loc.IsGreek ? "Δεν υπάρχουν ειδήσεις." : "No stories.";
+            title.Text=Loc.T("widget.empty");
             meta.Text = body.Text = "";
             return;
         }
         var item = items[index];
         meta.Text = HistoryFeedPresentation.IsHistory(item)
             ? $"{index + 1}/{items.Count}  ·  "+HistoryFeedPresentation.DetailLabel(item)
-            : $"{index + 1}/{items.Count}  ·  {item.Source}  ·  {item.PublishedAt.ToLocalTime():dd/MM HH:mm}";
+            : $"{index+1}/{items.Count} · {item.Source} · {(item.PublishedAt==DateTimeOffset.MinValue?"—":item.PublishedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"))}";
         title.Text = item.Title;
         var summary = item.Summary ?? "";
         if (summary.Length > 1500) summary = summary[..1500] + "…";
-        body.Text = summary.Length == 0 ? (Loc.IsGreek ? "Η πηγή δεν έδωσε περίληψη." : "The source gave no summary.") : summary;
+        body.Text=summary.Length==0?Loc.T("storyR5.noSummary"):summary;
         reading.AutoScrollPosition = Point.Empty;
     }
 
@@ -121,8 +123,10 @@ public sealed class FocusReaderForm : Form
         switch (e.KeyCode)
         {
             case Keys.Escape: Close(); break;
-            case Keys.Right or Keys.PageDown or Keys.Space: MoveStory(1); break;
-            case Keys.Left or Keys.PageUp: MoveStory(-1); break;
+            case Keys.Right: MoveStory(Loc.IsRtl?-1:1);break;
+            case Keys.Left: MoveStory(Loc.IsRtl?1:-1);break;
+            case Keys.PageDown or Keys.Space:MoveStory(1);break;
+            case Keys.PageUp:MoveStory(-1);break;
             case Keys.Up or Keys.Down:
                 reading.AutoScrollPosition = new Point(0, Math.Max(0, -reading.AutoScrollPosition.Y + (e.KeyCode == Keys.Down ? 48 : -48)));
                 break;

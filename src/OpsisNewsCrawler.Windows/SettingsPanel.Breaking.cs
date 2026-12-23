@@ -10,11 +10,14 @@ public sealed partial class SettingsPanel
     private Label breakingEvidenceDetails = null!;
     private List<BreakingAssessment> breakingEvidenceRows = new();
     private FlatComboBox? evidenceFilter;
+    private FlatButton? evidenceOpen;
     private FlatText? livePreviewContext;
 
     private void RefreshBreakingEvidence()
     {
         if (breakingEvidenceList is null || breakingEvidenceList.IsDisposed) return;
+        var selected=breakingEvidenceList.SelectedIndex>=0&&breakingEvidenceList.SelectedIndex<breakingEvidenceRows.Count
+            ?breakingEvidenceRows[breakingEvidenceList.SelectedIndex].Item:null;
         var rows = host.BreakingEvidence.AsEnumerable();
         rows = evidenceFilter?.SelectedIndex switch
         {
@@ -23,23 +26,33 @@ public sealed partial class SettingsPanel
             _ => rows
         };
         breakingEvidenceRows = rows.OrderByDescending(a => a.Score).Take(30).ToList();
-        breakingEvidenceList.ClearRows();
-        foreach (var a in breakingEvidenceRows)
+        breakingEvidenceList.BeginUpdate();
+        try
         {
-            var title = a.Item.Title.Length > 82 ? a.Item.Title[..82] + "…" : a.Item.Title;
-            breakingEvidenceList.AddRow($"{a.Score}/100 · {Loc.T("evidence.groups", a.Publishers)} · {title}");
+            breakingEvidenceList.ClearRows();
+            foreach(var a in breakingEvidenceRows)
+                breakingEvidenceList.AddRow($"{a.Score}/100 · {Loc.T("evidence.groups",a.Publishers)} · {a.Item.Source} · {a.Item.Title}");
+            if(selected is not null)
+                breakingEvidenceList.SelectedIndex=breakingEvidenceRows.FindIndex(a=>a.Item.Url==selected.Url&&a.Item.Title==selected.Title);
         }
-        breakingEvidenceDetails.Text = breakingEvidenceRows.Count == 0
-            ? (Loc.T("evidence.none"))
-            : (Loc.T("evidence.select"));
+        finally{breakingEvidenceList.EndUpdate();}
+        ShowBreakingEvidenceDetails();
     }
 
     private void ShowBreakingEvidenceDetails()
     {
         var index = breakingEvidenceList.SelectedIndex;
-        if (index < 0 || index >= breakingEvidenceRows.Count) return;
-        var assessment = breakingEvidenceRows[index];
-        breakingEvidenceDetails.Text =
+        if(breakingEvidenceDetails is null||breakingEvidenceDetails.IsDisposed)return;
+        if(index<0||index>=breakingEvidenceRows.Count)
+        {
+            breakingEvidenceDetails.Text=Loc.T(breakingEvidenceRows.Count==0?"evidence.none":"evidence.select");
+            if(evidenceOpen is not null)evidenceOpen.Enabled=false;
+            return;
+        }
+        var assessment=breakingEvidenceRows[index];
+        if(evidenceOpen is not null)evidenceOpen.Enabled=NetGuard.IsPublicHttpUrl(assessment.Item.Url);
+        breakingEvidenceDetails.Text=assessment.Item.Title+Environment.NewLine+assessment.Item.Source+" · "+
+            assessment.Item.PublishedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")+Environment.NewLine+Environment.NewLine+
             BreakingWhy.Detailed(assessment, BreakingEngine.ParseSensitivity(host.Config.BreakingSensitivity)) +
             Environment.NewLine +
             (Loc.T("evidence.caveat"));
@@ -101,6 +114,9 @@ public sealed partial class SettingsPanel
         evidenceFlow.Controls.Add(Row(Loc.T("evidence.filter"), evidenceFilter, 230));
         breakingEvidenceList = new FlatList { Width = 640, Height = 150 };
         evidenceFlow.Controls.Add(breakingEvidenceList);
+        breakingEvidenceList.AccessibleName=Loc.T("evidence.title");
+        breakingEvidenceList.SelectedIndexChanged+=(_,_)=>ShowBreakingEvidenceDetails();
+        evidenceFilter.SelectedIndexChanged+=(_,_)=>RefreshBreakingEvidence();
         var evidenceButtons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         var refreshEvidence = new FlatButton { Text = Loc.T("evidence.refresh") };
         refreshEvidence.Click += (_, _) => RefreshBreakingEvidence();
@@ -108,6 +124,19 @@ public sealed partial class SettingsPanel
         detailsEvidence.Click += (_, _) => ShowBreakingEvidenceDetails();
         evidenceButtons.Controls.Add(refreshEvidence);
         evidenceButtons.Controls.Add(detailsEvidence);
+        evidenceOpen=new FlatButton{Text=Loc.T("menu.openArticle"),Enabled=false};
+        evidenceOpen.Click+=(_,_)=>
+        {
+            int i=breakingEvidenceList.SelectedIndex;
+            if(i<0||i>=breakingEvidenceRows.Count)return;
+            var url=breakingEvidenceRows[i].Item.Url;
+            if(!NetGuard.IsPublicHttpUrl(url))return;
+            try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true});}
+            catch(Exception ex) when(ex is InvalidOperationException or Win32Exception){}
+        };
+        evidenceButtons.Controls.Add(evidenceOpen);
+        evidenceButtons.WrapContents=true;
+        evidenceButtons.MaximumSize=new Size(680,0);
         evidenceFlow.Controls.Add(evidenceButtons);
         breakingEvidenceDetails = Note("", 680);
         evidenceFlow.Controls.Add(breakingEvidenceDetails);
