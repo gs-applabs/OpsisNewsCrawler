@@ -48,7 +48,9 @@ public sealed class P1SourceAndDateTests
             new[] { "clickbait" }, 2);
         var detailed = BreakingWhy.Detailed(assessment, BreakingSensitivity.Normal);
         Assert.Contains("67/100", detailed);
-        Assert.Contains("threshold 58", detailed);
-        Assert.Contains("clickbait", detailed);
+        Assert.Equal(58, BreakingEngine.Threshold(BreakingSensitivity.Normal));
+        Assert.Contains(Loc.T("evidence.score", 67, 58), detailed);
+        Assert.Contains(Loc.T("evidence.groups", 2), detailed);
+        Assert.Contains(Loc.T("evidence.penalty.clickbait"), detailed);
     }
 }
