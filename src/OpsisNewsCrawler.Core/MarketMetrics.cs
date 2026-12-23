@@ -230,40 +230,84 @@ public static class MarketMetrics
         return new AllocationResult(rows, valued.Count, all.Count - valued.Count);
     }
 
-    /// <summary>
-    /// The valuation points of one instrument's ledger: the value after each trade day (units held x that day's close), the money that moved on that day
-    /// (a buy is money in; a sale or dividend money out) and the latest close. Null (unavailable) when a trade day has no stored price, the ledger is
-    /// inconsistent, or it contains a split (the stored prices are not adjusted for it).
-    /// </summary>
-    public static IReadOnlyList<ValuationPoint>? LedgerValuations(IEnumerable<PortfolioTransaction> transactions, IReadOnlyList<DatedClose> series)
+    /// <summary>End-of-session ledger valuation points, using recorded trade dates
+    /// and actual recorded cash flows. A split is accepted only with matching
+    /// explicitly imported unadjusted price history and corporate-action ratio.
+    /// No corporate calendar dividend is assumed to have been paid to this account.</summary>
+    public static IReadOnlyList<ValuationPoint>? LedgerValuations(IEnumerable<PortfolioTransaction> transactions,
+        IReadOnlyList<DatedClose> series,MarketCorporateHistory? corporate=null)
     {
         ArgumentNullException.ThrowIfNull(transactions);
         ArgumentNullException.ThrowIfNull(series);
-        var trades = transactions.OrderBy(t => t.When).ToList();
-        if (trades.Count == 0 || series.Count == 0 || trades.Any(t => t.Action == PortfolioAction.Split)) return null;
-        var close = series.ToDictionary(c => c.Day, c => c.Close);
-        var points = new List<ValuationPoint>();
-        decimal units = 0;
+        var trades=transactions.OrderBy(t=>t.When).ToArray();
+        if(trades.Length==0)return null;
+        static DateOnly TradeDay(PortfolioTransaction t)=>DateOnly.FromDateTime(t.When.DateTime);
         try
         {
-            foreach (var day in trades.GroupBy(t => DateOnly.FromDateTime(t.When.LocalDateTime)))
+            // Validate every intermediate position, one instrument/currency,
+            // action enum, units, fees and sale before a subsequent same-day buy.
+            _=PortfolioLedger.Calculate(trades);
+            if(corporate is not null)
             {
-                if (!close.TryGetValue(day.Key, out var price)) return null;
-                decimal flow = 0;
-                foreach (var t in day)
-                {
-                    if (t.Action == PortfolioAction.Buy) { units += t.Units; flow += t.Units * t.UnitPrice + t.Fees; }
-                    else if (t.Action == PortfolioAction.Sell) { units -= t.Units; flow -= t.Units * t.UnitPrice - t.Fees; }
-                    else flow -= t.Units * t.UnitPrice - t.Fees;
-                }
-                if (units < 0) return null;
-                points.Add(new ValuationPoint(day.Key, units * price, flow));
+                if(!CorporateReturnHistory.IsValid(corporate)||
+                    !string.Equals(corporate.InstrumentKey,trades[0].InstrumentKey.Trim(),StringComparison.OrdinalIgnoreCase)||
+                    !string.Equals(corporate.Currency,PortfolioLedger.NormalizeCurrency(trades[0].Currency),StringComparison.Ordinal))return null;
+                series=corporate.Prices;
             }
-            var last = series[^1];
-            if (last.Day > points[^1].Day) points.Add(new ValuationPoint(last.Day, units * last.Close));
+            else if(trades.Any(t=>t.Action==PortfolioAction.Split))return null;
+            if(series.Count==0)return null;
+            var close=new Dictionary<DateOnly,decimal>();
+            DateOnly? previous=null;
+            foreach(var p in series)
+            {
+                if(p.Close<=0||(previous is { } last&&p.Day<=last)||!close.TryAdd(p.Day,p.Close))return null;
+                previous=p.Day;
+            }
+            var dated=trades.Select(t=>(Day:TradeDay(t),Trade:t)).ToArray();
+            for(int i=0;i<dated.Length;i++)
+                if(!close.ContainsKey(dated[i].Day)||(i>0&&dated[i].Day<dated[i-1].Day))return null;
+            var tradeDays=dated.GroupBy(x=>x.Day).ToDictionary(g=>g.Key,g=>g.Select(x=>x.Trade).ToArray());
+            var splitDays=(corporate?.Actions??new List<MarketCorporateAction>())
+                .Where(x=>x.SplitRatio!=1m).ToDictionary(x=>x.Day,x=>x.SplitRatio);
+            var points=new List<ValuationPoint>();
+            decimal units=0m;
+            var first=dated[0].Day;
+            foreach(var p in series.Where(x=>x.Day>=first))
+            {
+                tradeDays.TryGetValue(p.Day,out var daily);
+                daily??=Array.Empty<PortfolioTransaction>();
+                var expected=splitDays.GetValueOrDefault(p.Day,1m);
+                var actual=daily.Where(t=>t.Action==PortfolioAction.Split).ToArray();
+                // For a holding carried into an effective split session, require
+                // the recorded split. If no units were held at the start, an
+                // acquisition on that date is already on the post-split basis.
+                if(units>0&&expected!=1m)
+                {
+                    if(actual.Length!=1||actual[0].Units!=expected)return null;
+                }
+                else if(actual.Length!=0)return null;
+                decimal flow=0;
+                foreach(var t in daily)
+                {
+                    switch(t.Action)
+                    {
+                        case PortfolioAction.Buy:units+=t.Units;flow+=t.Units*t.UnitPrice+t.Fees;break;
+                        case PortfolioAction.Sell:units-=t.Units;flow-=t.Units*t.UnitPrice-t.Fees;break;
+                        case PortfolioAction.Dividend:flow-=t.Units*t.UnitPrice-t.Fees;break;
+                        case PortfolioAction.Split:units*=t.Units;break;
+                        default:return null;
+                    }
+                    if(units<0)return null;
+                }
+                // Value every cash-flow/split day and the last observed session.
+                // Intermediate prices without cash flows need no synthetic point.
+                if(daily.Length>0||p.Day==series[^1].Day)
+                    points.Add(new ValuationPoint(p.Day,units*p.Close,flow));
+            }
+            return points;
         }
-        catch (OverflowException) { return null; }
-        return points;
+        catch(Exception ex) when(ex is OverflowException or ArgumentException or InvalidOperationException)
+        {return null;}
     }
 
     /// <summary>
@@ -275,16 +319,22 @@ public static class MarketMetrics
     {
         ArgumentNullException.ThrowIfNull(points);
         if (points.Count < 2) return null;
-        double growth = 1;
-        for (var i = 1; i < points.Count; i++)
+        double growth=1;
+        try
         {
-            var previous = points[i - 1];
-            var now = points[i];
-            if (now.Day <= previous.Day || previous.Value <= 0) return null;
-            var end = now.Value - now.ExternalFlow;   // the value before the money moved at this point
-            if (end < 0) return null;
-            growth *= (double)(end / previous.Value);
+            for(int i=1;i<points.Count;i++)
+            {
+                var previous=points[i-1];var now=points[i];
+                if(now.Day<=previous.Day||previous.Value<=0||now.Value<0)return null;
+                // End-of-session flow approximation, not an intraday valuation.
+                var end=now.Value-now.ExternalFlow;
+                if(end<0)return null;
+                growth*=(double)end/(double)previous.Value;
+                if(!double.IsFinite(growth))return null;
+            }
+            var result=(growth-1)*100;
+            return double.IsFinite(result)?Math.Round(result,2):null;
         }
-        return Math.Round((growth - 1) * 100, 2);
+        catch(OverflowException){return null;}
     }
 }

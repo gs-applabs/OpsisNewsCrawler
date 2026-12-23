@@ -347,7 +347,12 @@ public sealed class AnalyticsForm : Form
         var holdings = host.Config.Portfolio.Select(p =>
         {
             var series = SeriesOf(p.StoreKey);
-            return (p.DisplayName(Loc.IsGreek), p.Currency, series.Count > 0 ? (decimal?)(series[^1].Close * p.Quantity) : null);
+            // Historical valuation, not a purported current quote. Show the
+            // actual date per holding; different currencies remain separate.
+            var label=p.DisplayName(Loc.IsGreek)+(series.Count>0?" · "+series[^1].Day.ToString("yyyy-MM-dd"):"");
+            decimal? value=null;
+            if(series.Count>0)try{value=series[^1].Close*p.Quantity;}catch(OverflowException){}
+            return (label,p.Currency,value);
         });
         var result = MarketMetrics.Allocation(holdings);
         foreach (var r in result.Rows) Add(r.Name, $"{r.Value:0.00} {r.Currency} · {r.PercentOfCurrency:0.0}% " + Loc.T("analyticsDetail.currency"));
@@ -356,9 +361,15 @@ public sealed class AnalyticsForm : Form
         {
             var holding = host.Config.Portfolio.FirstOrDefault(p => string.Equals(p.Key, group.Key.Key, StringComparison.OrdinalIgnoreCase));
             var storeKey=holding?.StoreKey??QuoteHistoryKeys.FromLedgerKey(group.Key.Key)??"";
-            var points = MarketMetrics.LedgerValuations(group, SeriesOf(storeKey));
-            var twr = points is null ? null : MarketMetrics.TimeWeightedReturnPercent(points);
-            Add($"TWR · {group.Key.Key} · {group.Key.Currency}", twr is { } v ? $"{v:+0.00;-0.00;0.00}%" : Loc.T("analyticsDetail.twr"));
+            var corporate=host.Config.CorporateReturnHistories.FirstOrDefault(h=>
+                string.Equals(h.InstrumentKey,group.Key.Key,StringComparison.OrdinalIgnoreCase)&&
+                string.Equals(h.Currency,group.Key.Currency,StringComparison.OrdinalIgnoreCase));
+            var points=MarketMetrics.LedgerValuations(group,SeriesOf(storeKey),corporate);
+            var twr=points is null?null:MarketMetrics.TimeWeightedReturnPercent(points);
+            var detail=twr is { } v?$"{v:+0.00;-0.00;0.00}% · {points![0].Day:yyyy-MM-dd} – {points[^1].Day:yyyy-MM-dd}":
+                Loc.T("analyticsDetail.twr");
+            if(corporate is not null)detail+=" · "+corporate.Source;
+            Add($"TWR · {group.Key.Key} · {group.Key.Currency}",detail);
         }
         note.Text = Loc.T("analyticsDetail.allocationNote");
     }

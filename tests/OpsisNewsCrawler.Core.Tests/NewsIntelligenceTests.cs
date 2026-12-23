@@ -332,4 +332,27 @@ public sealed class NewsIntelligenceTests
         restored.Normalize();
         Assert.Equal(100m,CorporateReturnHistory.Indexed(Assert.Single(restored.CorporateReturnHistories),true)![^1].Close);
     }
+
+    [Fact]
+    public void LedgerSplitNeedsMatchingUnadjustedHistoryAndUsesActualPaidDividend()
+    {
+        var h=CorporateFixture();
+        DateTimeOffset At(int i)=>new(h.Prices[i].Day.ToDateTime(new TimeOnly(12,0)),TimeSpan.Zero);
+        var buy=new PortfolioTransaction(h.InstrumentKey,At(0),PortfolioAction.Buy,1,100,0,"EUR");
+        var split=new PortfolioTransaction(h.InstrumentKey,At(1),PortfolioAction.Split,2,0,0,"EUR");
+        var dividend=new PortfolioTransaction(h.InstrumentKey,At(2),PortfolioAction.Dividend,2,5,0,"EUR");
+        var trades=new[]{buy,split,dividend};
+        Assert.Null(MarketMetrics.LedgerValuations(trades,h.Prices));
+        var points=MarketMetrics.LedgerValuations(trades,h.Prices,h)!;
+        Assert.Equal(new[]{100m,100m,90m},points.Select(p=>p.Value));
+        Assert.Equal(new[]{100m,0m,-10m},points.Select(p=>p.ExternalFlow));
+        Assert.Equal(0d,MarketMetrics.TimeWeightedReturnPercent(points));
+        Assert.Null(MarketMetrics.LedgerValuations(new[]{buy,dividend},h.Prices,h));
+        Assert.Null(MarketMetrics.LedgerValuations(new[]{buy,split with{Units=3},dividend},h.Prices,h));
+        // A declared dividend that was not actually recorded as received is
+        // never added to personal cash flow by the imported market history.
+        var noPayment=MarketMetrics.LedgerValuations(new[]{buy,split},h.Prices,h)!;
+        Assert.Equal(0m,noPayment[^1].ExternalFlow);
+        Assert.Equal(-10d,MarketMetrics.TimeWeightedReturnPercent(noPayment));
+    }
 }

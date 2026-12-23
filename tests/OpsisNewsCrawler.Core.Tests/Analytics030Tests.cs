@@ -662,4 +662,20 @@ public sealed class DenialDifferenceTests
         var both = new StoryCluster(b.Url, b.Title, now, new[] { b, b with { Url = "https://c.example/1", Source = "C" } }, 2);
         Assert.Empty(StoryAnalysis.Differences(both));
     }
+
+    [Fact]
+    public void LedgerRejectsMixedIdentityOversellAndDuplicateOrMissingPrices()
+    {
+        var day=new DateOnly(2020,1,6);
+        var at=new DateTimeOffset(2020,1,6,12,0,0,TimeSpan.Zero);
+        var buy=new PortfolioTransaction("Athens|XATH|A",at,PortfolioAction.Buy,1,10);
+        var sell=new PortfolioTransaction(buy.InstrumentKey,at.AddHours(1),PortfolioAction.Sell,2,10);
+        var second=buy with{When=at.AddHours(2)};
+        var prices=new[]{new DatedClose(day,10),new DatedClose(day.AddDays(1),11)};
+        Assert.Null(MarketMetrics.LedgerValuations(new[]{buy,sell,second},prices));
+        Assert.Null(MarketMetrics.LedgerValuations(new[]{buy,second with{InstrumentKey="Athens|XATH|B"}},prices));
+        Assert.Null(MarketMetrics.LedgerValuations(new[]{buy},prices.Append(prices[^1]).ToArray()));
+        Assert.Null(MarketMetrics.LedgerValuations(new[]{buy with{When=at.AddDays(2)}},prices));
+        Assert.Null(MarketMetrics.TimeWeightedReturnPercent(new[]{new ValuationPoint(day,1),new ValuationPoint(day.AddDays(1),-1,-10)}));
+    }
 }
