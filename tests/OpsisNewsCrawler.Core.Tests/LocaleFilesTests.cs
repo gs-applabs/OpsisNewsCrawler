@@ -107,6 +107,25 @@ public sealed class LocaleFilesTests
     }
 
     [Fact]
+    public void IntelligenceDetailResourcesExistAndFormatAcrossAllLanguages()
+    {
+        var required = new[] { "intelDetail.reports", "intelDetail.emerging", "intelDetail.coverage", "intelDetail.ledger", "intelDetail.ledgerInvalid", "intelDetail.count", "intelDetail.closed", "intelDetail.valuationMissing", "intelDetail.valuation", "intelDetail.delayed", "intelDetail.denial", "intelDetail.numbers", "intelDetail.origin", "intelDetail.same", "intelDetail.allTopics", "intelDetail.selectCluster", "intelDetail.timelineTimes", "intelDetail.weekly", "intelDetail.daily", "intelDetail.watched", "intelDetail.exportDaily", "intelDetail.exportMedia", "intelDetail.playlistSaved" };
+        foreach (var language in Codes)
+        {
+            var values = Load(language);
+            Assert.All(required, key => Assert.False(string.IsNullOrWhiteSpace(values[key]), language + ":" + key));
+            foreach (var key in required)
+            {
+                var wanted = System.Text.RegularExpressions.Regex.Matches(Load("en")[key], @"\{\d+\}").Select(m=>m.Value).OrderBy(x=>x).ToArray();
+                var actual = System.Text.RegularExpressions.Regex.Matches(values[key], @"\{\d+\}").Select(m=>m.Value).OrderBy(x=>x).ToArray();
+                Assert.Equal(wanted, actual);
+                var formatted = string.Format(values[key], Enumerable.Range(0,8).Select(i=>(object)$"ARG{i}").ToArray());
+                Assert.DoesNotContain(System.Text.RegularExpressions.Regex.Matches(formatted, @"\{\d+\}").Cast<System.Text.RegularExpressions.Match>(), _ => true);
+            }
+        }
+    }
+
+    [Fact]
     public void EveryLanguageIsCovered() => Assert.Equal(14, Codes.Length);
 
     [Theory]

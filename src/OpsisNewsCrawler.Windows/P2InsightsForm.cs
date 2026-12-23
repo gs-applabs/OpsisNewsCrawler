@@ -250,14 +250,12 @@ public sealed class P2InsightsForm : Form
                 displayedClusters.AddRange(clusters.Take(150));
                 foreach(var g in displayedClusters)
                     visible.Add((g.Headline,
-                        (Loc.IsGreek
-                            ? $"{g.Reports.Count} δημοσιεύματα · {g.PublisherGroups} ομάδες εκδοτών · {g.LastUpdate:dd/MM HH:mm}"
-                            : $"{g.Reports.Count} reports · {g.PublisherGroups} publisher groups · {g.LastUpdate:dd/MM HH:mm}")+StoryNotes(g),g.Key));
+                        Loc.T("intelDetail.reports",g.Reports.Count,g.PublisherGroups,$"{g.LastUpdate:dd/MM HH:mm}")+StoryNotes(g),g.Key));
                 break;
             case 2:
                 foreach(var e in EmergingTopics.Find(host.RecentNews,DateTimeOffset.Now))
-                    visible.Add((Loc.IsGreek?$"Αναδυόμενο θέμα: {e.Term}":$"Emerging term: {e.Term}",
-                        Loc.IsGreek?$"{e.RecentReports} τίτλοι · {e.RecentPublishers} εκδότες · κάλυψη, όχι επαλήθευση":$"{e.RecentReports} headlines · {e.RecentPublishers} publishers · coverage, not verification",null));
+                    visible.Add((Loc.T("intelDetail.emerging",e.Term),
+                        Loc.T("intelDetail.coverage",e.RecentReports,e.RecentPublishers),null));
                 foreach(var m in TopicMatcher.Find(news,host.Config.TopicWatches,SelectedTopicFilter()))
                     visible.Add(($"{m.Topic.Name} · {m.Item.Title}",$"{m.Score}/100 · {m.Item.Source}",m.Item.Url));
                 break;
@@ -276,13 +274,11 @@ public sealed class P2InsightsForm : Form
                         var label=$"{group.Key.Instrument} · {group.Key.Currency}";
                         var avg=result.AverageUnitCost?.ToString("0.####")??"—";
                         var valuation=LedgerValuationText(group.Key.Instrument,group.Key.Currency,result);
-                        visible.Add((label,Loc.IsGreek
-                            ? $"{result.Units:0.####} μον. · κόστος {result.CostBasis:0.00} · μ.ό. {avg} · κέρδη {result.RealizedPnl:0.00} · μερίσματα {result.Dividends:0.00} · καθαρά {result.NetRealizedIncome:0.00} · προμήθειες {result.Fees:0.00} · {valuation}"
-                            : $"{result.Units:0.####} units · cost {result.CostBasis:0.00} · avg {avg} · realized {result.RealizedPnl:0.00} · dividends {result.Dividends:0.00} · net {result.NetRealizedIncome:0.00} · fees {result.Fees:0.00} · {valuation}",null));
+                        visible.Add((label,Loc.T("intelDetail.ledger",$"{result.Units:0.####}",$"{result.CostBasis:0.00}",avg,$"{result.RealizedPnl:0.00}",$"{result.Dividends:0.00}",$"{result.NetRealizedIncome:0.00}",$"{result.Fees:0.00}",valuation),null));
                     }
                     catch(Exception ex) when(ex is InvalidOperationException or ArgumentException or OverflowException)
                     {
-                        visible.Add(($"{group.Key.Instrument} · {group.Key.Currency}",Loc.IsGreek?"Μη συνεπές ιστορικό συναλλαγών":"Inconsistent transaction ledger",null));
+                        visible.Add(($"{group.Key.Instrument} · {group.Key.Currency}",Loc.T("intelDetail.ledgerInvalid"),null));
                     }
                 }
                 break;
@@ -316,8 +312,7 @@ public sealed class P2InsightsForm : Form
                 lines.Items[restore].Focused=true;
                 lines.EnsureVisible(restore);
             }
-            summary.Text=Loc.IsGreek?$"Εγγραφές: {visible.Count} · Εκτός σύνδεσης · Τα δεδομένα πηγών μπορεί να καθυστερούν."
-                :$"Items: {visible.Count} · Offline view · Source data may be delayed.";
+            summary.Text=Loc.T("intelDetail.count",visible.Count);
         }
         finally {lines.EndUpdate();rebuildingRows=false;}
         ShowSelectionDetails();
@@ -353,19 +348,17 @@ public sealed class P2InsightsForm : Form
     private string LedgerValuationText(string key,string currency,LedgerPosition position)
     {
         // Read-only: do not create a duplicate holding in Config.Portfolio or request new prices.
-        if(position.Units==0)return Loc.IsGreek?"Κλειστή θέση":"Closed position";
+        if(position.Units==0)return Loc.T("intelDetail.closed");
         var inst=host.Config.Watchlist.FirstOrDefault(i=>string.Equals(
             $"{i.Source}|{i.Market}|{i.Code}",key,StringComparison.OrdinalIgnoreCase));
         if(inst is null || !PortfolioLedger.MatchesQuoteCurrency(inst,currency) ||
             !host.QuoteService.LatestByKey.TryGetValue(key,out var quote) ||
             PortfolioLedger.ValueAt(position,quote) is not { } v)
-            return Loc.IsGreek?"Αποτίμηση μη διαθέσιμη (τιμή/νόμισμα)":"Valuation unavailable (quote/currency)";
+            return Loc.T("intelDetail.valuationMissing");
         var pct=v.Percent?.ToString("0.##")+"%";
         if(v.Percent is null)pct="—";
         var timing=quote.AsOf.ToLocalTime().ToString("dd/MM HH:mm");
-        return Loc.IsGreek
-            ? $"Αξία {v.Value:0.00} {currency} · μη πραγματοποιημένα {v.Unrealized:0.00} ({pct}) · {timing}"+(quote.Delayed?" · καθυστέρηση":"")
-            : $"Value {v.Value:0.00} {currency} · unrealized {v.Unrealized:0.00} ({pct}) · {timing}"+(quote.Delayed?" · delayed":"");
+        return Loc.T("intelDetail.valuation",$"{v.Value:0.00}",currency,$"{v.Unrealized:0.00}",pct,timing)+(quote.Delayed?" · "+Loc.T("intelDetail.delayed"):"");
     }
 
     /// <summary>N04/N05/N08: differing numbers, a shared origin and a named country, each shown as a hint for a person to judge.</summary>
@@ -374,12 +367,12 @@ public sealed class P2InsightsForm : Form
         var parts=new List<string>();
         foreach(var d in StoryAnalysis.Differences(g))
             parts.Add(d.Kind=="denial"
-                ? (Loc.IsGreek?"ορισμένοι αναφέρουν διάψευση":"some report a denial")
-                : (Loc.IsGreek?"διαφορετικοί αριθμοί: ":"differing numbers: ")+string.Join(" / ",d.Values.Take(6)));
+                ? (Loc.T("intelDetail.denial"))
+                : Loc.T("intelDetail.numbers",string.Join(" / ",d.Values.Take(6))));
         foreach(var o in StoryAnalysis.CommonOrigins(g))
             parts.Add(o.Agency is { } a
-                ? (Loc.IsGreek?"κοινή πηγή: ":"shared origin: ")+a
-                : (Loc.IsGreek?"ίδιο κείμενο σε πολλούς":"same text in several outlets"));
+                ? Loc.T("intelDetail.origin",a)
+                : (Loc.T("intelDetail.same")));
         if(g.Reports.Count>0 && NewsGeo.Hint(g.Reports[0]) is { } geo) parts.Add(geo.CountryName);
         return parts.Count==0?"":" · "+string.Join(" · ",parts);
     }
@@ -391,7 +384,7 @@ public sealed class P2InsightsForm : Form
         var keep=topicChoice.SelectedIndex>0&&topicChoice.SelectedIndex<=shownTopicIds.Count?shownTopicIds[topicChoice.SelectedIndex-1]:null;
         updatingTopics=true;
         shownTopicIds=enabled.Select(t=>t.Id).ToList();
-        var names=new[]{Loc.IsGreek?"Όλα τα θέματα":"All topics"}.Concat(enabled.Select(t=>t.Name)).ToArray();
+        var names=new[]{Loc.T("intelDetail.allTopics")}.Concat(enabled.Select(t=>t.Name)).ToArray();
         topicChoice.SetItems(names,keep is null?0:Math.Max(0,shownTopicIds.IndexOf(keep)+1));
         updatingTopics=false;
     }
@@ -416,10 +409,10 @@ public sealed class P2InsightsForm : Form
     private void ShowStoryTimeline()
     {
         var index=lines.SelectedIndices.Count>0?lines.SelectedIndices[0]:-1;
-        if(index<0 || index>=displayedClusters.Count){summary.Text=Loc.IsGreek?"Διάλεξε μια ομάδα ειδήσεων.":"Select a story cluster.";return;}
+        if(index<0 || index>=displayedClusters.Count){summary.Text=Loc.T("intelDetail.selectCluster");return;}
         var entries=StoryAnalysis.Timeline(displayedClusters[index]).Take(30)
             .Select(t=>$"{t.At.ToLocalTime():dd/MM HH:mm}  {t.Source}  —  {t.Title}");
-        MessageBox.Show(this,string.Join(Environment.NewLine,entries),Loc.IsGreek?"Χρονολόγιο ιστορίας (ώρες δημοσίευσης)":"Story timeline (publication times)");
+        MessageBox.Show(this,string.Join(Environment.NewLine,entries),Loc.T("intelDetail.timelineTimes"));
     }
 
     private void OpenSelected()
@@ -446,9 +439,9 @@ public sealed class P2InsightsForm : Form
 
     private string DigestTitle(bool weekly)
     {
-        var title=weekly?(Loc.IsGreek?"Εβδομαδιαία σύνοψη":"Weekly digest")
-            :(Loc.IsGreek?"Ημερήσια σύνοψη":"Daily digest");
-        return title+(digestScope.SelectedIndex==1?(Loc.IsGreek?" · Θέματα παρακολούθησης":" · Watched topics"):"");
+        var title=weekly?(Loc.T("intelDetail.weekly"))
+            :(Loc.T("intelDetail.daily"));
+        return title+(digestScope.SelectedIndex==1?(" · "+Loc.T("intelDetail.watched")):"");
     }
 
     private void ExportActivity()
@@ -471,7 +464,7 @@ public sealed class P2InsightsForm : Form
         var data=DigestItems(ending,false);
         using var save=new SaveFileDialog
         {
-            Title=Loc.IsGreek?"Εξαγωγή ημερήσιας σύνοψης":"Export daily digest",
+            Title=Loc.T("intelDetail.exportDaily"),
             Filter="HTML (*.html)|*.html",DefaultExt="html",
             FileName="OpsisNewsCrawler-"+ending.ToString("yyyyMMdd")+".html"
         };
@@ -507,7 +500,7 @@ public sealed class P2InsightsForm : Form
     {
         using var save=new SaveFileDialog
         {
-            Title=Loc.IsGreek?"Εξαγωγή πηγών πολυμέσων για Media Suite":"Export media links for Media Suite",
+            Title=Loc.T("intelDetail.exportMedia"),
             Filter="M3U playlist (*.m3u)|*.m3u",DefaultExt="m3u",
             FileName="OpsisMediaSuite-News.m3u"
         };
@@ -521,8 +514,7 @@ public sealed class P2InsightsForm : Form
                 .Select(x=>new MediaSuiteAsset(x.Url,x.Name,"User configured",null))
                 .Where(MediaSuiteBridge.IsSafeRemoteAsset));
             File.WriteAllText(save.FileName,MediaSuiteBridge.ExportM3u(media));
-            summary.Text=Loc.IsGreek?"Αποθηκεύτηκε λίστα συνδέσμων. Ανοίξτε την στο Media Suite."
-                :"Saved source playlist. Open it from Media Suite.";
+            summary.Text=Loc.T("intelDetail.playlistSaved");
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -536,7 +528,7 @@ public sealed class P2InsightsForm : Form
         var data=DigestItems(ending,true);
         using var save=new SaveFileDialog
         {
-            Title=Loc.IsGreek?"Εβδομαδιαία σύνοψη":"Weekly digest",
+            Title=Loc.T("intelDetail.weekly"),
             Filter="HTML (*.html)|*.html",DefaultExt="html",
             FileName="OpsisWeekly-"+ending.ToString("yyyyMMdd")+".html"
         };
