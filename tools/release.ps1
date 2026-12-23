@@ -1,7 +1,7 @@
 # Builds everything the installer packs and compiles it, then checks that nothing stale went in.
 #   powershell -ExecutionPolicy Bypass -File tools\release.ps1
 # Output: Output\OpsisNewsCrawler-Setup.exe and Output\OpsisNewsCrawler-Setup.exe.sha256
-param([string]$Compiler)
+param([string]$Compiler, [switch]$RequireR7Intro)
 $ErrorActionPreference = "Stop"
 $r = Split-Path -Parent $PSScriptRoot
 Set-Location $r
@@ -34,12 +34,14 @@ function Remove-GeneratedStage([string]$Path) {
 Get-Process OpsisNewsCrawler -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$r\*" } | Stop-Process -Force
 Start-Sleep -Seconds 1
 
-dotnet build OpsisNewsCrawler.sln -c Release --nologo -v q
+$r7Args = @()
+if ($RequireR7Intro) { $r7Args += '-p:RequireR7Intro=true' }
+dotnet build OpsisNewsCrawler.sln -c Release --nologo -v q @r7Args
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 # The payload is staged in Output\stage: a copy of the program that is running from bin\ (even an elevated one that cannot be stopped) never blocks a release.
 $stage = "$r\Output\stage"
 Remove-GeneratedStage $stage
-dotnet publish src\OpsisNewsCrawler.App\OpsisNewsCrawler.App.csproj -c Release --no-build -o $stage --nologo -v q
+dotnet publish src\OpsisNewsCrawler.App\OpsisNewsCrawler.App.csproj -c Release --no-build -o $stage --nologo -v q @r7Args
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 # Prevent an older .NET 10 executable from being included under the 0.28.0 name.
 $runtimeConfig = "$stage\OpsisNewsCrawler.runtimeconfig.json"
@@ -72,6 +74,21 @@ if (Get-ChildItem $pluginDst -Filter "*MotionDesk*" -ErrorAction SilentlyContinu
 $payloadHashes = [ordered]@{}
 foreach ($name in @('OpsisNewsCrawler.exe','OpsisNewsCrawler.dll','OpsisNewsCrawler.Core.dll','OpsisNewsCrawler.Windows.dll')) {
   $payloadHashes[$name] = (Get-FileHash (Join-Path $stage $name) -Algorithm SHA256).Hash
+}
+# When R7 is present, bind the packaged assets to the original approved hashes.
+$r7Expected = [ordered]@{
+  'assets\intro\intro-r7.mp4' = 'C005B024A5DD52FBC89A6676790E9F5FB910A6DFDE9FE838CF709634A57B458E'
+  'assets\intro\poster-r7.png' = 'D1CAFCCA5F33D03C860A753933E1221E4DABF6C44B1E6ECF8A02E06A33F175B3'
+}
+$r7Staged = @($r7Expected.Keys | Where-Object { Test-Path -LiteralPath (Join-Path $stage $_) })
+if ($RequireR7Intro -or $r7Staged.Count -gt 0) {
+  foreach ($name in $r7Expected.Keys) {
+    $file = Join-Path $stage $name
+    if (!(Test-Path -LiteralPath $file)) { throw "Missing R7 packaged asset: $name" }
+    $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    if ($actual -ne $r7Expected[$name]) { throw "Wrong R7 packaged asset: $name" }
+    $payloadHashes[$name] = $actual
+  }
 }
 $payloadHashes | ConvertTo-Json | Set-Content -LiteralPath "$r\Output\payload-hashes.json" -Encoding utf8
 

@@ -1,0 +1,36 @@
+name: R5 live provider acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: ['roadmap/r41-5-visual-motion']
+    paths:
+      - '.github/workflows/r5-live-provider-acceptance.yml'
+      - 'tests/OpsisNewsCrawler.Core.Tests/ProviderLiveAcceptanceTests.cs'
+      - 'src/OpsisNewsCrawler.Core/Weather.cs'
+      - 'src/OpsisNewsCrawler.Core/WeatherFallback.cs'
+      - 'src/OpsisNewsCrawler.Core/WeatherWarningLinks.cs'
+      - 'src/OpsisNewsCrawler.Core/Quotes.cs'
+permissions:
+  contents: read
+jobs:
+  public-providers:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      OPSIS_PROVIDER_LIVE_ACCEPTANCE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 11.0.x
+      - name: Exercise actual public providers using production parsers
+        run: dotnet test tests/OpsisNewsCrawler.Core.Tests/OpsisNewsCrawler.Core.Tests.csproj --configuration Release --filter FullyQualifiedName~ProviderLiveAcceptanceTests --logger "console;verbosity=detailed" --logger "trx;LogFileName=provider-live.trx"
+      - name: Store acceptance evidence including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r5-live-provider-acceptance
+          path: tests/OpsisNewsCrawler.Core.Tests/TestResults/provider-live.trx
+          if-no-files-found: warn

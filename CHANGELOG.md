@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — R5 owner functional audit 31 (2026-12-23)
+
+- Wire actual Windows candidate screenshot capture to the R5 branch, reuse the existing application snapshot commands, upload images and exact commit/dimensions/SHA-256 evidence; only main may publish the public gallery.
+- Require the approved R7 video and poster when building the R5 installer, validate staged hashes and carry both paths into the installed-payload manifest consumed by existing installer E2E scenarios. This does not certify playback.
+- Always show actual provider time for metals and crypto, not only delayed values. Add opt-in live tests using the real weather, severe forecast, hazard-map link resolver, spot metals and daily energy providers; upload TRX and actual timestamp diagnostics separately from deterministic CI.
+- External availability and stale data can fail live acceptance; no simulated responses are counted as live. Candidate CI, visual review, R7 playback and physical Windows acceptance pending.
+
+
 ## Unreleased — R5 owner functional audit 30 (2026-12-23)
 
 - Add optional read-only weather warning bridge to existing native Spectrum weather widget. Return the existing active same-location forecast warnings only, bounded to six, with computed-warning context; reject inactive, expired, wrong-location and standalone snapshots. No new request, no changes to announcement checkpoint, no ABI change.

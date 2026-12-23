@@ -2,7 +2,7 @@ name: Product snapshots
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'roadmap/r41-5-visual-motion']
     paths: ['.github/workflows/product-snapshots.yml']
 permissions:
   contents: write
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   capture:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/roadmap/r41-5-visual-motion'
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -63,7 +63,24 @@ jobs:
           foreach ($mode in @('snapshot-live-icon','snapshot-hazard-bar','snapshot-hazard-icons')) {
             Capture $mode (Join-Path $hazards "$mode.png")
           }
-      - name: Validate and publish gallery
+      - name: Validate images of exact candidate without publishing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $env:RUNNER_TEMP 'product-snapshots'
+          $files = @(Get-ChildItem $src -Recurse -File -Filter '*.png')
+          if ($files.Count -lt 60) { throw "Too few screenshots: $($files.Count)" }
+          Add-Type -AssemblyName System.Drawing
+          $evidence = foreach ($file in $files) {
+            $image = [Drawing.Image]::FromFile($file.FullName)
+            try {
+              if ($image.Width -lt 32 -or $image.Height -lt 32) { throw "Invalid image: $($file.Name)" }
+              [ordered]@{path=[IO.Path]::GetRelativePath($src,$file.FullName);width=$image.Width;height=$image.Height;sha256=(Get-FileHash $file.FullName -Algorithm SHA256).Hash}
+            } finally { $image.Dispose() }
+          }
+          [ordered]@{commit=$env:GITHUB_SHA;imageCount=$files.Count;images=@($evidence);scope='real application render; sample data; not physical DPI or subjective visual acceptance'} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $src 'evidence.json')
+      - name: Publish main gallery only
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -105,5 +122,7 @@ jobs:
         if: always()
         with:
           name: product-snapshots
-          path: ${{ runner.temp }}/product-snapshots/**/*.png
+          path: |
+            ${{ runner.temp }}/product-snapshots/**/*.png
+            ${{ runner.temp }}/product-snapshots/evidence.json
           if-no-files-found: warn

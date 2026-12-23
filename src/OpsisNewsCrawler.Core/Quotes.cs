@@ -1088,7 +1088,7 @@ public sealed class QuoteService
             text += " · " + q.AsOf.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
         else if (inst.Source == QuoteSource.Energy && FredEnergyProvider.NeedsDailyAlternative(q, now))
             text += "  · ⚠ " + Loc.T("q.daily", q.AsOf.ToString("dd/MM/yyyy"));
-        else if (inst.Source == QuoteSource.Yahoo || ((inst.Source is QuoteSource.Metals or QuoteSource.Crypto) && q.Delayed))
+        else if (inst.Source is QuoteSource.Yahoo or QuoteSource.Metals or QuoteSource.Crypto)
             text += "  · " + q.AsOf.ToLocalTime().ToString("dd/MM HH:mm", CultureInfo.InvariantCulture);
         else if (q.Delayed && inst.Source != QuoteSource.Athens)
         {
