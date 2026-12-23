@@ -329,7 +329,7 @@ public sealed class CrawlerWidgetPanel : UserControl
                         AccessibleName = signature[i].Name,
                         AccessibleDescription = signature[i].Description
                     };
-                    button.Click += (_, _) => OpenUrl(url);
+                    button.Click += async (_, _) => await OpenItemAsync(snapshot);
                     card = button;
                 }
                 else
@@ -431,11 +431,18 @@ public sealed class CrawlerWidgetPanel : UserControl
         return normalized.Length > 512 ? normalized[..511] + "…" : normalized;
     }
 
-    private void OpenSelected()
+    private async void OpenSelected()
     {
         var index = items.SelectedIndex;
         if (index < 0 || index >= visible.Count) return;
-        OpenUrl(visible[index].Url);
+        await OpenItemAsync(visible[index]);
+    }
+
+    private Task OpenItemAsync(NewsItem item)
+    {
+        if (TickerHost.IsWeatherNotice(item)) return WeatherWarningNavigation.OpenAsync(this, item);
+        OpenUrl(item.Url);
+        return Task.CompletedTask;
     }
 
     private static void OpenUrl(string? url)

@@ -80,7 +80,7 @@ public sealed partial class TickerHost
     }
 
     // Automatic forecast warnings link to the public hazard map, not an invented official bulletin.
-    private const string WeatherWarningsUrl = "https://www.meteo.gr/alerts.cfm";
+    private const string WeatherWarningsUrl = WeatherWarningLinks.Primary;
 
     private static NewsItem CreateWeatherNotice(GreekCity city, WeatherAlert alert, DateTimeOffset observedAt)
     {

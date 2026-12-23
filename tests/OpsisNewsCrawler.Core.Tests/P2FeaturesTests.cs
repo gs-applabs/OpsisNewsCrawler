@@ -30,7 +30,7 @@ public sealed class P2FeaturesTests
             new NewsItem("A distinct event across the ocean","https://example.com/c","C",Day.AddMinutes(-10))
         };
         var original=StoryExplorer.Cluster(items);
-        var pair=Assert.Single(original.Where(g=>g.Reports.Count==2));
+        var pair=Assert.Single(original,g=>g.Reports.Count==2);
         var empty=new Dictionary<string,string>();
         Assert.False(StoryGrouping.TrySplit(empty,pair,pair.Reports,out _));
         Assert.True(StoryGrouping.TrySplit(empty,pair,new[]{items[1]},out var split));
@@ -41,7 +41,7 @@ public sealed class P2FeaturesTests
         Assert.True(StoryGrouping.TryMerge(split,selected,out var merged));
         var joined=StoryExplorer.Cluster(items,null,merged);
         Assert.Equal(2,joined.Count);
-        var manual=Assert.Single(joined.Where(g=>g.Reports.Count==2));
+        var manual=Assert.Single(joined,g=>g.Reports.Count==2);
         Assert.Contains(items[1],manual.Reports);
         Assert.Contains(items[2],manual.Reports);
         // A partial search result must not orphan unseen reports when a manual group is merged.

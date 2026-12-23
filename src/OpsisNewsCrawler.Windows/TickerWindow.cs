@@ -354,15 +354,23 @@ public sealed class TickerWindow : Form
             c.HoverChanged += OnHoverChanged;
             c.WeatherClicked += item => WeatherRequested?.Invoke(item, Bounds);
             c.HazardClicked += item => HazardRequested?.Invoke(item, Bounds);
-            c.ItemClicked += item =>
+            c.ItemClicked += async item =>
             {
                 if ((ModifierKeys & Keys.Control) != 0 && item.Kind == NewsItemKind.News && !TickerHost.IsWeatherNotice(item))
                 {
                     ItemSaveRequested?.Invoke(item); // Ctrl+click: keep it for later instead of opening it
                     return;
                 }
-                OpenUrl(item.Url);
-                ItemOpened?.Invoke(item);
+                if (TickerHost.IsWeatherNotice(item))
+                {
+                    ItemOpened?.Invoke(item);
+                    await WeatherWarningNavigation.OpenAsync(this, item);
+                }
+                else
+                {
+                    OpenUrl(item.Url);
+                    ItemOpened?.Invoke(item);
+                }
             };
             c.MouseWheel += OnCanvasMouseWheel;
             c.ContextClicked += item =>
@@ -398,10 +406,18 @@ public sealed class TickerWindow : Form
     private void ShowArticleMenu(Control owner, NewsItem item)
     {
         var menu = new ContextMenuStrip { ShowImageMargin = false };
-        menu.Items.Add(Loc.T("menu.openArticle"), null, (_, _) =>
+        menu.Items.Add(Loc.T("menu.openArticle"), null, async (_, _) =>
         {
-            OpenUrl(item.Url);
-            ItemOpened?.Invoke(item);
+            if (TickerHost.IsWeatherNotice(item))
+            {
+                ItemOpened?.Invoke(item);
+                await WeatherWarningNavigation.OpenAsync(this, item);
+            }
+            else
+            {
+                OpenUrl(item.Url);
+                ItemOpened?.Invoke(item);
+            }
         });
         if (item.Kind == NewsItemKind.News && !TickerHost.IsWeatherNotice(item))
         {
@@ -824,7 +840,7 @@ public sealed class TickerWindow : Form
 
     private static void OpenUrl(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return;
+        if (!NetGuard.IsPublicHttpUrl(url)) return;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return;
         try

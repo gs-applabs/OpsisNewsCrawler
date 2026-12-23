@@ -97,7 +97,7 @@ public sealed class RuntimeDemandTests
                 typeof(Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
                     .Invoke(open, new object[] { EventArgs.Empty });
                 Application.DoEvents();
-                var window = Assert.Single(Application.OpenForms.Cast<Form>().Where(f => f.Name == "crawler-widget-news"));
+                var window = Assert.Single(Application.OpenForms.Cast<Form>(), f => f.Name == "crawler-widget-news");
                 Assert.Same(window, host.ShowStandaloneWidget("news"));
                 Assert.IsType<CrawlerWidgetPanel>(Assert.Single(window.Controls.Cast<Control>()));
                 Assert.Contains("news", host.ActiveRefreshServices);
