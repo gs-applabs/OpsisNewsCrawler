@@ -1094,6 +1094,8 @@
   "analyticsDetail.drawdown": "azami düşüş %{0}",
   "analyticsDetail.benchmark": "fiyat %{0}, ölçüt %{1} ({2} gün)",
   "analyticsDetail.riskNote": "Kayıtlı kapanış fiyatlarından; yalnız fiyat değişimi (temettüler hariç). Aynı dönem karşılaştırması için fiyat kodu girin.",
+  "analyticsDetail.eventsPeriod": "Karşılaştırılan dönemdeki takvim olayları {0} – {1}",
+  "analyticsDetail.eventsNone": "Bu dönemde kayıtlı takvim olayı yok. Önce takvimi alın veya içe aktarın.",
   "analyticsDetail.currency": "kendi para biriminin",
   "analyticsDetail.twr": "Kullanılamıyor (eksik veya tutarsız fiyat, işlem kaydı ya da şirket işlemi)",
   "analyticsDetail.allocationNote": "Geçmiş değer = miktar × son kayıtlı fiyat; gözlem tarihleri farklı olabilir. Para birimleri toplanmaz. TWR seans sonu nakit akışı yaklaşımıdır; her işlem gününde fiyat ve bölünmeye uygun düzeltilmemiş geçmiş gerekir.",

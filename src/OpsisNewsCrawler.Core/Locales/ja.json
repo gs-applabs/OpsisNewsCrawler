@@ -1094,6 +1094,8 @@
   "analyticsDetail.drawdown": "最大ドローダウン {0}%",
   "analyticsDetail.benchmark": "価格 {0}% 対ベンチマーク {1}%（{2} 日）",
   "analyticsDetail.riskNote": "保存済み終値による価格変動のみ（配当なし）。同期間の比較には価格コードを入力します。",
+  "analyticsDetail.eventsPeriod": "比較期間 {0} から {1} のカレンダーイベント",
+  "analyticsDetail.eventsNone": "この期間に保存されたカレンダーイベントはありません。先にカレンダーを取得またはインポートしてください。",
   "analyticsDetail.currency": "同じ通貨内の割合",
   "analyticsDetail.twr": "利用不可（価格、取引記録、企業行動が不足または不整合）",
   "analyticsDetail.allocationNote": "過去の評価額＝数量×最終保存価格。観測日は異なる場合があります。異なる通貨は合算しません。TWRは取引終了時の資金移動による近似で、取引日ごとの価格と分割に対応する未調整履歴が必要です。",

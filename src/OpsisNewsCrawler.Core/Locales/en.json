@@ -1094,6 +1094,8 @@
   "analyticsDetail.drawdown": "max drawdown {0}%",
   "analyticsDetail.benchmark": "price {0}% vs benchmark {1}% ({2} days)",
   "analyticsDetail.riskNote": "From stored closing prices; price change only (no dividends). Type a price code to compare the same period.",
+  "analyticsDetail.eventsPeriod": "Calendar events in the compared period {0} to {1}",
+  "analyticsDetail.eventsNone": "No stored calendar events in this period. Fetch or import the calendar first.",
   "analyticsDetail.currency": "of its currency",
   "analyticsDetail.twr": "Unavailable (missing or inconsistent prices, ledger or corporate actions)",
   "analyticsDetail.allocationNote": "Historical value = quantity × last stored price; observation dates may differ. Currencies are not added. TWR is an end-of-session cash-flow approximation; every trade day needs a price and splits need matching unadjusted history.",

@@ -327,6 +327,7 @@ public sealed class AnalyticsForm : Form
     private void FillRisk()
     {
         var bench = string.IsNullOrWhiteSpace(benchmark.Value) ? Array.Empty<DatedClose>() : SeriesOf(benchmark.Value.Trim());
+        DateOnly? periodFrom = null, periodTo = null;
         foreach (var (key, label) in Instruments().Take(60))
         {
             var series = SeriesOf(key);
@@ -336,8 +337,25 @@ public sealed class AnalyticsForm : Form
                 : Loc.T("analyticsDetail.volatility", $"{vol.AnnualisedPercent:0.0}", vol.Returns);
             if (dd is not null) text += " · " + Loc.T("analyticsDetail.drawdown", $"{dd.Percent:0.0}");
             if (bench.Count > 0 && MarketMetrics.Compare(series, bench) is { } c)
+            {
                 text += " · " + Loc.T("analyticsDetail.benchmark", $"{c.SeriesPercent:+0.0;-0.0}", $"{c.BenchmarkPercent:+0.0;-0.0}", c.CommonDays);
+                periodFrom = periodFrom is { } f && f < c.From ? f : c.From;
+                periodTo = periodTo is { } t2 && t2 > c.To ? t2 : c.To;
+            }
             Add(label, text);
+        }
+        // Event-linked context for the compared period, from the local calendar only (no extra request, no inference).
+        if (periodFrom is { } from && periodTo is { } to)
+        {
+            var events = EconomicCalendar.InPeriod(host.Config.EconomicEvents, from, to);
+            var heading = Loc.T("analyticsDetail.eventsPeriod", from.ToString("yyyy-MM-dd"), to.ToString("yyyy-MM-dd"));
+            if (events.Count == 0) Add(heading, Loc.T("analyticsDetail.eventsNone"));
+            else
+            {
+                Add(heading, events.Count.ToString());
+                foreach (var e in events)
+                    Add(e.Title, $"{EconomicCalendar.DisplayDate(e, Loc.IsGreek)} · {e.Country} · {e.Source}", e.Url);
+            }
         }
         note.Text = Loc.T("analyticsDetail.riskNote");
     }

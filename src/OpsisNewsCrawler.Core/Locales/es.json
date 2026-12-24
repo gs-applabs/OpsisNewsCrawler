@@ -1094,6 +1094,8 @@
   "analyticsDetail.drawdown": "caída máxima {0}%",
   "analyticsDetail.benchmark": "precio {0}% frente a referencia {1}% ({2} días)",
   "analyticsDetail.riskNote": "Precios de cierre guardados; solo cambio de precio (sin dividendos). Introduce un código para comparar el mismo periodo.",
+  "analyticsDetail.eventsPeriod": "Eventos del calendario en el periodo comparado {0} a {1}",
+  "analyticsDetail.eventsNone": "No hay eventos de calendario guardados en este periodo. Obtenga o importe primero el calendario.",
   "analyticsDetail.currency": "de su moneda",
   "analyticsDetail.twr": "No disponible (precios, operaciones o acciones corporativas ausentes o incoherentes)",
   "analyticsDetail.allocationNote": "Valor histórico = cantidad × último precio guardado; las fechas pueden diferir. No se suman divisas. TWR aproxima flujos al cierre; requiere precio en cada día de operación e historial sin ajustar para desdoblamientos.",

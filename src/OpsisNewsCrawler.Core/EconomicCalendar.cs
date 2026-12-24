@@ -439,6 +439,17 @@ public static partial class EconomicCalendar
             .ThenByDescending(x => x.Impact).Take(300).ToArray();
     }
 
+    /// <summary>Stored calendar entries whose own date falls inside an inclusive period, oldest first. Event-linked context
+    /// for a price comparison: only what the local calendar already holds (a published date or a UTC anchor), nothing inferred.</summary>
+    public static IReadOnlyList<EconomicEvent> InPeriod(IEnumerable<EconomicEvent> entries, DateOnly from, DateOnly to, int max = 12)
+    {
+        if (to < from) return Array.Empty<EconomicEvent>();
+        static DateOnly Day(EconomicEvent e) => e.ScheduledDate ?? DateOnly.FromDateTime(e.StartsAt.UtcDateTime);
+        return entries.Where(IsValid).Where(e => Day(e) >= from && Day(e) <= to)
+            .OrderBy(e => Day(e)).ThenByDescending(e => e.Impact).ThenBy(e => e.Id, StringComparer.Ordinal)
+            .Take(Math.Clamp(max, 1, 50)).ToArray();
+    }
+
     public static string DisplayDate(EconomicEvent entry, bool greek) =>
         entry.ScheduledDate is { } date
             ? date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + (greek ? " · Ώρα άγνωστη" : " · Time unknown")

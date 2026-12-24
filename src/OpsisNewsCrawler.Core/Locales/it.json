@@ -1094,6 +1094,8 @@
   "analyticsDetail.drawdown": "flessione massima {0}%",
   "analyticsDetail.benchmark": "prezzo {0}% rispetto al riferimento {1}% ({2} giorni)",
   "analyticsDetail.riskNote": "Prezzi di chiusura salvati; solo variazione del prezzo (senza dividendi). Inserisci un codice per confrontare lo stesso periodo.",
+  "analyticsDetail.eventsPeriod": "Eventi del calendario nel periodo confrontato {0} – {1}",
+  "analyticsDetail.eventsNone": "Nessun evento del calendario salvato in questo periodo. Scarica o importa prima il calendario.",
   "analyticsDetail.currency": "della sua valuta",
   "analyticsDetail.twr": "Non disponibile (prezzi, registrazioni o operazioni societarie mancanti o incoerenti)",
   "analyticsDetail.allocationNote": "Valore storico = quantità × ultimo prezzo salvato; le date possono differire. Le valute non si sommano. Il TWR approssima i flussi a fine seduta; servono prezzi per ogni giorno di operazione e storico non rettificato coerente con i frazionamenti.",

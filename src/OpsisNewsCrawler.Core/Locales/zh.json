@@ -1094,6 +1094,8 @@
   "analyticsDetail.drawdown": "最大回撤 {0}%",
   "analyticsDetail.benchmark": "价格 {0}% 对比基准 {1}%（{2} 天）",
   "analyticsDetail.riskNote": "使用已保存收盘价；仅价格变动（不含股息）。输入报价代码以比较同一时期。",
+  "analyticsDetail.eventsPeriod": "比较期间 {0} 至 {1} 的日历事件",
+  "analyticsDetail.eventsNone": "此期间没有已保存的日历事件。请先获取或导入日历。",
   "analyticsDetail.currency": "占本币种",
   "analyticsDetail.twr": "不可用（价格、交易记录或公司行动缺失或不一致）",
   "analyticsDetail.allocationNote": "历史估值＝数量×最后保存价格；观察日期可能不同。不同货币不合计。TWR是按收盘资金流计算的近似值；每个交易日必须有价格，拆股必须有匹配的未调整历史。",

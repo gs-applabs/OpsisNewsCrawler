@@ -1094,6 +1094,8 @@
   "analyticsDetail.drawdown": "baisse maximale {0}%",
   "analyticsDetail.benchmark": "cours {0}% contre référence {1}% ({2} jours)",
   "analyticsDetail.riskNote": "Cours de clôture enregistrés ; variation du cours uniquement (sans dividendes). Saisissez un code pour comparer la même période.",
+  "analyticsDetail.eventsPeriod": "Événements du calendrier sur la période comparée {0} à {1}",
+  "analyticsDetail.eventsNone": "Aucun événement de calendrier enregistré sur cette période. Récupérez ou importez d'abord le calendrier.",
   "analyticsDetail.currency": "de sa devise",
   "analyticsDetail.twr": "Indisponible (cours, écritures ou opérations sur titres manquants ou incohérents)",
   "analyticsDetail.allocationNote": "Valeur historique = quantité × dernier cours enregistré ; les dates peuvent différer. Les devises ne sont pas additionnées. Le TWR approxime les flux en clôture ; un cours par jour de transaction et un historique non ajusté correspondant aux divisions sont nécessaires.",

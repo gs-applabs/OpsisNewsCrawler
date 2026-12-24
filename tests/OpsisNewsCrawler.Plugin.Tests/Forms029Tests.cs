@@ -223,6 +223,61 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void ComparedPeriodListsStoredCalendarEventsFromTheLocalCalendarOnly() => OnSta(() =>
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "crawler-period-events-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var gold = new QuoteInstrument(QuoteSource.Metals, "XAU", "XAU", "Χρυσός", "Gold", "$");
+            var silver = new QuoteInstrument(QuoteSource.Metals, "XAG", "XAG", "Άργυρος", "Silver", "$");
+            var cfg = Path.Combine(dir, "config.json");
+            new AppConfig
+            {
+                BarsEnabled = false, CheckForUpdates = false, HistoryFromYahoo = false,
+                Watchlist = new List<QuoteInstrument> { gold, silver },
+                EconomicEvents = new List<EconomicEvent>
+                {
+                    new("in-period", "Inside the period", "US", new DateTimeOffset(2026, 3, 10, 12, 0, 0, TimeSpan.Zero), "Fixture"),
+                    new("before", "Before the period", "US", new DateTimeOffset(2026, 2, 1, 12, 0, 0, TimeSpan.Zero), "Fixture"),
+                    new("after", "After the period", "US", new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero), "Fixture"),
+                }
+            }.Save(cfg);
+            using var host = new TickerHost(cfg);
+            foreach (var instrument in new[] { gold, silver })
+            {
+                var key = QuoteHistoryKeys.ResolveLegacySpot(instrument.StoreKey);
+                for (var i = 0; i < 30; i++)
+                {
+                    var close = 100m + i + (instrument == gold ? 0m : 5m);
+                    host.QuoteService.Store.RecordCandle(key, new DateOnly(2026, 3, 1).AddDays(i).ToString("yyyyMMdd"), close, close, close, close);
+                }
+            }
+            using var form = new AnalyticsForm(host) { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+                Location = new System.Drawing.Point(-4000, 0), Size = new System.Drawing.Size(850, 600) };
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            object Field(string name) => typeof(AnalyticsForm).GetField(name, flags)!.GetValue(form)!;
+            form.Show(); Application.DoEvents();
+            var view = Field("views");
+            view.GetType().GetProperty("SelectedIndex")!.SetValue(view, 7);
+            Application.DoEvents();
+            var lines = (ListView)Field("lines");
+            Assert.DoesNotContain(lines.Items.Cast<ListViewItem>(), i => i.Text == "Inside the period");
+
+            var box = Field("benchmark");
+            box.GetType().GetProperty("Value")!.SetValue(box, silver.StoreKey);
+            Application.DoEvents();
+            var names = lines.Items.Cast<ListViewItem>().Select(i => i.Text).ToArray();
+            Assert.Contains(Loc.T("analyticsDetail.eventsPeriod", "2026-03-01", "2026-03-30"), names);
+            Assert.Contains("Inside the period", names);
+            Assert.DoesNotContain("Before the period", names);
+            Assert.DoesNotContain("After the period", names);
+            form.Close();
+        }
+        finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+    });
+
+    [Fact]
     public void IndicatorChartSelectsOneSeriesAndRetainsEvidenceRows() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-indicator-ui-" + Guid.NewGuid().ToString("N"));
