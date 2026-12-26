@@ -342,12 +342,15 @@ internal static class Program
         var menuExit = menu.Items.Add(Loc.T("tray.exit"), null, (_, _) => RequestExit());
         tray.ContextMenuStrip = menu;
         // A new version: one notification per version; a click on it opens the settings (Information > Updates).
-        host.UpdateAnnounce += info =>
+        host.UpdateNotificationPresenter = info =>
         {
+            if (exiting || !tray.Visible) return false;
             tray.BalloonTipTitle = Loc.T("upd.notifyTitle");
             tray.BalloonTipText = Loc.T("upd.notifyBody", info.Version);
             tray.BalloonTipIcon = ToolTipIcon.Info;
             tray.ShowBalloonTip(10000);
+            // Accepted by Windows is not proof of on-screen delivery.
+            return true;
         };
         tray.BalloonTipClicked += (_, _) => settings.Value.ShowSettings();
         // After an update setup was handed over, the program ends so the installer can replace its files and open it again.

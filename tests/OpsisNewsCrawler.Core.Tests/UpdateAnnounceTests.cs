@@ -14,8 +14,36 @@ public sealed class UpdateAnnounceTests
     [InlineData("v0.15.0", "v0.15.1", true)]
     [InlineData("v0.15.0", "", false)]
     [InlineData(null, null, false)]
+    [InlineData("v0.15.1", "v0.15.0", false)]
+    [InlineData("v0.15.0", "0.15", false)]
+    [InlineData("v0.15.0", "V0.15.0.0", false)]
+    [InlineData("broken", "v0.15.0", true)]
+    [InlineData("", "not-a-version", false)]
     public void AnnouncesOncePerVersion(string? last, string? found, bool expected) =>
         Assert.Equal(expected, UpdateAnnouncePolicy.ShouldAnnounce(last, found));
+
+    [Fact]
+    public void RefusedNotificationDoesNotConsumeTheVersion()
+    {
+        string? last = null;
+        int presentations = 0;
+        bool Present() { presentations++; return false; }
+        Assert.False(UpdateAnnouncePolicy.TryAnnounce(last, "v9.0.0", Present, tag => last = tag));
+        Assert.Null(last);
+        Assert.Equal(1, presentations);
+        Assert.True(UpdateAnnouncePolicy.TryAnnounce(last, "v9.0.0", () => true, tag => last = tag));
+        Assert.Equal("v9.0.0", last);
+        Assert.False(UpdateAnnouncePolicy.TryAnnounce(last, "9.0", () => throw new Exception("Duplicate presented"), tag => last = tag));
+    }
+
+    [Fact]
+    public void FailedNotificationDoesNotMarkVersionSeen()
+    {
+        string? last = null;
+        Assert.Throws<InvalidOperationException>(() => UpdateAnnouncePolicy.TryAnnounce(last, "v9.0.0",
+            () => throw new InvalidOperationException("presenter failed"), tag => last = tag));
+        Assert.Null(last);
+    }
 
     private sealed class Handler : HttpMessageHandler
     {

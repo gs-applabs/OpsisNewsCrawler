@@ -154,8 +154,13 @@ public sealed partial class TickerHost : IDisposable
     private bool autoChecking;
     private CancellationTokenSource? updateLease;
 
-    /// <summary>Raised (on the UI thread) once per version when an automatic check finds a newer release: the tray shows a notification.</summary>
+    /// <summary>Legacy standalone announcement callback. Used only when no exclusive presenter is registered.</summary>
     public event Action<UpdateInfo>? UpdateAnnounce;
+
+    /// <summary>One standalone presentation owner; returns whether the selected channel accepted submission.
+    /// Hosted plugins never announce their own updates. Set on the UI thread.</summary>
+    public Func<UpdateInfo, bool>? UpdateNotificationPresenter { get; set; }
+    private bool presentingUpdateNotification;
 
     /// <summary>Raised after an update setup was handed to its helper: the program must end now so the installer can replace its files.</summary>
     public event Action? ExitRequested;
@@ -185,9 +190,15 @@ public sealed partial class TickerHost : IDisposable
                             _ = RetryUpdateAnnounceLater(token);
                             return;
                         }
-                        Config.LastNotifiedUpdate = found.Tag;
-                        SaveConfig();
-                        if (Window.IsHandleCreated) Window.BeginInvoke(new Action(() => UpdateAnnounce?.Invoke(found)));
+                        if (!Window.IsHandleCreated)
+                        {
+                            _ = RetryUpdateAnnounceLater(token);
+                            return;
+                        }
+                        // Recheck session, version and consent at the actual UI
+                        // presentation boundary; do not mark a queued message seen.
+                        try { Window.BeginInvoke(new Action(() => PresentAutomaticUpdate(found, checkEpoch, token))); }
+                        catch (InvalidOperationException) when (!Window.IsHandleCreated || disposed) { }
                     }
                     return;
                 }
@@ -205,6 +216,48 @@ public sealed partial class TickerHost : IDisposable
         {
             autoChecking = false;
         }
+    }
+
+    private void PresentAutomaticUpdate(UpdateInfo found, int epoch, CancellationToken token)
+    {
+        if (presentingUpdateNotification || disposed || !started || HostedByOpsis ||
+            epoch != startEpoch || token.IsCancellationRequested || !Config.CheckForUpdates ||
+            AvailableUpdate?.Tag != found.Tag) return;
+        if (!UpdateAnnouncePolicy.ShouldAnnounce(Config.LastNotifiedUpdate, found.Tag)) return;
+        if (!Window.IsHandleCreated || Native.IsFullscreenAppActive(Window.Handle, hostWindowDetector))
+        {
+            _ = RetryUpdateAnnounceLater(token);
+            return;
+        }
+
+        presentingUpdateNotification = true;
+        try
+        {
+            bool Present()
+            {
+                if (UpdateNotificationPresenter is { } presenter) return presenter(found);
+                // Keep the old public event callable, but never fan out a
+                // visual notification to several competing legacy owners.
+                if (UpdateAnnounce is not { } legacy || legacy.GetInvocationList().Length != 1) return false;
+                legacy(found);
+                return true;
+            }
+
+            var submitted = UpdateAnnouncePolicy.TryAnnounce(Config.LastNotifiedUpdate, found.Tag, Present, tag =>
+            {
+                Config.LastNotifiedUpdate = tag;
+                SaveConfig();
+            });
+            if (!submitted && !disposed && epoch == startEpoch && !token.IsCancellationRequested)
+                _ = RetryUpdateAnnounceLater(token);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Release notification: {ex.GetType().Name}");
+            if (!disposed && epoch == startEpoch && !token.IsCancellationRequested)
+                _ = RetryUpdateAnnounceLater(token);
+        }
+        finally { presentingUpdateNotification = false; }
     }
 
     private async Task RetryUpdateAnnounceLater(CancellationToken token)

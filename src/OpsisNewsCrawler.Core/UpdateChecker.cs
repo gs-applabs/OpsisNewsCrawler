@@ -140,9 +140,27 @@ public static class UpdateChecker
     }
 }
 
-/// <summary>"Once per version": a release is announced when it is not the one the user was already told about.</summary>
+/// <summary>Once per version: compare release identities, not the spelling of tags.</summary>
 public static class UpdateAnnouncePolicy
 {
-    public static bool ShouldAnnounce(string? lastNotifiedTag, string? foundTag) =>
-        !string.IsNullOrWhiteSpace(foundTag) && !string.Equals(lastNotifiedTag, foundTag, StringComparison.Ordinal);
+    public static bool ShouldAnnounce(string? lastNotifiedTag, string? foundTag)
+    {
+        if (string.IsNullOrWhiteSpace(foundTag) || !UpdateChecker.TryParseVersion(foundTag, out var found)) return false;
+        if (string.IsNullOrWhiteSpace(lastNotifiedTag) || !UpdateChecker.TryParseVersion(lastNotifiedTag, out var last)) return true;
+        return Normalize(found) > Normalize(last);
+    }
+
+    private static Version Normalize(Version value) =>
+        new(value.Major, value.Minor, Math.Max(0, value.Build), Math.Max(0, value.Revision));
+
+    /// <summary>Caller owns the UI thread and event lifetime. Mark seen only after the selected
+    /// presentation accepts submission; a refused or throwing presenter does not consume the version.</summary>
+    public static bool TryAnnounce(string? lastNotifiedTag, string? foundTag, Func<bool> present, Action<string> markSeen)
+    {
+        ArgumentNullException.ThrowIfNull(present);
+        ArgumentNullException.ThrowIfNull(markSeen);
+        if (!ShouldAnnounce(lastNotifiedTag, foundTag) || !present()) return false;
+        markSeen(foundTag!);
+        return true;
+    }
 }
