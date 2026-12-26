@@ -185,6 +185,8 @@ public sealed class AppConfig
     /// <summary>Ask GitHub once a day whether a newer release exists. Off until the user turns it on; nothing is installed without asking.</summary>
     /// <summary>Look for a new version at every start and every 12 hours (GearWin's logic). On by default; nothing is installed without a click.</summary>
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Standalone update presentation. Existing profiles keep Windows notifications until explicitly changed.</summary>
+    public bool UseCustomUpdateNotification { get; set; }
     /// <summary>The release tag the user was already told about (a notification is shown once per version).</summary>
     public string LastNotifiedUpdate { get; set; } = "";
 

@@ -45,6 +45,17 @@ public sealed class UpdateAnnounceTests
         Assert.Null(last);
     }
 
+    [Fact]
+    public void NotificationPreferencePreservesExistingWindowsDefaultAndRoundTrips()
+    {
+        var config = System.Text.Json.JsonSerializer.Deserialize<AppConfig>("{}")!;
+        Assert.False(config.UseCustomUpdateNotification);
+        config.UseCustomUpdateNotification = true;
+        var restored = System.Text.Json.JsonSerializer.Deserialize<AppConfig>(
+            System.Text.Json.JsonSerializer.Serialize(config))!;
+        Assert.True(restored.UseCustomUpdateNotification);
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         public readonly List<string?> IfNoneMatch = new();

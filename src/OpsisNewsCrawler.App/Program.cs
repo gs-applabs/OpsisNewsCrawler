@@ -341,16 +341,35 @@ internal static class Program
         }
         var menuExit = menu.Items.Add(Loc.T("tray.exit"), null, (_, _) => RequestExit());
         tray.ContextMenuStrip = menu;
-        // A new version: one notification per version; a click on it opens the settings (Information > Updates).
+        // A new version: one notification per version; a click on it opens settings.
+#if OPSIS_NOTIFICATION_CANDIDATE
+        var notificationRouter = new Opsis.UI.NotificationRouter();
+        using var customNotification = new Opsis.UI.CustomBalloonPresenter();
+#endif
         host.UpdateNotificationPresenter = info =>
         {
             if (exiting || !tray.Visible) return false;
+#if OPSIS_NOTIFICATION_CANDIDATE
+            Opsis.UI.OpsisStrings.Language = Loc.Language;
+            var message = new Opsis.UI.NotificationMessage("crawler.release:" + info.Version,
+                Loc.T("upd.notifyTitle"), Loc.T("upd.notifyBody", info.Version));
+            var channel = host.Config.UseCustomUpdateNotification ? Opsis.UI.NotificationChannel.Custom :
+                Opsis.UI.NotificationChannel.WindowsBalloon;
+            // Keep the existing action: the user enters settings, where the
+            // trusted download and explicit confirmation remain authoritative.
+            var result = notificationRouter.Present(message, channel,
+                m => customNotification.TryShow(m, "OPSIS News Crawler", staticIcon,
+                    new[] { new Opsis.UI.NotificationAction(Loc.T("tray.settings"), () => settings.Value.ShowSettings(), true) }),
+                m => Opsis.UI.WindowsBalloon.TryShow(tray, m));
+            return result is Opsis.UI.NotificationResult.Accepted or Opsis.UI.NotificationResult.Duplicate;
+#else
             tray.BalloonTipTitle = Loc.T("upd.notifyTitle");
             tray.BalloonTipText = Loc.T("upd.notifyBody", info.Version);
             tray.BalloonTipIcon = ToolTipIcon.Info;
             tray.ShowBalloonTip(10000);
             // Accepted by Windows is not proof of on-screen delivery.
             return true;
+#endif
         };
         tray.BalloonTipClicked += (_, _) => settings.Value.ShowSettings();
         // After an update setup was handed over, the program ends so the installer can replace its files and open it again.

@@ -59,6 +59,9 @@ public sealed partial class SettingsPanel : UserControl
     private FlatCheckBox secondEnabled = null!;
     private readonly List<(Screen Screen, FlatCheckBox Check, SlotPicker Picker)> monitorRows = new();
     private FlatCheckBox autoUpdate = null!;
+#if OPSIS_NOTIFICATION_CANDIDATE
+    private FlatComboBox updateNotificationChannel = null!;
+#endif
     private FlatText citySearch = null!;
     private FlatList cityList = null!;
     private FlatCheckBox miniWeather = null!;
@@ -796,6 +799,14 @@ public sealed partial class SettingsPanel : UserControl
         updFlow.Controls.Add(Note(host.HostedByOpsis ? "OPSIS → " + L("tab.updates") : L("note.updates"), 700));
         autoUpdate = new FlatToggle { RowWidth = 600, Text = L("chk.autoUpdate"), Visible = !host.HostedByOpsis };
         updFlow.Controls.Add(autoUpdate);
+#if OPSIS_NOTIFICATION_CANDIDATE
+        updateNotificationChannel = new FlatComboBox { Width = 260, AccessibleName = L("upd.notifyTitle") };
+        updateNotificationChannel.SetItems(new[] { "Windows", "OPSIS News Crawler" }, 0);
+        var channelRow = Row(L("upd.notifyTitle"), updateNotificationChannel, 300);
+        channelRow.Visible = !host.HostedByOpsis;
+        updFlow.Controls.Add(channelRow);
+        autoUpdate.CheckedChanged += (_, _) => updateNotificationChannel.Enabled = autoUpdate.Checked;
+#endif
         var checkNow = updateCheckButton = new FlatButton { Text = L("btn.checkNow"), Visible = !host.HostedByOpsis };
         updateCancelButton = new FlatButton { Text = L("btn.cancel"), Visible = false };
         installUpdate = new FlatButton { Text = L("btn.installUpdate"), Visible = false };
@@ -1494,6 +1505,10 @@ public sealed partial class SettingsPanel : UserControl
             startWithWindows.Checked = StartupRegistration.IsEnabled();
             toggleHotkey.Checked = GlobalHotkey.GlobalKeyboardEnabled && c.ToggleHotkey;
             autoUpdate.Checked = c.CheckForUpdates;
+#if OPSIS_NOTIFICATION_CANDIDATE
+            updateNotificationChannel.SelectSilently(c.UseCustomUpdateNotification ? 1 : 0);
+            updateNotificationChannel.Enabled = autoUpdate.Checked && !host.HostedByOpsis;
+#endif
             yahooHistory.Checked = c.HistoryFromYahoo;
             UpdateYahooUi();
             hazardRegion.SelectSilently(c.HazardRegion switch { "europe" => 1, "world" => 2, _ => 0 });
@@ -2037,6 +2052,9 @@ public sealed partial class SettingsPanel : UserControl
         c.StockNewsOnly = stockNewsOnly.Checked;
         c.MutedNewsKeywords = mutedKeywords;
         c.CheckForUpdates = autoUpdate.Checked;
+#if OPSIS_NOTIFICATION_CANDIDATE
+        if (!host.HostedByOpsis) c.UseCustomUpdateNotification = updateNotificationChannel.SelectedIndex == 1;
+#endif
         c.HistoryFromYahoo = yahooHistory.Checked;
         c.ToggleHotkey = GlobalHotkey.GlobalKeyboardEnabled && toggleHotkey.Checked;
         c.HazardRegion = hazardRegion.SelectedIndex switch { 1 => "europe", 2 => "world", _ => "greece" };

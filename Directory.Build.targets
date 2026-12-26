@@ -3,12 +3,51 @@
     <OpsisMinimumUiFileVersion>0.7.0.0</OpsisMinimumUiFileVersion>
     <OpsisCertifiedUiSha256>84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737</OpsisCertifiedUiSha256>
     <OpsisSharedUiPath>$(MSBuildThisFileDirectory)libs/Opsis.UI.dll</OpsisSharedUiPath>
+    <OpsisSharedUiPath Condition="'$(OpsisNotificationCandidate)' == 'true'">$(OpsisNotificationDll)</OpsisSharedUiPath>
+    <_OpsisRequiredUiHash>$(OpsisCertifiedUiSha256)</_OpsisRequiredUiHash>
+    <_OpsisRequiredUiHash Condition="'$(OpsisNotificationCandidate)' == 'true'">$(OpsisNotificationExpectedSha256)</_OpsisRequiredUiHash>
   </PropertyGroup>
+  <!-- All direct references use the same staged producer in candidate mode;
+       the pinned production binary and plugin ABI are not modified. -->
+  <PropertyGroup Condition="'$(OpsisNotificationCandidate)' == 'true'">
+    <DefineConstants>$(DefineConstants);OPSIS_NOTIFICATION_CANDIDATE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OpsisNotificationCandidate)' == 'true'">
+    <Reference Update="Opsis.UI"><HintPath>$(OpsisNotificationDll)</HintPath></Reference>
+  </ItemGroup>
   <!-- Only projects that directly reference the shared library are subject to this gate. -->
   <Target Name="ValidateCertifiedSharedUi" BeforeTargets="PrepareForBuild">
     <ItemGroup>
       <_OpsisSharedUiReference Include="@(Reference)" Condition="'%(Reference.Identity)' == 'Opsis.UI'" />
     </ItemGroup>
+    <Error Condition="'@(_OpsisSharedUiReference)' != '' And '$(OpsisNotificationCandidate)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisNotificationExpectedSha256)', '^[A-Fa-f0-9]{64}
+           Text="Opsis.UI 0.7.0 or newer certified compatible build required." />
+    <GetFileHash Condition="'@(_OpsisSharedUiReference)' != ''" Files="$(OpsisSharedUiPath)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_OpsisActualUiSha256" />
+    </GetFileHash>
+    <Error Condition="'@(_OpsisSharedUiReference)' != '' And '$(_OpsisActualUiSha256)' != '$(_OpsisRequiredUiHash)'"
+           Text="Uncertified Opsis.UI binary. Restore the certified 0.7.0 dependency or certify and repin a newer build." />
+    <GetAssemblyIdentity Condition="'@(_OpsisSharedUiReference)' != '' And '$(OpsisNotificationCandidate)' == 'true'" AssemblyFiles="$(OpsisSharedUiPath)"><Output TaskParameter="Assemblies" ItemName="_NotificationIdentity"/></GetAssemblyIdentity>
+    <Error Condition="'@(_OpsisSharedUiReference)' != '' And '$(OpsisNotificationCandidate)' == 'true' And ('%(_NotificationIdentity.Name)' != 'Opsis.UI' Or '%(_NotificationIdentity.Version)' != '0.1.0.0')" Text="Wrong notification producer ABI." />
+  </Target>
+  <Target Name="VerifyResolvedSharedNotification" AfterTargets="ResolveAssemblyReferences" Condition="'$(OpsisNotificationCandidate)' == 'true'">
+    <ItemGroup>
+      <_NotificationDirect Include="@(Reference)" Condition="'%(Reference.Identity)' == 'Opsis.UI'" />
+      <_NotificationResolved Include="@(ReferencePath)" Condition="'%(ReferencePath.Filename)' == 'Opsis.UI'" />
+    </ItemGroup>
+    <Error Condition="'@(_NotificationDirect)' != '' And '@(_NotificationResolved->Count())' != '1'" Text="Expected one resolved shared UI DLL."/>
+    <GetFileHash Condition="'@(_NotificationResolved)' != ''" Files="@(_NotificationResolved)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_NotificationResolvedHash"/></GetFileHash>
+    <Error Condition="'@(_NotificationResolved)' != '' And '$(_NotificationResolvedHash)' != '$(OpsisNotificationExpectedSha256)'" Text="Resolved UI differs from admitted producer."/>
+  </Target>
+  <Target Name="VerifyCopiedSharedNotification" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(OpsisNotificationCandidate)' == 'true' And '@(_NotificationResolved)' != ''">
+    <GetFileHash Files="$(TargetDir)Opsis.UI.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_NotificationCopiedHash"/></GetFileHash>
+    <Error Condition="'$(_NotificationCopiedHash)' != '$(OpsisNotificationExpectedSha256)'" Text="Copied UI differs from admitted producer."/>
+  </Target>
+  <Target Name="RejectUnpromotedNotificationPublish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisNotificationCandidate)' == 'true'">
+    <Error Text="Shared notification development build cannot be distributed or packaged as a plugin."/>
+  </Target>
+</Project>
+))" Text="Expected notification producer SHA-256 required." />
     <Error Condition="'@(_OpsisSharedUiReference)' != '' And !Exists('$(OpsisSharedUiPath)')"
            Text="Opsis.UI 0.7.0 or newer certified compatible build required." />
     <GetFileHash Condition="'@(_OpsisSharedUiReference)' != ''" Files="$(OpsisSharedUiPath)" Algorithm="SHA256">
