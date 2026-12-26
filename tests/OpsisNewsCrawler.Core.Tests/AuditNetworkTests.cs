@@ -257,6 +257,41 @@ public sealed class AuditNetworkTests
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
     }
 
+
+    [Theory]
+    [InlineData("https://127.0.0.1/private")]
+    [InlineData("https://192.168.1.20/private")]
+    [InlineData("https://[::ffff:10.0.0.5]/private")]
+    public async Task LocalFeedRedirectedToPublicHostCannotReturnToPrivateNetwork(string privateTarget)
+    {
+        var script = new Script(uri => uri.AbsolutePath switch
+        {
+            "/start" => Redirect("https://feeds.example.org/hop"),
+            "/hop" => Redirect(privateTarget),
+            _ => new HttpResponseMessage(HttpStatusCode.OK)
+        });
+        using var client = Client(script);
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("https://192.168.1.10/start"));
+        Assert.Equal(2, script.Seen.Count);
+        Assert.Equal("feeds.example.org", script.Seen[1].Host);
+    }
+
+    [Fact]
+    public async Task LocalFeedMayEnterAndRemainOnPublicNetwork()
+    {
+        var script = new Script(uri => uri.AbsolutePath switch
+        {
+            "/start" => Redirect("https://feeds.example.org/hop"),
+            "/hop" => Redirect("https://cdn.example.org/final"),
+            _ => new HttpResponseMessage(HttpStatusCode.OK)
+        });
+        using var client = Client(script);
+        using var response = await client.GetAsync("https://192.168.1.10/start");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(3, script.Seen.Count);
+        Assert.Equal("cdn.example.org", script.Seen[2].Host);
+    }
+
     [Theory]
     [InlineData("::ffff:127.0.0.1", false)]
     [InlineData("64:ff9b::7f00:1", false)]

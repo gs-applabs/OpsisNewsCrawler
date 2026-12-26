@@ -7,7 +7,8 @@ namespace OpsisNewsCrawler.Core;
 /// <summary>
 /// Follows redirects itself so that a public feed can never bounce the program onto the user's own machine or local network
 /// (loopback, private ranges, single-label names) or from HTTPS down to plain HTTP. A feed that the user configured on a
-/// local address may still redirect inside the local network. At most five hops; only GET/HEAD are followed.
+/// local address may still redirect inside the local network, until its chain reaches a public host.
+/// At most five hops; only GET/HEAD are followed.
 /// </summary>
 public sealed class RedirectGuardHandler : DelegatingHandler
 {
@@ -171,6 +172,7 @@ public sealed class RedirectGuardHandler : DelegatingHandler
         if (!origin.IsAbsoluteUri || origin.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(origin.UserInfo))
             throw new HttpRequestException("unsupported or credential-bearing origin refused");
         var originIsPublic = NetGuard.IsPublicHost(origin.IdnHost);
+        var publicChain = publicOnly || originIsPublic;
         if (publicOnly && !originIsPublic) throw new HttpRequestException("local or private origin refused");
         var hops = 0;
         var original = request;
@@ -206,8 +208,12 @@ public sealed class RedirectGuardHandler : DelegatingHandler
                 throw new HttpRequestException("redirect to an unsupported or credential-bearing address");
             if (current.Scheme == Uri.UriSchemeHttps && next.Scheme == Uri.UriSchemeHttp)
                 throw new HttpRequestException("redirect from https to http refused");
-            if ((originIsPublic || publicOnly) && !NetGuard.IsPublicHost(next.IdnHost))
+            // A locally configured feed may enter a public network, but that
+            // public endpoint cannot inherit the original permission to contact LAN hosts.
+            var nextIsPublic = NetGuard.IsPublicHost(next.IdnHost);
+            if (publicChain && !nextIsPublic)
                 throw new HttpRequestException("redirect to a local or private address refused");
+            publicChain |= nextIsPublic;
             if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Head)
                 throw new HttpRequestException("redirect of a non-GET request refused");
 
