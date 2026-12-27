@@ -764,7 +764,7 @@
   "calendar.category.pay": "Dividendo: pagamento",
   "calendar.import.cancel": "Cancelar",
   "guide.calendar.candidate": "Calendário económico: datas gratuitas BLS/Eurostat, dividendos declarados de títulos cotados nos EUA, importação local JSON/ICS com fonte, país e categoria. Análises → Indicadores: gráficos mensais. Sem chave API para estas fontes. Datas de publicação não são datas futuras de resultados.",
-  "history.candidate": "O modo plugin exige um OPSIS com Opsis.UI 0.6.1; com o Opsis 2.8, mantenha a 0.30.1.",
+  "history.candidate": "0.33.0 — em desenvolvimento. O plugin exige OPSIS compatível com as mesmas DLL partilhadas certificadas e OPSIS.UI 0.7.0. A versão pública continua 0.31.0.",
   "live.play": "Reproduzir",
   "live.pause": "Pausar",
   "live.maximize": "Maximizar",
@@ -1138,5 +1138,9 @@
   "analysis.compare.corporateEmpty": "Sem históricos societários importados. Importe um histórico JSON com fonte.",
   "settingsR5.topicNotify": "Alertas de tema",
   "settingsR5.topicNotifyNote": "Para o tema ativo selecionado: marcar novos artigos correspondentes na barra normal e registar atividade normal. Sem som urgente nem pedidos adicionais.",
-  "analyticsDetail.riskVisual": "Pontos: fechos registados. Tracejado: lacunas de datas. Marcas verticais: {0} eventos do calendário (até 50), não causas."
+  "analyticsDetail.riskVisual": "Pontos: fechos registados. Tracejado: lacunas de datas. Marcas verticais: {0} eventos do calendário (até 50), não causas.",
+  "guide.r5.news": "No centro de informação crie temas com palavras separadas por vírgulas e região opcional. Ative alertas só para temas escolhidos: marcação na barra normal sem som urgente. Ctrl+clique compara duas notícias; selecione grupos para unir ou notícias para separar. Comparações e correções não verificam factos. Análises mostram pessoas, relações, cobertura, tendências e geografia das publicações. Ative o arquivo local para pesquisa e alterações de títulos (30 dias, até 5000); desativar elimina-o. Resumos HTML usam dados locais.",
+  "guide.r5.markets": "Nos mercados escolha instrumentos e abra Análise ou Carteira. Em Risco selecione uma linha: drawdown mede a perda desde o máximo de fecho anterior registado. Rato, setas, Home e End escolhem datas; a seleção histórica mantém-se. Tracejado indica lacunas, linhas verticais contexto do calendário, não causas. Introduza código de referência. Preços antigos ou ausentes não são em direto; taxas BCE diárias. Registe operações, dividendos, splits e comissões na moeda correta; preço ausente não é zero.",
+  "guide.r5.calendar": "Calendário para eventos, Indicadores para valores BLS/Eurostat publicados. Datas de anúncio não são datas de resultados. Importe JSON/ICS com fonte, país e categoria. Serviço gratuito de dividendos dos EUA só pessoal não comercial, de 7 dias anteriores a 30 seguintes UTC. Se falhar mantém entradas anteriores, nunca inventadas. Revisões e cancelamentos preservam identidade.",
+  "guide.r5.system": "No estúdio de widgets escolha perfil, disposição, categoria, texto e linhas. Pré-visualize ou abra janela mesmo com barras ocultas; para posição persistente use widgets OPSIS Spectrum. O filtro pode ficar vazio. Nas atualizações escolha um canal disponível; o anfitrião gere os seus avisos. Ligue o gateway local Kombos com porta e token. Teste de ligação não verifica fornecedor; kombos-auto pode cobrar, kombos-local precisa de modelo local. Só Enviar transmite a pergunta e preços/carteira exigem consentimento. Token não exportado. Exporte definições antes de alterar e verifique fontes e registos."
 }

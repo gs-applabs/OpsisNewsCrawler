@@ -764,7 +764,7 @@
   "calendar.category.pay": "Dividend: payment",
   "calendar.import.cancel": "Cancel",
   "guide.calendar.candidate": "Economic calendar: free BLS/Eurostat schedules, declared US-listed dividends, local JSON/ICS imports with source, country and category. Analytics → Indicators: monthly charts. No API key for these sources. Announcement dates are not future earnings dates.",
-  "history.candidate": "Plugin mode requires an OPSIS with Opsis.UI 0.6.1; with Opsis 2.8 stay on 0.30.1.",
+  "history.candidate": "0.33.0 — in development. Plugin mode requires compatible OPSIS with identical certified shared DLLs and OPSIS.UI 0.7.0. Public release remains 0.31.0.",
   "live.play": "Play",
   "live.pause": "Pause",
   "live.maximize": "Maximize",
@@ -1138,5 +1138,9 @@
   "analysis.compare.corporateEmpty": "No imported corporate-action histories. Import a sourced JSON history to use this mode.",
   "settingsR5.topicNotify": "Topic alerts",
   "settingsR5.topicNotifyNote": "For the selected enabled topic: label fresh matching articles in the normal ticker and record an ordinary activity event. No urgent sound or extra feed requests.",
-  "analyticsDetail.riskVisual": "Dots: observed closes. Dashed links: date gaps. Vertical marks: {0} calendar entries (up to 50), not causes."
+  "analyticsDetail.riskVisual": "Dots: observed closes. Dashed links: date gaps. Vertical marks: {0} calendar entries (up to 50), not causes.",
+  "guide.r5.news": "In Intelligence Center, create watchlists with comma-separated keywords and an optional region. Enable alerts only for selected topics: fresh matches are labelled in the normal ticker, without urgent sound. Ctrl+click two reports to compare them; select groups to merge or selected reports to split. Comparison and correction hints are not fact verification. Analytics shows people, relations, coverage, term trends and publication geography. Enable the optional local archive for search and headline changes (30 days, up to 5,000 records); turning it off deletes it. HTML digests use local data.",
+  "guide.r5.markets": "In Markets flow, select instruments and open Analysis or Portfolio. In Risk, select an instrument row: drawdown measures loss from the highest preceding recorded close. Inspect dates with the mouse or arrow, Home and End keys; historical selection survives refresh. Dashed links mark date gaps; vertical marks are calendar context, not causes. Enter a benchmark code for comparisons. Prices retain their source date; stale or missing values are not live. ECB reference rates are daily. In Portfolio, enter transactions, dividends, splits and fees in the correct currency; missing prices are not zero.",
+  "guide.r5.calendar": "In Analytics, choose Calendar for events and Indicators for published BLS/Eurostat values. Announcement dates are not earnings dates. Import JSON/ICS with source, country and category. The free declared US-dividend service is for personal, non-commercial use only, within the UTC window of the last 7 to next 30 days. Failed fetches retain previous entries, never invented ones. Revisions and cancellations retain event identity.",
+  "guide.r5.system": "In Widget Studio, select a profile, layout, category, text size and row count. Preview live content or open a widget window even when bars are hidden; use OPSIS Spectrum Widgets for persistent placement. Watchlist filtering can return an empty list. In Updates choose one notification channel, Windows or Crawler, when available; the host manages its own notifications. For optional market assistance connect the local Kombos gateway with port and token. Checking connection does not verify a provider; kombos-auto may charge, kombos-local requires a local model. Only Send transmits the question; sharing prices/portfolio requires consent. The token is not exported. Export settings before changes and check source status and logs."
 }

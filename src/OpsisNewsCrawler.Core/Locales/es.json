@@ -764,7 +764,7 @@
   "calendar.category.pay": "Dividendo: pago",
   "calendar.import.cancel": "Cancelar",
   "guide.calendar.candidate": "Calendario económico: fechas gratuitas de BLS/Eurostat, dividendos declarados de valores cotizados en EE. UU., importación local JSON/ICS con fuente, país y categoría. Análisis → Indicadores: gráficos mensuales. Sin clave API para estas fuentes. Las fechas de publicación no son fechas futuras de resultados.",
-  "history.candidate": "El modo plugin requiere un OPSIS con Opsis.UI 0.6.1; con Opsis 2.8, siga en 0.30.1.",
+  "history.candidate": "0.33.0 — en desarrollo. El plugin requiere OPSIS compatible con las mismas DLL compartidas certificadas y OPSIS.UI 0.7.0. La versión pública sigue siendo 0.31.0.",
   "live.play": "Reproducir",
   "live.pause": "Pausar",
   "live.maximize": "Maximizar",
@@ -1138,5 +1138,9 @@
   "analysis.compare.corporateEmpty": "No hay historiales corporativos importados. Importe un JSON con fuente identificada.",
   "settingsR5.topicNotify": "Alertas de tema",
   "settingsR5.topicNotifyNote": "Para el tema activo seleccionado: marcar artículos nuevos coincidentes en la barra normal y registrar actividad ordinaria. Sin sonido urgente ni peticiones adicionales.",
-  "analyticsDetail.riskVisual": "Puntos: cierres registrados. Trazos: intervalos sin fechas. Marcas verticales: {0} eventos del calendario (hasta 50), no causas."
+  "analyticsDetail.riskVisual": "Puntos: cierres registrados. Trazos: intervalos sin fechas. Marcas verticales: {0} eventos del calendario (hasta 50), no causas.",
+  "guide.r5.news": "En el centro de información cree temas con palabras separadas por comas y región opcional. Active avisos solo para temas elegidos: marcas en la barra normal, sin sonido urgente. Ctrl+clic para comparar dos informes; seleccione grupos para unirlos o informes para separarlos. Las comparaciones y correcciones no verifican hechos. Análisis muestra personas, relaciones, cobertura, tendencias y geografía de publicaciones. Active el archivo local opcional para búsqueda y cambios de titulares (30 días, hasta 5000); desactivarlo lo borra. Los resúmenes HTML usan datos locales.",
+  "guide.r5.markets": "En mercados elija instrumentos y abra Análisis o Cartera. En riesgo seleccione una fila: drawdown mide pérdida desde el cierre máximo previo registrado. Examine fechas con ratón, flechas, Inicio y Fin; la selección histórica se conserva. Trazos discontinuos indican huecos, marcas verticales contexto del calendario, no causas. Introduzca código de referencia. Los precios obsoletos o ausentes no son en vivo; tipos BCE diarios. Registre operaciones, dividendos, splits y comisiones en moneda correcta; un precio ausente no es cero.",
+  "guide.r5.calendar": "Elija Calendario para eventos e Indicadores para valores publicados BLS/Eurostat. Fechas de anuncio no son fechas de resultados. Importe JSON/ICS con fuente, país y categoría. Servicio gratuito de dividendos estadounidenses solo personal, no comercial, de 7 días anteriores a 30 siguientes UTC. Si falla conserva registros previos, nunca inventados. Revisiones y cancelaciones conservan identidad.",
+  "guide.r5.system": "En el estudio de widgets elija perfil, diseño, categoría, texto y filas. Previsualice o abra ventanas incluso con barras ocultas; para ubicación persistente use widgets de OPSIS Spectrum. El filtro puede quedar vacío. En actualizaciones elija un solo canal disponible; el host gestiona sus avisos. Conecte la pasarela local Kombos con puerto y token. Comprobar conexión no verifica proveedor; kombos-auto puede cobrar, kombos-local necesita modelo local. Solo Enviar transmite preguntas y precios/cartera requieren consentimiento. Token no exportado. Exporte ajustes antes de cambios y revise fuentes y registros."
 }
