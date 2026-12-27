@@ -106,9 +106,9 @@ if ($uiAssembly -ne '0.1.0.0' -or $uiVersion -ne '0.7.0.0') {
   throw "Opsis.UI mismatch: AssemblyVersion=$uiAssembly, FileVersion=$uiVersion (expected 0.1.0.0 / 0.7.0.0)"
 }
 $canonicalUi = "$r\libs\Opsis.UI.dll"
-$certifiedUiHash = '84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737'
+$certifiedUiHash = '1A0ABF38AD63C0A3F3BF21AD08EF781CAD621320C6D2E2669082027EE36A86F9'
 if (!(Test-Path $canonicalUi) -or (Get-FileHash $canonicalUi -Algorithm SHA256).Hash -ne $certifiedUiHash -or (Get-FileHash $ui -Algorithm SHA256).Hash -ne $certifiedUiHash) {
-  throw 'Packaged Opsis.UI is not the pinned unified public development 0.7.0 binary.'
+  throw 'Packaged Opsis.UI is not the pinned official stable 0.7.0 binary.'
 }
 $opsisUi = @("$r\..\Opsis\lib\Opsis.UI.dll", "$r\..\Opsis\libs\Opsis.UI.dll") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($opsisUi) {

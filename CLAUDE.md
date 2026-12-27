@@ -1,5 +1,8 @@
 # Opsis News Crawler — project guide for Claude Code
 
+## Current stable shared UI adoption (27 December 2026)
+The unreleased normal-build dependency is the exact official OPSIS.UI v0.7.0 (see `libs/Opsis.UI.manifest.json`). Host/plugin byte identity is mandatory. The historical 2.8/0.6.1 preflight below applies only to its original release, not to the new stable UI payload. Do not mix old installed host DLLs with the new plugin. The published Crawler release remains unchanged.
+
 A Windows desktop news/market ticker bar (.NET 11, WinForms). It runs standalone
 (`OpsisNewsCrawler.exe`) and as a plugin hosted by **Opsis / Opsis**.
 Owner's language is Greek: reply to the user in Greek unless asked otherwise; code, identifiers and

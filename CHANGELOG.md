@@ -797,3 +797,9 @@ Detailed notes per release: `docs/releases/RELEASE-<version>.md` and the GitHub 
 
 ## 0.8.x — 2026-10-13/14
 - 14 languages (app and installer), Euronext catalogue (all shares of an exchange), memory/security fixes, bar preview in settings.
+
+## Unreleased — stable OPSIS.UI 0.7.0 dependency (2026-12-27)
+
+Adopt the exact stable WinForms DLL in normal builds; preserve ABI and host/plugin hash checks. Installer live-host fixture now uses the matching adopted host and Chronikologio commits. Prior 117/117 plugin tests and shared runtime PASS on these exact UI bytes in run 52057591603. Legacy Host28Smoke/preflight remains scoped to original 2.8 release; new normal build and installer lifecycle pending. No Crawler publication.
+
+<!-- R5-CONTINUITY {"id":"R5-CRAWLER-UI070-STABLE-ADOPTION-20261227","baseline":"e115096ccac9f933837fc304f257570855ae4027","requirements":["UI-PRODUCER","CORE-04"],"existing":"Normal build and plugin packaging use earlier 0.7.0 hash.","delta":"Adopt official stable UI bytes and pin all current normal build/packaging checks; align live-host installer fixture.","paths":["Directory.Build.targets",".github/workflows/plugin-dll-abi.yml","tools/release.ps1",".github/workflows/installer-e2e.yml","libs/README.md","CLAUDE.md","libs/Opsis.UI.dll","libs/Opsis.UI.manifest.json"],"tests":"Prior exact candidate integration 117/117; new normal build and installer pending.","limitations":"No new Crawler release, legacy host requires old compatible plugin."} -->

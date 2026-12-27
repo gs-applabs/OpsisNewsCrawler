@@ -2,7 +2,7 @@
 
 Only the current runtime contract and UI binaries are tracked here; historical versions are available through Git.
 
-- `Opsis.UI.dll`: **the exact** certified binary from `gs-applabs/Opsis.UI-public` at `96727521eaa6a441decd561ab895bd7f11a674d4`; AssemblyVersion `0.1.0.0`, FileVersion `0.6.1.0`; Git blob `f29fad8de13bcf795c19b5bd747e6d68837e115e`.
+- `Opsis.UI.dll`: **exact official stable v0.7.0** from `gs-applabs/Opsis.UI-public`, source `d96d01df75d681255cb981ecb022971816c794ea`, AssemblyVersion `0.1.0.0`, FileVersion `0.7.0.0`, Git blob `f479cd7ef1e66ce2b86b8ffd2f25ce74021b9d66`. SHA-256 `1a0abf38ad63c0a3f3bf21ad08ef781cad621320c6d2e2669082027ee36a86f9`. See `Opsis.UI.manifest.json`.
 - `OpsisNewsCrawler.Plugin.Abstractions.dll`: **the exact** shared host ABI from `gs-applabs/Opsis` `release/2.8.0.2510/lib/OpsisNewsCrawler.Plugin.Abstractions.dll`; AssemblyVersion/FileVersion `1.0.0.0`; Git blob `7beb06349daef31ae4c80f2a47a32c7477f1e50d`.
 - Text files `*.version.txt` record provenance.
 
