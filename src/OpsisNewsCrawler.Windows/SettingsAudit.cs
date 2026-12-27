@@ -175,7 +175,7 @@ public static class SettingsAudit
 
         report.AppendLine();
         report.AppendLine("Keyboard checks of the custom controls:");
-        var kbdFailed = KeyboardChecks(report);
+        var kbdFailed = KeyboardChecks(form, report);
         report.Insert(0, $"Settings audit of {fields.Count} controls: {ok} ok, {noEffect} change nothing, {notShown} not shown again, {skipped} skipped; keyboard checks failed: {kbdFailed}{Environment.NewLine}{Environment.NewLine}");
         File.WriteAllText(reportPath, report.ToString());
         form.Close();
@@ -334,7 +334,7 @@ public static class SettingsAudit
     private static bool Selectable(Control c) =>
         (bool)typeof(Control).GetMethod("GetStyle", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(c, new object[] { ControlStyles.Selectable })!;
 
-    private static int KeyboardChecks(StringBuilder report)
+    private static int KeyboardChecks(Form owner, StringBuilder report)
     {
         var failed = 0;
         void Check(string name, bool ok)
@@ -355,9 +355,22 @@ public static class SettingsAudit
         Check("combo: Up stops at the first item", combo.SelectedIndex == 0);
         Check("combo: reachable with Tab", Selectable(combo));
 
-        using var slider = new FlatSlider();
+        // Stable OPSIS.UI intentionally ignores keyboard messages without focus.
+        using var fixture = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual,
+            Location = owner.Location, ClientSize = new Size(420, 120) };
+        using var slider = new FlatSlider { Location = new Point(10, 12), Width = 380, RightToLeft = RightToLeft.No };
+        using var other = new TextBox { Location = new Point(10, 55), Width = 160 };
+        fixture.Controls.Add(slider);
+        fixture.Controls.Add(other);
+        fixture.Show(owner);
+        fixture.Activate();
+        Application.DoEvents();
         slider.SetRange(0, 100);
         slider.Value = 50;
+        fixture.ActiveControl = slider;
+        slider.Focus();
+        Application.DoEvents();
+        Check("slider: actual keyboard focus", slider.Focused);
         Key(slider, Keys.Right);
         Check("slider: Right adds 1", slider.Value == 51);
         Key(slider, Keys.PageUp);
@@ -366,7 +379,22 @@ public static class SettingsAudit
         Check("slider: Home goes to the minimum", slider.Value == 0);
         Key(slider, Keys.Left);
         Check("slider: Left stops at the minimum", slider.Value == 0);
-        Check("slider: reachable with Tab", Selectable(slider));
+        Key(slider, Keys.End);
+        Check("slider: End goes to the maximum", slider.Value == 100);
+        slider.RightToLeft = RightToLeft.Yes;
+        slider.Value = 50;
+        Key(slider, Keys.Right);
+        Check("slider: RTL Right subtracts 1", slider.Value == 49);
+        Key(slider, Keys.Left);
+        Check("slider: RTL Left adds 1", slider.Value == 50);
+        fixture.ActiveControl = other;
+        other.Focus();
+        Application.DoEvents();
+        Check("slider: focus moved to another control", other.Focused && !slider.Focused);
+        Key(slider, Keys.Right);
+        Check("slider: unfocused input has no effect", slider.Value == 50);
+        Check("slider: reachable with Tab", Selectable(slider) && slider.TabStop);
+        fixture.Close();
 
         using var button = new FlatButton();
         Check("button: reachable with Tab", Selectable(button) && button.TabStop);

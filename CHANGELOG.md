@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R5 focused keyboard acceptance
+
+- Exercise real focused and unfocused slider keyboard behavior under stable OPSIS.UI 0.7.0, including RTL. Keep core/plugin TRX receipts for failures.
+
+<!-- R5-CONTINUITY {"id":"R5-CRAWLER-UI070-SLIDER-FOCUS-AUDIT-20261227","baseline":"793f36a3ba5031d3e7054e161be5bf714e07bef1","requirements":["CORE-04","UI-PRODUCER"],"existing":"Run 52099497930 audit artifact 17972147570 reports 84 working controls, 22 skipped, no configuration failures, four keyboard assertions failed in each el/en/de/ar audit. Exact stable FlatSlider source d96d01d ignores OnKeyDown when !Focused. Old audit created unattached slider.","delta":"Exercise actual visible focused slider, verify focused LTR arrows/PageUp/Home/End, RTL mirrored arrows, focus transfer and ignored unfocused keys. Preserve focus protection. Retain core and plugin TRX even on failure in existing serial job.","design":"Use original shared UI, no library replacement, no changes to accessibility behavior.","tests":"New exact audit pending. Existing live provider failures verified separately: daily WTI/Brent/NG stale, EIA 403; dividend empty response. No changes to those gates.","paths":["src/OpsisNewsCrawler.Windows/SettingsAudit.cs",".github/workflows/r5-serial-certification.yml"],"preserve":["Existing single Windows queue","Exact stable OPSIS.UI","Published v0.31.0 and Linux hold"],"limitations":"Current serial run still active; no new run or release."} -->
+
 ## Unreleased — R5 native drawdown visualization
 
 - Extend the existing risk workbench with actual stored-close drawdown chart, real date gaps, selected instrument and local calendar context, keyboard/hover inspection, and localized legend. Use a single shared drawdown calculation for chart and summary. New deterministic core and native-render fixtures; no parallel Windows queue.
