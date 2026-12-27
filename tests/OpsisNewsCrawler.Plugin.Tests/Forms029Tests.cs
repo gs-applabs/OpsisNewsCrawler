@@ -19,6 +19,17 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void EntityChartHitTestUsesScrolledActualRows()
+    {
+        var area=new System.Drawing.Rectangle(0,0,320,180);
+        Assert.Equal(0,AnalyticsForm.EntityIndexAt(area,60,0,3,new System.Drawing.Point(20,8)));
+        Assert.Equal(1,AnalyticsForm.EntityIndexAt(area,60,-60,3,new System.Drawing.Point(20,8)));
+        Assert.Equal(-1,AnalyticsForm.EntityIndexAt(area,60,0,3,new System.Drawing.Point(4,20)));
+        Assert.Equal(-1,AnalyticsForm.EntityIndexAt(area,60,0,1,new System.Drawing.Point(20,80)));
+        Assert.Equal(-1,AnalyticsForm.EntityIndexAt(area,60,0,0,new System.Drawing.Point(20,20)));
+    }
+
+    [Fact]
     public void FocusReaderAndSourceComparisonBuildForNormalAndEmptyInput() => OnSta(() =>
     {
         var now = DateTimeOffset.UtcNow;

@@ -41,6 +41,7 @@ public sealed class AnalyticsForm : Form
     private readonly List<VisualTile> tiles = new();
 
     // the data of the drawn views (N11-N14)
+    private IReadOnlyList<NewsEntity> entities = Array.Empty<NewsEntity>();
     private IReadOnlyList<PlaceCount> places = Array.Empty<PlaceCount>();
     private IReadOnlyList<EntityLink> relations = Array.Empty<EntityLink>();
     private readonly Dictionary<int,string> placeRows=new();
@@ -127,6 +128,16 @@ public sealed class AnalyticsForm : Form
         canvas.MouseClick += (_, e) =>
         {
             if(e.Button!=MouseButtons.Left)return;
+            if(drawing==View.Entities)
+            {
+                var index=EntityIndexAt(canvas.ClientRectangle,EntityRowHeight,canvas.AutoScrollPosition.Y,entities.Count,e.Location);
+                if(index>=0&&index<lines.Items.Count)
+                {
+                    lines.SelectedIndices.Clear();lines.Items[index].Selected=true;lines.Items[index].EnsureVisible();
+                    canvas.Invalidate();
+                }
+                return;
+            }
             if(drawing==View.Trend)
             {
                 var index=TrendIndexAt(TrendPlot(),e.Location,trend.Count);
@@ -242,7 +253,7 @@ public sealed class AnalyticsForm : Form
         archive.Visible = view is View.Search or View.Changes;
         loadIndicators.Visible = loadEurostatIndicators.Visible = indicatorSeries.Visible = view == View.Indicators;
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
-        var picture = drawn || view is View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
+        var picture = drawn || view is View.Entities or View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
         var previousRiskKey=drawing==View.Risk&&lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var oldRisk)?oldRisk.Key:null;
         EconomicObservation? previousObservation=null;
         if(drawing==View.Indicators&&view==View.Indicators&&lines.SelectedIndices.Count==1)
@@ -259,6 +270,7 @@ public sealed class AnalyticsForm : Form
         Controls.SetChildIndex(canvas, 0);
         Controls.SetChildIndex(lines, picture ? 1 : 0);
         if (picture) lines.Height = Math.Max(140, ClientSize.Height * 2 / 5);
+        entities = Array.Empty<NewsEntity>();
         places = Array.Empty<PlaceCount>(); relations = Array.Empty<EntityLink>(); trend = Array.Empty<TrendBucket>();
         indicatorChart = Array.Empty<EconomicObservation>();
         rebuildingRisk=true;
@@ -271,7 +283,8 @@ public sealed class AnalyticsForm : Form
             switch (view)
             {
                 case View.Entities:
-                    foreach (var e in NewsAnalytics.Entities(news))
+                    entities=NewsAnalytics.Entities(news);
+                    foreach (var e in entities)
                         Add(e.Name, Loc.T("intelDetail.coverage", e.Reports, e.Publishers), e.Links.FirstOrDefault());
                     note.Text = Loc.T("analyticsDetail.names");
                     break;
@@ -380,7 +393,8 @@ public sealed class AnalyticsForm : Form
                     note.Text = Loc.T("analyticsDetail.changesNote");
                     break;
             }
-            if (drawn && tiles.Count == 0) { drawn = false; canvas.Visible = false; lines.Dock = DockStyle.Fill; }
+            if ((drawn && tiles.Count == 0)||(view==View.Entities&&entities.Count==0))
+            { drawn = false; canvas.Visible = false; lines.Dock = DockStyle.Fill; }
             if (lines.Items.Count == 0) Add(Loc.T("analyticsR5.notEnough"), "");
         }
         finally { lines.EndUpdate(); rebuildingRisk=false; }
@@ -402,7 +416,8 @@ public sealed class AnalyticsForm : Form
                 lines.Items[row].EnsureVisible();
             }
         }
-        canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) : Size.Empty;
+        canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) :
+            view==View.Entities&&entities.Count>0?new Size(0,entities.Count*EntityRowHeight+16):Size.Empty;
         if (canvas.Visible) canvas.Invalidate();
         FitColumns();
     }
@@ -532,6 +547,7 @@ public sealed class AnalyticsForm : Form
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (drawing == View.Entities) { PaintEntities(g); return; }
         if (drawing == View.Places) { PaintMap(g); return; }
         if (drawing == View.Relations) { PaintGraph(g); return; }
         if (drawing == View.Trend) { PaintTrend(g); return; }
@@ -568,6 +584,47 @@ public sealed class AnalyticsForm : Form
             TextRenderer.DrawText(g, tile.Foot, Font, new Rectangle(r.X + 12, r.Bottom - footerH, r.Width - 22, footerH - 4),
                 text, flags | TextFormatFlags.WordBreak);
         }
+    }
+
+    private int EntityRowHeight=>Math.Max(58*DeviceDpi/96,Font.Height*3+12);
+    internal static int EntityIndexAt(Rectangle area,int rowHeight,int scrollY,int count,Point point)
+    {
+        if(rowHeight<=0||count<=0||!area.Contains(point)||point.X<area.Left+8||point.X>=area.Right-8)return -1;
+        var y=point.Y-area.Top-8-scrollY;
+        return y<0||y/rowHeight>=count?-1:y/rowHeight;
+    }
+    private void PaintEntities(Graphics g)
+    {
+        if(entities.Count==0)return;
+        var selected=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        var max=Math.Max(1,entities.Max(x=>x.Reports));
+        var height=EntityRowHeight;
+        var width=Math.Max(0,canvas.ClientSize.Width-16);
+        if(width<60)return;
+        var hc=SystemInformation.HighContrast;
+        var ink=hc?SystemColors.WindowText:Theme.Text;
+        var flags=TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|
+            (Loc.IsRtl?TextFormatFlags.RightToLeft|TextFormatFlags.Right:TextFormatFlags.Left);
+        using var accent=new SolidBrush(hc?SystemColors.Highlight:Theme.Accent);
+        using var track=new SolidBrush(hc?SystemColors.Control:Theme.Border);
+        using var outline=new Pen(hc?SystemColors.WindowText:Theme.Accent,2);
+        for(int i=0;i<entities.Count;i++)
+        {
+            var row=new Rectangle(8,8+i*height+canvas.AutoScrollPosition.Y,width,height-4);
+            if(row.Bottom<0||row.Top>=canvas.ClientSize.Height)continue;
+            var entity=entities[i];
+            if(i==selected)g.DrawRectangle(outline,row.X,row.Y,row.Width-1,row.Height-1);
+            TextRenderer.DrawText(g,entity.Name,Font,new Rectangle(row.X+5,row.Y+3,row.Width-10,Font.Height+3),ink,flags);
+            TextRenderer.DrawText(g,Loc.T("intelDetail.coverage",entity.Reports,entity.Publishers),Font,
+                new Rectangle(row.X+5,row.Y+Font.Height+6,row.Width-10,Font.Height+3),ink,flags);
+            var bar=new Rectangle(row.X+5,row.Bottom-10,row.Width-10,5);
+            g.FillRectangle(track,bar);
+            int length=(int)Math.Round(bar.Width*(double)entity.Reports/max);
+            if(length>0)g.FillRectangle(accent,Loc.IsRtl?bar.Right-length:bar.X,bar.Y,length,bar.Height);
+        }
+        canvas.AccessibleDescription=selected>=0&&selected<entities.Count?
+            entities[selected].Name+" · "+Loc.T("intelDetail.coverage",entities[selected].Reports,entities[selected].Publishers):
+            Loc.T("analyticsDetail.names");
     }
 
     private Color Ink => SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Text;
