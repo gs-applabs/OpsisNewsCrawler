@@ -20,7 +20,8 @@
     <ItemGroup>
       <_OpsisSharedUiReference Include="@(Reference)" Condition="'%(Reference.Identity)' == 'Opsis.UI'" />
     </ItemGroup>
-    <Error Condition="'@(_OpsisSharedUiReference)' != '' And '$(OpsisNotificationCandidate)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisNotificationExpectedSha256)', '^[A-Fa-f0-9]{64}
+    <Error Condition="'@(_OpsisSharedUiReference)' != '' And '$(OpsisNotificationCandidate)' == 'true' And !$([System.Text.RegularExpressions.Regex]::IsMatch('$(OpsisNotificationExpectedSha256)', '^[A-Fa-f0-9]{64}$'))" Text="Expected notification producer SHA-256 required." />
+    <Error Condition="'@(_OpsisSharedUiReference)' != '' And !Exists('$(OpsisSharedUiPath)')"
            Text="Opsis.UI 0.7.0 or newer certified compatible build required." />
     <GetFileHash Condition="'@(_OpsisSharedUiReference)' != ''" Files="$(OpsisSharedUiPath)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="_OpsisActualUiSha256" />
@@ -45,15 +46,5 @@
   </Target>
   <Target Name="RejectUnpromotedNotificationPublish" BeforeTargets="PrepareForPublish" Condition="'$(OpsisNotificationCandidate)' == 'true'">
     <Error Text="Shared notification development build cannot be distributed or packaged as a plugin."/>
-  </Target>
-</Project>
-))" Text="Expected notification producer SHA-256 required." />
-    <Error Condition="'@(_OpsisSharedUiReference)' != '' And !Exists('$(OpsisSharedUiPath)')"
-           Text="Opsis.UI 0.7.0 or newer certified compatible build required." />
-    <GetFileHash Condition="'@(_OpsisSharedUiReference)' != ''" Files="$(OpsisSharedUiPath)" Algorithm="SHA256">
-      <Output TaskParameter="Hash" PropertyName="_OpsisActualUiSha256" />
-    </GetFileHash>
-    <Error Condition="'@(_OpsisSharedUiReference)' != '' And '$(_OpsisActualUiSha256)' != '$(OpsisCertifiedUiSha256)'"
-           Text="Uncertified Opsis.UI binary. Restore the certified 0.7.0 dependency or certify and repin a newer build." />
   </Target>
 </Project>
