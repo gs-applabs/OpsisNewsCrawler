@@ -349,6 +349,31 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void RiskChartFiltersCalendarAndExposesSelectedDateEvidence() => OnSta(() =>
+    {
+        using var chart=new DrawdownChart();
+        var first=new DateOnly(2026,3,2);
+        var last=first.AddDays(4);
+        var points=new[]{new DrawdownObservation(first,100m,first,0),
+            new DrawdownObservation(last,90m,first,10)};
+        EconomicEvent Entry(string title,DateOnly day)=>new(title,title,"US",
+            new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue),TimeSpan.Zero),"Fixture");
+        var events=new[]{Entry("Outside before",first.AddDays(-1)),Entry("First date",first),
+            Entry("Between observations",first.AddDays(2)),Entry("Last date",last),
+            Entry("Outside after",last.AddDays(1))};
+        chart.SetData("fixture","Fixture",points,events);
+        Assert.Equal(3,chart.Events.Count);
+        Assert.Contains("Last date",chart.AccessibleDescription);
+        Assert.DoesNotContain("Outside",chart.AccessibleDescription);
+        chart.SelectPoint(0);
+        Assert.Contains("First date",chart.SelectedCalendarContext);
+        Assert.DoesNotContain("Last date",chart.AccessibleDescription);
+        Assert.DoesNotContain("Between observations",chart.SelectedCalendarContext);
+        chart.SetData("fixture","Fixture",Array.Empty<DrawdownObservation>(),events);
+        Assert.Empty(chart.Events);Assert.Empty(chart.SelectedCalendarContext);
+    });
+
+    [Fact]
     public void IndicatorChartSelectsOneSeriesAndRetainsEvidenceRows() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-indicator-ui-" + Guid.NewGuid().ToString("N"));

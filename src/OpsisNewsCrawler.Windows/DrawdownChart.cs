@@ -19,6 +19,10 @@ internal sealed class DrawdownChart : Control
     }
     internal void SetData(string key,string label,IReadOnlyList<DrawdownObservation> points,IReadOnlyList<EconomicEvent> events)
     {
+        // Never render calendar markers outside the actual observed interval.
+        events=points.Count<2?Array.Empty<EconomicEvent>():events
+            .Where(v=>EventDay(v)>=points[0].Day&&EventDay(v)<=points[^1].Day)
+            .OrderBy(EventDay).Take(50).ToArray();
         bool same=StringComparer.OrdinalIgnoreCase.Equals(InstrumentKey,key);
         if(same&&InstrumentLabel==label&&Points.SequenceEqual(points)&&Events.SequenceEqual(events))
         { Describe();Invalidate();return; }
@@ -43,7 +47,13 @@ internal sealed class DrawdownChart : Control
     }
     private string Detail=>SelectedObservation<0||SelectedObservation>=Points.Count?"":
         $"{Points[SelectedObservation].Day:yyyy-MM-dd} · {Points[SelectedObservation].Close:0.####} · {-Points[SelectedObservation].LossPercent:0.00}%";
-    private void Describe()=>AccessibleDescription=InstrumentLabel+" · "+Detail+" · "+Loc.T("analyticsDetail.riskVisual",Events.Count);
+    internal string SelectedCalendarContext=>SelectedObservation>=0&&SelectedObservation<Points.Count
+        ?FormatEvents(Events.Where(v=>EventDay(v)==Points[SelectedObservation].Day).ToArray()):"";
+    private static string FormatEvents(IReadOnlyList<EconomicEvent> events)=>events.Count==0?"":"\n"+
+        string.Join("\n",events.Take(3).Select(v=>$"{EventDay(v):yyyy-MM-dd} · {v.Title} · {v.Source}"))+
+        (events.Count>3?"\n…":"");
+    private void Describe()=>AccessibleDescription=InstrumentLabel+" · "+Detail+
+        " · "+Loc.T("analyticsDetail.riskVisual",Events.Count)+SelectedCalendarContext;
     private string Legend=>Loc.T("analyticsDetail.riskVisual",Events.Count);
     private int LegendHeight=>Math.Max(Font.Height,TextRenderer.MeasureText(Legend,Font,
         new Size(Math.Max(1,Width-16),int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix).Height);
@@ -58,7 +68,7 @@ internal sealed class DrawdownChart : Control
         if(Points.Count==0)return;
         index=Math.Clamp(index,0,Points.Count-1);
         if(SelectedObservation==index)return;
-        SelectedObservation=index;Describe();Invalidate();
+        SelectedObservation=index;tip.SetToolTip(this,null);Describe();Invalidate();
     }
     protected override bool IsInputKey(Keys keyData)=>((keyData&Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Home or Keys.End)||base.IsInputKey(keyData);
     protected override void OnKeyDown(KeyEventArgs e)
@@ -71,13 +81,19 @@ internal sealed class DrawdownChart : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);var plot=Plot;
-        if(Points.Count<2||plot.Width<20||!plot.Contains(e.Location))return;
+        if(Points.Count<2||plot.Width<20||!plot.Contains(e.Location))
+        {
+            tip.SetToolTip(this,null);return;
+        }
         double day=Points[0].Day.DayNumber+(e.X-plot.Left)/(double)plot.Width*(Points[^1].Day.DayNumber-Points[0].Day.DayNumber);
         SelectPoint(NearestDay(day));
         var nearby=Events.Where(v=>Math.Abs(X(EventDay(v),plot)-e.X)<=6).ToArray();
-        var text=Detail;
-        if(nearby.Length>0)text+="\n"+string.Join("\n",nearby.Take(3).Select(v=>$"{EventDay(v):yyyy-MM-dd} · {v.Title} · {v.Source}"))+(nearby.Length>3?"\n…":"");
+        var text=Detail+FormatEvents(nearby);
         if(tip.GetToolTip(this)!=text)tip.SetToolTip(this,text);
+    }
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        tip.SetToolTip(this,null);base.OnMouseLeave(e);
     }
     protected override void OnPaint(PaintEventArgs e)
     {
