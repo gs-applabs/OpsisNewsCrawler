@@ -193,7 +193,17 @@ jobs:
 
       - name: Plugin contract tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          OPSIS_RISK_RENDER_DIR: ${{ runner.temp }}/crawler-risk-review
         run: dotnet test tests/OpsisNewsCrawler.Plugin.Tests/OpsisNewsCrawler.Plugin.Tests.csproj --configuration Release
+
+      - name: Retain actual risk chart renders
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: risk-chart-review
+          path: ${{ runner.temp }}/crawler-risk-review/*.png
+          if-no-files-found: warn
 
       - name: Urgent-news detector precision and recall
         if: ${{ !cancelled() }}

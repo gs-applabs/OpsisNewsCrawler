@@ -12,6 +12,8 @@ public sealed record Volatility(double AnnualisedPercent, int Returns, DateOnly 
 /// <summary>The largest fall from a peak to a later trough inside the available series (N27).</summary>
 public sealed record Drawdown(double Percent, DateOnly Peak, DateOnly Trough);
 
+public readonly record struct DrawdownObservation(DateOnly Day, decimal Close, DateOnly Peak, double LossPercent);
+
 /// <summary>Two price series over their common days (N24): price return only, no dividends.</summary>
 public sealed record Comparison(double SeriesPercent, double BenchmarkPercent, int CommonDays, DateOnly From, DateOnly To);
 
@@ -197,20 +199,28 @@ public static class MarketMetrics
         return new Volatility(Math.Round(Math.Sqrt(variance) * Math.Sqrt(252) * 100, 2), returns.Count, series[0].Day, series[^1].Day);
     }
 
-    public static Drawdown? MaxDrawdown(IReadOnlyList<DatedClose> series)
+    public static IReadOnlyList<DrawdownObservation> DrawdownPath(IReadOnlyList<DatedClose> series)
     {
         ArgumentNullException.ThrowIfNull(series);
-        if (series.Count < 2) return null;
-        var peak = series[0];
-        double worst = 0;
-        DateOnly peakDay = series[0].Day, troughDay = series[0].Day;
-        foreach (var point in series)
+        if(series.Count<2)return Array.Empty<DrawdownObservation>();
+        var result=new DrawdownObservation[series.Count];
+        var peak=series[0];
+        for(int i=0;i<series.Count;i++)
         {
-            if (point.Close > peak.Close) { peak = point; continue; }
-            var fall = (double)((peak.Close - point.Close) / peak.Close);
-            if (fall > worst) { worst = fall; peakDay = peak.Day; troughDay = point.Day; }
+            var point=series[i];
+            if(point.Close<=0||(i>0&&point.Day<=series[i-1].Day))return Array.Empty<DrawdownObservation>();
+            if(point.Close>peak.Close)peak=point;
+            result[i]=new(point.Day,point.Close,peak.Day,(double)((peak.Close-point.Close)/peak.Close)*100);
         }
-        return new Drawdown(Math.Round(worst * 100, 2), peakDay, troughDay);
+        return Array.AsReadOnly(result);
+    }
+
+    public static Drawdown? MaxDrawdown(IReadOnlyList<DatedClose> series)
+    {
+        var path=DrawdownPath(series);
+        if(path.Count==0)return null;
+        var worst=path.MaxBy(p=>p.LossPercent);
+        return new Drawdown(Math.Round(worst.LossPercent,2),worst.Peak,worst.Day);
     }
 
     public static Comparison? Compare(IReadOnlyList<DatedClose> series, IReadOnlyList<DatedClose> benchmark)

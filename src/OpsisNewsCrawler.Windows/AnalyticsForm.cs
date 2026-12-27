@@ -44,6 +44,9 @@ public sealed class AnalyticsForm : Form
     private IReadOnlyList<EntityLink> relations = Array.Empty<EntityLink>();
     private IReadOnlyList<TrendBucket> trend = Array.Empty<TrendBucket>();
     private View drawing;
+    private readonly DrawdownChart riskChart=new(){Dock=DockStyle.Fill,Visible=false};
+    private sealed record RiskRow(string Key,string Label,IReadOnlyList<DrawdownObservation> Path,IReadOnlyList<EconomicEvent> Events);
+    private readonly Dictionary<int,RiskRow> riskRows=new();
 
 
     public AnalyticsForm(TickerHost host)
@@ -130,7 +133,8 @@ public sealed class AnalyticsForm : Form
                 break;
             }
         };
-        lines.SelectedIndexChanged += (_, _) => canvas.Invalidate();
+        canvas.Controls.Add(riskChart);
+        lines.SelectedIndexChanged += (_, _) => { if(drawing==View.Risk)UpdateRiskChart(); canvas.Invalidate(); };
         host.QuotesUpdated += RefreshMarketPresentation;
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
         Theme.Changed += ApplyLook;
@@ -151,7 +155,7 @@ public sealed class AnalyticsForm : Form
         BackColor = Theme.Background; ForeColor = Theme.Text;
         lines.BackColor = canvas.BackColor = Theme.Surface; lines.ForeColor = Theme.Text;
         note.ForeColor = Theme.TextMuted; archive.ForeColor = Theme.Text;
-        canvas.Invalidate();
+        canvas.Invalidate();riskChart.Invalidate();
     }
 
     private void SetArchive(bool on)
@@ -184,9 +188,11 @@ public sealed class AnalyticsForm : Form
         archive.Visible = view is View.Search or View.Changes;
         loadIndicators.Visible = loadEurostatIndicators.Visible = indicatorSeries.Visible = view == View.Indicators;
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
-        var picture = drawn || view is View.Places or View.Relations or View.Trend or View.Indicators;
+        var picture = drawn || view is View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
+        var previousRiskKey=drawing==View.Risk&&lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var oldRisk)?oldRisk.Key:null;
         drawing = view;
         canvas.Visible = picture; lines.Visible = true;
+        riskChart.Visible=view==View.Risk;
         lines.Dock = picture ? DockStyle.Bottom : DockStyle.Fill;
         // docking runs from the back of the z-order: the list must dock before the drawing that fills the rest
         Controls.SetChildIndex(canvas, 0);
@@ -195,7 +201,7 @@ public sealed class AnalyticsForm : Form
         places = Array.Empty<PlaceCount>(); relations = Array.Empty<EntityLink>(); trend = Array.Empty<TrendBucket>();
         indicatorChart = Array.Empty<EconomicObservation>();
         lines.BeginUpdate();
-        lines.Items.Clear(); links.Clear(); tiles.Clear();
+        riskRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear();
         var news = host.RecentNews;
         note.Text = Loc.T("analyticsDetail.disclaimer");
         try
@@ -311,6 +317,15 @@ public sealed class AnalyticsForm : Form
             if (lines.Items.Count == 0) Add(Loc.T("analyticsR5.notEnough"), "");
         }
         finally { lines.EndUpdate(); }
+        if(view==View.Risk)
+        {
+            var preferred=riskRows.FirstOrDefault(r=>r.Value.Key==previousRiskKey);
+            if(preferred.Value is null)preferred=riskRows.FirstOrDefault(r=>r.Value.Path.Count>1);
+            if(preferred.Value is null)preferred=riskRows.FirstOrDefault();
+            if(preferred.Value is not null){lines.Items[preferred.Key].Selected=true;lines.Items[preferred.Key].EnsureVisible();}
+            UpdateRiskChart();
+        }
+        else riskChart.SetData("",Array.Empty<DrawdownObservation>(),Array.Empty<EconomicEvent>());
         canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) : Size.Empty;
         if (canvas.Visible) canvas.Invalidate();
         FitColumns();
@@ -330,7 +345,7 @@ public sealed class AnalyticsForm : Form
         DateOnly? periodFrom = null, periodTo = null;
         foreach (var (key, label) in Instruments().Take(60))
         {
-            var series = SeriesOf(key);
+            var series = MarketMetrics.Series(host.QuoteService.Store.Candles(QuoteHistoryKeys.ResolveLegacySpot(key)),rejectConflictingDays:true);
             var vol = MarketMetrics.AnnualisedVolatility(series);
             var dd = MarketMetrics.MaxDrawdown(series);
             var text = vol is null ? Loc.T("analyticsDetail.samples", series.Count)
@@ -342,6 +357,9 @@ public sealed class AnalyticsForm : Form
                 periodFrom = periodFrom is { } f && f < c.From ? f : c.From;
                 periodTo = periodTo is { } t2 && t2 > c.To ? t2 : c.To;
             }
+            var path=MarketMetrics.DrawdownPath(series);
+            var calendar=path.Count>1?EconomicCalendar.InPeriod(host.Config.EconomicEvents,path[0].Day,path[^1].Day,50):Array.Empty<EconomicEvent>();
+            riskRows[lines.Items.Count]=new(key,label,path,calendar);
             Add(label, text);
         }
         // Event-linked context for the compared period, from the local calendar only (no extra request, no inference).
@@ -358,6 +376,13 @@ public sealed class AnalyticsForm : Form
             }
         }
         note.Text = Loc.T("analyticsDetail.riskNote");
+    }
+
+    private void UpdateRiskChart()
+    {
+        if(lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var row))
+            riskChart.SetData(row.Label,row.Path,row.Events);
+        else riskChart.SetData("",Array.Empty<DrawdownObservation>(),Array.Empty<EconomicEvent>());
     }
 
     private void FillAllocation()
@@ -418,7 +443,7 @@ public sealed class AnalyticsForm : Form
 
     private void RefreshMarketPresentation()
     {
-        if (IsDisposed || Disposing || !Visible || drawing != View.Heatmap) return;
+        if (IsDisposed || Disposing || !Visible || drawing is not (View.Heatmap or View.Risk)) return;
         if (InvokeRequired)
         {
             if (IsHandleCreated) try { BeginInvoke(new Action(RefreshMarketPresentation)); } catch (InvalidOperationException) { }
@@ -435,6 +460,7 @@ public sealed class AnalyticsForm : Form
         if (drawing == View.Relations) { PaintGraph(g); return; }
         if (drawing == View.Trend) { PaintTrend(g); return; }
         if (drawing == View.Indicators) { PaintIndicators(g); return; }
+        if (drawing == View.Risk) return;
         g.TranslateTransform(0, canvas.AutoScrollPosition.Y);
         using var bold = new Font(Font, FontStyle.Bold);
         var hc = SystemInformation.HighContrast;

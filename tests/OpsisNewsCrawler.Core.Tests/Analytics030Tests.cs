@@ -94,6 +94,22 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void DrawdownPathUsesObservedDatesAndTheSamePeakAsSummary()
+    {
+        var input=new[]{new DatedClose(new DateOnly(2026,1,2),100),new DatedClose(new DateOnly(2026,1,5),120),
+            new DatedClose(new DateOnly(2026,1,9),90),new DatedClose(new DateOnly(2026,1,12),120),new DatedClose(new DateOnly(2026,1,14),130)};
+        var path=MarketMetrics.DrawdownPath(input);
+        Assert.Equal(input.Select(x=>x.Day),path.Select(x=>x.Day));
+        Assert.Equal(new[]{0d,0d,25d,0d,0d},path.Select(x=>x.LossPercent));
+        Assert.Equal(input[1].Day,path[2].Peak);
+        Assert.Equal(25d,MarketMetrics.MaxDrawdown(input)!.Percent);
+        Assert.Equal(input[2].Day,MarketMetrics.MaxDrawdown(input)!.Trough);
+        Assert.Empty(MarketMetrics.DrawdownPath(input.Reverse().ToArray()));
+        Assert.Empty(MarketMetrics.DrawdownPath(new[]{input[0],input[0]}));
+        Assert.Empty(MarketMetrics.DrawdownPath(new[]{input[0],input[1] with {Close=0}}));
+    }
+
+    [Fact]
     public void ComparisonUsesOnlyCommonDays()
     {
         var a = Closes(100, 110, 121);

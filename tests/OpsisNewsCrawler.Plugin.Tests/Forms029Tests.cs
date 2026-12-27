@@ -278,6 +278,64 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void DrawdownChartSelectsStoredInstrumentAndRendersActualDates() => OnSta(() =>
+    {
+        var dir=Path.Combine(Path.GetTempPath(),"crawler-risk-ui-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var original=Loc.Language;
+        try
+        {
+            var gold=new QuoteInstrument(QuoteSource.Metals,"XAU","XAU","Χρυσός","Gold","$");
+            var silver=new QuoteInstrument(QuoteSource.Metals,"XAG","XAG","Άργυρος","Silver","$");
+            var cfg=Path.Combine(dir,"config.json");
+            new AppConfig{BarsEnabled=false,CheckForUpdates=false,HistoryFromYahoo=false,Watchlist=new(){gold,silver},
+                EconomicEvents=new(){new("inside","Synthetic calendar event","US",new DateTimeOffset(2026,3,6,12,0,0,TimeSpan.Zero),"Fixture"),
+                    new("outside","Outside","US",new DateTimeOffset(2026,4,1,12,0,0,TimeSpan.Zero),"Fixture")}}.Save(cfg);
+            using var host=new TickerHost(cfg);
+            foreach(var instrument in new[]{gold,silver})
+            {
+                var key=QuoteHistoryKeys.ResolveLegacySpot(instrument.StoreKey);
+                foreach(var (day,price) in new[]{("20260302",100m),("20260305",120m),("20260309",instrument==gold?90m:108m),("20260312",125m)})
+                    host.QuoteService.Store.RecordCandle(key,day,price,price,price,price);
+            }
+            foreach(var language in new[]{"el","en","ar"})
+            {
+                Loc.SetLanguage(language);
+                using var form=new AnalyticsForm(host){ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,
+                    Location=new System.Drawing.Point(-4000,0),Size=new System.Drawing.Size(1100,760)};
+                var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+                T Field<T>(string name)=>(T)typeof(AnalyticsForm).GetField(name,flags)!.GetValue(form)!;
+                form.Show();Application.DoEvents();form.ShowView(7);Application.DoEvents();
+                var chart=Field<DrawdownChart>("riskChart");var lines=Field<ListView>("lines");
+                Assert.True(chart.Visible);Assert.Equal(4,chart.Points.Count);
+                Assert.Equal(25d,chart.Points.Max(p=>p.LossPercent));
+                Assert.Equal("inside",Assert.Single(chart.Events).Id);
+                Assert.Equal(new DateOnly(2026,3,9),chart.Points[2].Day);
+                lines.SelectedIndices.Clear();lines.Items[1].Selected=true;Application.DoEvents();
+                Assert.Equal(10d,chart.Points.Max(p=>p.LossPercent),8);
+                form.Reload();Application.DoEvents();
+                Assert.Equal(10d,chart.Points.Max(p=>p.LossPercent),8);
+                lines.SelectedIndices.Clear();lines.Items[0].Selected=true;Application.DoEvents();
+                foreach(var mode in new[]{"light","dark"})
+                {
+                    Theme.SetMode(mode,.94);Application.DoEvents();
+                    Assert.True(chart.Width>200&&chart.Height>100);
+                    using var bitmap=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height);
+                    form.DrawToBitmap(bitmap,form.ClientRectangle);
+                    if(Environment.GetEnvironmentVariable("OPSIS_RISK_RENDER_DIR") is {Length:>0} output)
+                    {
+                        Directory.CreateDirectory(output);
+                        bitmap.Save(Path.Combine(output,$"risk-drawdown-{language}-{mode}.png"),System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                }
+                form.ShowView(0);Application.DoEvents();Assert.False(chart.Visible);Assert.Empty(chart.Points);
+                form.Close();
+            }
+        }
+        finally{Loc.SetLanguage(original);Theme.SetMode("system",.94);try{Directory.Delete(dir,true);}catch(IOException){}}
+    });
+
+    [Fact]
     public void IndicatorChartSelectsOneSeriesAndRetainsEvidenceRows() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-indicator-ui-" + Guid.NewGuid().ToString("N"));
