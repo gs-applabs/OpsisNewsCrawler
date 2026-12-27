@@ -50,6 +50,10 @@ See the [published release](https://github.com/gs-applabs/OpsisNewsCrawler/relea
 
 ---
 
+## Υπό ανάπτυξη / In development: 0.33.0
+
+The next Windows release is 0.33.0. The current public download above remains 0.31.0. New visualizations, source admission and installer changes require exact acceptance before publication. Linux remains on hold.
+
 ## Νέα στο 0.31.0 / What is new in 0.31.0
 
 **Ελληνικά**

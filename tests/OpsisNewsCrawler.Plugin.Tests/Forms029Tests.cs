@@ -298,6 +298,7 @@ public sealed class Forms029Tests
                 foreach(var (day,price) in new[]{("20260302",100m),("20260305",120m),("20260309",instrument==gold?90m:108m),("20260312",125m)})
                     host.QuoteService.Store.RecordCandle(key,day,price,price,price,price);
             }
+            int appendDay=13;
             foreach(var language in new[]{"el","en","ar"})
             {
                 Loc.SetLanguage(language);
@@ -320,9 +321,10 @@ public sealed class Forms029Tests
                 Assert.Equal(selectedKey,chart.InstrumentKey);
                 Assert.Equal(new DateOnly(2026,3,5),chart.Points[chart.SelectedObservation].Day);
                 // Append a real stored fixture observation: historical focus stays on its original date.
-                host.QuoteService.Store.RecordCandle(QuoteHistoryKeys.ResolveLegacySpot(silver.StoreKey),"20260313",126m,126m,126m,126m);
+                var priorCount=chart.Points.Count;
+                host.QuoteService.Store.RecordCandle(QuoteHistoryKeys.ResolveLegacySpot(silver.StoreKey),$"202603{appendDay++:00}",126m,126m,126m,126m);
                 form.Reload();Application.DoEvents();
-                Assert.Equal(5,chart.Points.Count);
+                Assert.Equal(priorCount+1,chart.Points.Count);
                 Assert.Equal(new DateOnly(2026,3,5),chart.Points[chart.SelectedObservation].Day);
                 lines.SelectedIndices.Clear();lines.Items[0].Selected=true;Application.DoEvents();
                 Assert.NotEqual(selectedKey,chart.InstrumentKey);

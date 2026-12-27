@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0 — Unreleased / υπό ανάπτυξη
+
+- Owner-selected next product version: 0.33.0. Synchronize build, setup, help and plugin product identity without altering the host ABI. The public release remains 0.31.0 until exact acceptance and publication.
+
+<!-- R5-CONTINUITY {"id":"R5-CRAWLER-0330-VERSION-IDENTITY-20261227","baseline":"e85cc0a6e64a12b0281e1d273aa4988d0ce51218","requirements":["CORE-04","NEWS-03"],"existing":"All five product projects, installer, AboutTexts and plugin product test identify 0.31.0, which is the already published release. Latest source is not published; previous serial run 52099497930 remains separate.","delta":"Set explicit owner target 0.33.0 across five project product versions, setup, Help/About, plugin product assertion and release notes; preserve plugin AssemblyVersion and FileVersion 1.0.0.0 and exact OPSIS.UI 0.7.0. Correct multi-language drawdown fixture to append a distinct observation on each iteration. Keep public download pointing to actual published release.","design":"Use existing version and packaging mechanisms without creating an alternate release lane.","tests":"Static source anchors checked; new 0.33.0 exact serial test pending. No installer or physical acceptance claimed.","paths":["src/OpsisNewsCrawler.App/OpsisNewsCrawler.App.csproj","src/OpsisNewsCrawler.Core/OpsisNewsCrawler.Core.csproj","src/OpsisNewsCrawler.Windows/OpsisNewsCrawler.Windows.csproj","src/OpsisNewsCrawler.OpsisPlugin/OpsisNewsCrawler.OpsisPlugin.csproj","src/OpsisNewsCrawler.Plugin.Abstractions/OpsisNewsCrawler.Plugin.Abstractions.csproj","src/OpsisNewsCrawler.Windows/AboutTexts.cs","OpsisNewsCrawler.iss","tests/OpsisNewsCrawler.Plugin.Tests/PluginDllVersionTests.cs","tests/OpsisNewsCrawler.Plugin.Tests/Forms029Tests.cs","README.md","docs/releases/RELEASE-0.33.0.md"],"preserve":["Existing release 0.31.0 and links","Stable OPSIS.UI 0.7.0 and plugin ABI 1.0.0.0","Original serial queue","Linux hold"]} -->
+
 ## Unreleased — R5 retained risk selection and responsive visualization
 
 - Retain the selected recorded date during refresh, follow newest data only when already at the live edge, and use actual instrument identity. Adapt date labels and localized legend to window size; focus-gated keyboard navigation and efficient mouse selection.
