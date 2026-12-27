@@ -52,6 +52,7 @@ public static partial class EconomicCalendar
             throw new InvalidDataException("Incomplete public dividend response.");
         var sourceUrl = "https://smarterdividends.com/ex-dividend-dates/" + day;
         var entries = new List<EconomicEvent>();
+        var declared = new Dictionary<(string Symbol,bool Special),(decimal Amount,string? Unit,DateOnly? Pay)>();
         foreach (var row in rows.EnumerateArray())
         {
             if (Read(row, "status") != "declared") continue;
@@ -63,6 +64,16 @@ public static partial class EconomicCalendar
             var currency = Read(row, "currency").ToUpperInvariant();
             // The endpoint may omit currency. Do not invent a currency for ADRs or foreign distributions.
             var unit = currency.Length == 3 && currency.All(char.IsAsciiLetter) ? currency + "/share" : null;
+            DateOnly? payment=DateOnly.TryParseExact(Read(row,"pay_date"),"yyyy-MM-dd",CultureInfo.InvariantCulture,
+                DateTimeStyles.None,out var pay)&&pay>=date?pay:null;
+            var identity=(symbol,special);
+            var observation=(value,unit,payment);
+            if(declared.TryGetValue(identity,out var prior))
+            {
+                if(prior!=observation)throw new InvalidDataException("Conflicting public dividend declarations.");
+                continue;
+            }
+            declared.Add(identity,observation);
             EconomicEvent Entry(string category, DateOnly at, string suffix)
             {
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
@@ -73,8 +84,8 @@ public static partial class EconomicCalendar
                 { Category = category, ScheduledDate = at, Unit = unit };
             }
             entries.Add(Entry("dividend-ex", date, "ex-date"));
-            if (DateOnly.TryParseExact(Read(row, "pay_date"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var pay) && pay >= date)
-                entries.Add(Entry("dividend-pay", pay, "payment"));
+            if (payment is {} payDate)
+                entries.Add(Entry("dividend-pay", payDate, "payment"));
         }
         ct.ThrowIfCancellationRequested();
         return Merge(Array.Empty<EconomicEvent>(), entries);

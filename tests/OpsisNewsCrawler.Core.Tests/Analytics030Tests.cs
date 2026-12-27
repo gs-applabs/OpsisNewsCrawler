@@ -289,6 +289,19 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task FreeDividendDuplicatesMustAgreeOnAmountCurrencyAndPaymentDate()
+    {
+        const string row="""{"symbol":"ABC","amount":1.75,"currency":"USD","pay_date":"2026-12-15","status":"declared"}""";
+        var day=new DateOnly(2026,12,1);
+        string Payload(string other)=>"{\"ex_date\":\"2026-12-01\",\"count\":2,\"dividends\":["+row+","+other+"]}";
+        var rows=await EconomicCalendar.FetchFreeDividendsAsync(day,day,handler:new CalendarFixtureHandler(Payload(row)));
+        Assert.Equal(2,rows.Count);
+        foreach(var other in new[]{row.Replace("1.75","2.25"),row.Replace("USD","EUR"),row.Replace("12-15","12-16")})
+            await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchFreeDividendsAsync(day,day,
+                handler:new CalendarFixtureHandler(Payload(other))));
+    }
+
+    [Fact]
     public async Task FreeDividendsRequireNoCredentialsAndIgnoreEstimates()
     {
         const string json = """{"ex_date":"2026-12-01","count":4,"dividends":[{"symbol":"ABC","amount":1.75,"pay_date":"2026-12-15","status":"declared","special":false},{"symbol":"ABC","amount":0.5,"pay_date":"2026-12-15","status":"declared","special":true},{"symbol":"XYZ","amount":3,"status":"estimated"},{"symbol":"BAD&","amount":2,"status":"declared"}]}""";
