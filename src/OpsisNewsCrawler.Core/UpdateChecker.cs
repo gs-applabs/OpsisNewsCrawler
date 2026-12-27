@@ -150,6 +150,13 @@ public static class UpdateAnnouncePolicy
         return Normalize(found) > Normalize(last);
     }
 
+    /// <summary>Stable release event identity, independent of tag formatting.</summary>
+    public static string NotificationEventId(Version version)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        return "crawler.release:" + Normalize(version).ToString(4);
+    }
+
     private static Version Normalize(Version value) =>
         new(value.Major, value.Minor, Math.Max(0, value.Build), Math.Max(0, value.Revision));
 

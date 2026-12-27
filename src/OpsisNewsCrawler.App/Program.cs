@@ -348,10 +348,10 @@ internal static class Program
 #endif
         host.UpdateNotificationPresenter = info =>
         {
-            if (exiting || !tray.Visible) return false;
+            if (exiting || !tray.Visible || tray.Icon is null) return false;
 #if OPSIS_NOTIFICATION_CANDIDATE
             Opsis.UI.OpsisStrings.Language = Loc.Language;
-            var message = new Opsis.UI.NotificationMessage("crawler.release:" + info.Version,
+            var message = new Opsis.UI.NotificationMessage(UpdateAnnouncePolicy.NotificationEventId(info.Version),
                 Loc.T("upd.notifyTitle"), Loc.T("upd.notifyBody", info.Version));
             var channel = host.Config.UseCustomUpdateNotification ? Opsis.UI.NotificationChannel.Custom :
                 Opsis.UI.NotificationChannel.WindowsBalloon;
@@ -360,7 +360,7 @@ internal static class Program
             var result = notificationRouter.Present(message, channel,
                 m => customNotification.TryShow(m, "OPSIS News Crawler", staticIcon,
                     new[] { new Opsis.UI.NotificationAction(Loc.T("tray.settings"), () => settings.Value.ShowSettings(), true) }),
-                m => Opsis.UI.WindowsBalloon.TryShow(tray, m));
+                m => Opsis.UI.WindowsBalloon.TryShow(tray, m, 10000));
             return result is Opsis.UI.NotificationResult.Accepted or Opsis.UI.NotificationResult.Duplicate;
 #else
             tray.BalloonTipTitle = Loc.T("upd.notifyTitle");

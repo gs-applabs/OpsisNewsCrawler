@@ -22,6 +22,17 @@ public sealed class UpdateAnnounceTests
     public void AnnouncesOncePerVersion(string? last, string? found, bool expected) =>
         Assert.Equal(expected, UpdateAnnouncePolicy.ShouldAnnounce(last, found));
 
+    [Theory]
+    [InlineData("9.0", "9.0.0.0")]
+    [InlineData("9.0.1", "9.0.1.0")]
+    public void NotificationIdentityIgnoresMissingVersionComponents(string first, string second)
+    {
+        Assert.Equal(UpdateAnnouncePolicy.NotificationEventId(Version.Parse(first)),
+            UpdateAnnouncePolicy.NotificationEventId(Version.Parse(second)));
+        Assert.NotEqual(UpdateAnnouncePolicy.NotificationEventId(Version.Parse(first)),
+            UpdateAnnouncePolicy.NotificationEventId(new Version(9, 1)));
+    }
+
     [Fact]
     public void RefusedNotificationDoesNotConsumeTheVersion()
     {
