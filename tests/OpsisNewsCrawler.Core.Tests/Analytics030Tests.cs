@@ -187,6 +187,18 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void NearMoveRejectsStaleFutureAndFuturesReferenceObservations()
+    {
+        var instrument=new QuoteInstrument(QuoteSource.Metals,"TEST","T","Test","Test","USD");
+        var quote=new MarketQuote("T","Test",100m,3m,Now,Delayed:false);
+        Assert.True(NewsAnalytics.IsNearMoveObservation(instrument,quote,Now));
+        Assert.False(NewsAnalytics.IsNearMoveObservation(instrument,quote with{AsOf=Now.AddMinutes(1)},Now));
+        Assert.False(NewsAnalytics.IsNearMoveObservation(instrument,quote with{AsOf=Now.AddDays(-30)},Now));
+        Assert.False(NewsAnalytics.IsNearMoveObservation(instrument,quote with{Basis=MarketPriceBasis.FuturesReference},Now));
+        Assert.False(NewsAnalytics.IsNearMoveObservation(instrument,quote with{ChangePercent=2m},Now));
+    }
+
+    [Fact]
     public void TrendCoveragePlacesAndNearMove()
     {
         var trend = NewsAnalytics.Trend(Sample(), "japan", Now, buckets: 4, hoursPerBucket: 12);

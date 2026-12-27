@@ -521,11 +521,16 @@ public sealed class AnalyticsForm : Form
 
     private void FillNearMoves(IReadOnlyList<NewsItem> news)
     {
-        foreach (var (inst, quote) in host.QuoteService.LastQuotes.Where(q => Math.Abs((double)(q.Quote.ChangePercent ?? 0)) >= 3).Take(20))
+        var now=DateTimeOffset.UtcNow;
+        foreach (var (inst, quote) in host.QuoteService.LastQuotes.Where(q => NewsAnalytics.IsNearMoveObservation(q.Instrument,q.Quote,now)).Take(20))
         {
             var name = string.IsNullOrWhiteSpace(box.Value) ? inst.DisplayName(Loc.IsGreek) : box.Value;
             var near = NewsAnalytics.NearMove(news, name, quote.AsOf);
-            Add($"▸ {inst.DisplayName(Loc.IsGreek)}  {quote.ChangePercent:+0.00;-0.00}%", Loc.T("analyticsDetail.near", near.Count));
+            var observation=new MarketDisplayQuote(inst,quote,false);
+            var time=quote.AsOf.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'");
+            var detail=Loc.T("analyticsDetail.near", near.Count)+" · "+time+" · "+observation.Provider+
+                (quote.Delayed?" · "+Loc.T("intelDetail.delayed"):"");
+            Add($"▸ {inst.DisplayName(Loc.IsGreek)}  {quote.ChangePercent:+0.00;-0.00}%", detail);
             foreach (var n in near.Take(5)) Add("     " + n.Title, $"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}", n.Url);
         }
         note.Text = Loc.T("analyticsDetail.movesNote");
@@ -545,7 +550,7 @@ public sealed class AnalyticsForm : Form
 
     private void RefreshMarketPresentation()
     {
-        if (IsDisposed || Disposing || !Visible || drawing is not (View.Heatmap or View.Risk)) return;
+        if (IsDisposed || Disposing || !Visible || drawing is not (View.Heatmap or View.Risk or View.NearMoves)) return;
         if (InvokeRequired)
         {
             if (IsHandleCreated) try { BeginInvoke(new Action(RefreshMarketPresentation)); } catch (InvalidOperationException) { }

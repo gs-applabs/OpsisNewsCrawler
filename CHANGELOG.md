@@ -2,6 +2,10 @@
 
 ## 0.33.0 — Unreleased / υπό ανάπτυξη
 
+- Near-move research admits only fresh actionable observations, excludes futures references and future timestamps, and shows actual UTC observation time, provider and delayed status. Refresh the existing view on quote updates.
+
+<!-- R5-CONTINUITY {"id":"R5-NEWS-03-NEAR-MOVE-OBSERVATION-EVIDENCE-20261227","baseline":"8960f34ef5947bafd6ecb1cfa5c04e4d4a9b2f66","requirements":["NEWS-03"],"existing":"NearMove time-window matching and existing market freshness policy.","delta":"Reuse freshness gate and actionable snapshot; show actual UTC/provider/delay evidence and refresh the view. Exclude stale/future/futures references.","paths":["src/OpsisNewsCrawler.Core/NewsAnalytics.cs","src/OpsisNewsCrawler.Windows/AnalyticsForm.cs","tests/OpsisNewsCrawler.Core.Tests/Analytics030Tests.cs","CHANGELOG.md"],"tests":"Five deterministic observation checks authored, not executed.","limitations":"No new provider access or live verification. Native acceptance pending."} -->
+
 - Keep entity charts synchronized with keyboard-selected evidence and prevent saving an empty-state placeholder as a watch. Ignore gaps between chart rows and recompute scroll extent on resize.
 
 <!-- R5-CONTINUITY {"id":"R5-NEWS-02-ENTITY-SELECTION-ADMISSION-20261227","baseline":"7242454ac6f7d22ae7e7f788577f0759cf5f8bf9","requirements":["NEWS-02","CORE-04"],"existing":"Chart and list were linked, but the empty placeholder could enable Add topic; list selection did not reveal offscreen chart bars.","delta":"Admit only actual entity rows, scroll selected bar into view, use actual entity name, ignore row gaps and resize scroll extent.","paths":["src/OpsisNewsCrawler.Windows/AnalyticsForm.cs","tests/OpsisNewsCrawler.Plugin.Tests/Forms029Tests.cs","CHANGELOG.md"],"tests":"Geometry and row admission regressions authored; not executed.","limitations":"Native DPI and accessibility acceptance pending; no new queue."} -->

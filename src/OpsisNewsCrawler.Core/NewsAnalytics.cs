@@ -112,6 +112,13 @@ public static class NewsAnalytics
             .Select(g => new PlaceCount(g.Key, g.First()!.CountryName, g.First()!.ContinentKey, g.Count()))
             .OrderByDescending(p => p.Reports).ThenBy(p => p.CountryName, StringComparer.Ordinal).ToArray();
 
+    /// <summary>Near-move evidence uses only actual fresh actionable observations,
+    /// never a futures reference, retained display-only quote or future timestamp.</summary>
+    public static bool IsNearMoveObservation(QuoteInstrument instrument,MarketQuote quote,DateTimeOffset now)
+        =>quote.ChangePercent is decimal change&&Math.Abs(change)>=3&&quote.Price>0&&
+          quote.Basis!=MarketPriceBasis.FuturesReference&&quote.AsOf<=now&&
+          !new MarketDisplayQuote(instrument,quote,false).IsStale(now);
+
     /// <summary>N30: headlines that name an instrument within a few hours of a price move. A coincidence in time, never a cause.</summary>
     public static IReadOnlyList<NewsItem> NearMove(IEnumerable<NewsItem> news, string instrumentName, DateTimeOffset moveTime, TimeSpan? window = null)
     {
