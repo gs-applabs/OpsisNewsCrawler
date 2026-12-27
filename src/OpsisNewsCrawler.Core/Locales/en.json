@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "Confirm the original source, unadjusted price basis and complete action coverage for this interval. This replaces any saved corporate history for the same instrument.",
   "analysis.compare.corporateEmpty": "No imported corporate-action histories. Import a sourced JSON history to use this mode.",
   "settingsR5.topicNotify": "Topic alerts",
-  "settingsR5.topicNotifyNote": "For the selected enabled topic: label fresh matching articles in the normal ticker and record an ordinary activity event. No urgent sound or extra feed requests."
+  "settingsR5.topicNotifyNote": "For the selected enabled topic: label fresh matching articles in the normal ticker and record an ordinary activity event. No urgent sound or extra feed requests.",
+  "analyticsDetail.riskVisual": "Dots: observed closes. Dashed links: date gaps. Vertical marks: {0} calendar entries (up to 50), not causes."
 }

@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "Confirmez la source, les cours non ajustés et la couverture complète de la période. L’historique enregistré du même titre sera remplacé.",
   "analysis.compare.corporateEmpty": "Aucun historique importé. Importez un historique JSON avec sa source.",
   "settingsR5.topicNotify": "Alertes de sujet",
-  "settingsR5.topicNotifyNote": "Pour le sujet actif sélectionné : signaler les nouveaux articles correspondants dans le bandeau normal et consigner une activité ordinaire. Sans son d’urgence ni requêtes supplémentaires."
+  "settingsR5.topicNotifyNote": "Pour le sujet actif sélectionné : signaler les nouveaux articles correspondants dans le bandeau normal et consigner une activité ordinaire. Sans son d’urgence ni requêtes supplémentaires.",
+  "analyticsDetail.riskVisual": "Points : clôtures observées. Pointillés : dates manquantes. Marques verticales : {0} événements du calendrier (50 max.), pas des causes."
 }

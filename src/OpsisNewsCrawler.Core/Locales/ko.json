@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "원본 출처, 미조정 가격 및 기간 내 기업행위의 완전성을 확인하세요. 동일 종목의 저장 기록이 교체됩니다.",
   "analysis.compare.corporateEmpty": "가져온 기업행위 기록이 없습니다. 출처가 명시된 JSON 기록을 가져오세요.",
   "settingsR5.topicNotify": "주제 알림",
-  "settingsR5.topicNotifyNote": "선택한 활성 주제와 일치하는 새 기사를 일반 티커에 표시하고 일반 활동으로 기록합니다. 긴급 소리나 추가 요청은 없습니다."
+  "settingsR5.topicNotifyNote": "선택한 활성 주제와 일치하는 새 기사를 일반 티커에 표시하고 일반 활동으로 기록합니다. 긴급 소리나 추가 요청은 없습니다.",
+  "analyticsDetail.riskVisual": "점: 기록된 종가. 점선: 날짜 공백. 세로 표시: 일정 {0}개(최대 50개), 원인 아님."
 }

@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "确认原始来源、未调整价格及该期间的完整公司行动覆盖。同一工具已保存的历史将被替换。",
   "analysis.compare.corporateEmpty": "没有导入的公司行动历史。请导入注明来源的 JSON 历史。",
   "settingsR5.topicNotify": "主题提醒",
-  "settingsR5.topicNotifyNote": "为所选启用的主题在普通滚动栏标记匹配的新文章，并记录普通活动事件。不播放紧急声音，也不增加订阅源请求。"
+  "settingsR5.topicNotifyNote": "为所选启用的主题在普通滚动栏标记匹配的新文章，并记录普通活动事件。不播放紧急声音，也不增加订阅源请求。",
+  "analyticsDetail.riskVisual": "圆点：记录的收盘价。虚线：日期间隔。竖线：{0} 条日历事件（最多50条），不代表因果关系。"
 }

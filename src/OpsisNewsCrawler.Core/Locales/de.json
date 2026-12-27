@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "Bestätigen Sie Quelle, unbereinigte Kurse und vollständige Kapitalmaßnahmen im Zeitraum. Ein vorhandener Verlauf desselben Instruments wird ersetzt.",
   "analysis.compare.corporateEmpty": "Keine importierten Kapitalmaßnahmen. Importieren Sie einen JSON-Verlauf mit Quellenangabe.",
   "settingsR5.topicNotify": "Themenhinweise",
-  "settingsR5.topicNotifyNote": "Für das ausgewählte aktive Thema: neue passende Artikel im normalen Ticker markieren und ein gewöhnliches Aktivitätsereignis erfassen. Kein Eilmeldungston, keine zusätzlichen Feed-Anfragen."
+  "settingsR5.topicNotifyNote": "Für das ausgewählte aktive Thema: neue passende Artikel im normalen Ticker markieren und ein gewöhnliches Aktivitätsereignis erfassen. Kein Eilmeldungston, keine zusätzlichen Feed-Anfragen.",
+  "analyticsDetail.riskVisual": "Punkte: erfasste Schlusskurse. Striche: Datumslücken. Senkrechte Marken: {0} Kalendereinträge (bis 50), keine Ursachen."
 }

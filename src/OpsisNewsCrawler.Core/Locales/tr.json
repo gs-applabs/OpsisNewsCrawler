@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "Asıl kaynağı, düzeltilmemiş fiyatları ve dönemin tam işlem kapsamını onaylayın. Aynı aracın kayıtlı geçmişi değiştirilir.",
   "analysis.compare.corporateEmpty": "İçe aktarılmış şirket işlemi geçmişi yok. Kaynağı belirtilen JSON geçmişini içe aktarın.",
   "settingsR5.topicNotify": "Konu bildirimleri",
-  "settingsR5.topicNotifyNote": "Seçili etkin konuya uyan yeni makaleleri normal şeritte işaretler ve normal etkinlik kaydeder. Acil ses veya ek istek yoktur."
+  "settingsR5.topicNotifyNote": "Seçili etkin konuya uyan yeni makaleleri normal şeritte işaretler ve normal etkinlik kaydeder. Acil ses veya ek istek yoktur.",
+  "analyticsDetail.riskVisual": "Noktalar: kayıtlı kapanışlar. Kesik çizgiler: tarih boşlukları. Dikey işaretler: {0} takvim kaydı (en çok 50), neden değildir."
 }

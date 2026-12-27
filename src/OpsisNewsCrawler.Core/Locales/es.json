@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "Confirme la fuente, los precios sin ajustar y la cobertura completa del período. Se sustituye el historial guardado del mismo instrumento.",
   "analysis.compare.corporateEmpty": "No hay historiales corporativos importados. Importe un JSON con fuente identificada.",
   "settingsR5.topicNotify": "Alertas de tema",
-  "settingsR5.topicNotifyNote": "Para el tema activo seleccionado: marcar artículos nuevos coincidentes en la barra normal y registrar actividad ordinaria. Sin sonido urgente ni peticiones adicionales."
+  "settingsR5.topicNotifyNote": "Para el tema activo seleccionado: marcar artículos nuevos coincidentes en la barra normal y registrar actividad ordinaria. Sin sonido urgente ni peticiones adicionales.",
+  "analyticsDetail.riskVisual": "Puntos: cierres registrados. Trazos: intervalos sin fechas. Marcas verticales: {0} eventos del calendario (hasta 50), no causas."
 }

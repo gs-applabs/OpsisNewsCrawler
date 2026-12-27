@@ -1137,5 +1137,6 @@
   "analysis.compare.corporateConfirm": "元の情報源、未調整価格、期間内の完全な企業行動を確認してください。同一銘柄の保存履歴が置き換わります。",
   "analysis.compare.corporateEmpty": "インポートされた企業行動履歴がありません。出典付きJSON履歴をインポートしてください。",
   "settingsR5.topicNotify": "トピック通知",
-  "settingsR5.topicNotifyNote": "選択した有効なトピックに合う新着記事を通常のティッカーで表示し、通常の活動イベントを記録します。緊急音や追加取得はありません。"
+  "settingsR5.topicNotifyNote": "選択した有効なトピックに合う新着記事を通常のティッカーで表示し、通常の活動イベントを記録します。緊急音や追加取得はありません。",
+  "analyticsDetail.riskVisual": "点：記録された終値。破線：日付の間隔。縦線：カレンダーの予定 {0} 件（最大50件）。因果関係ではありません。"
 }
