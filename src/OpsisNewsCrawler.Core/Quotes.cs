@@ -744,8 +744,12 @@ public sealed class FredEnergyProvider : IQuoteProvider
     }
 
     /// <summary>FRED daily series. The series change once a day, so each one is asked for at most hourly.</summary>
-    private async Task<Dictionary<string, MarketQuote>> FetchFredAsync(IReadOnlyList<QuoteInstrument> wanted, CancellationToken ct)
+    internal async Task<Dictionary<string, MarketQuote>> FetchFredAsync(IReadOnlyList<QuoteInstrument> wanted, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        // Keep this official-only path independent of optional Yahoo settings.
+        wanted=wanted.Where(i=>i.Source==QuoteSource.Energy&&EiaDaily.Pages.ContainsKey(i.Code))
+            .GroupBy(i=>i.Code,StringComparer.Ordinal).Select(g=>g.First()).ToArray();
         var result = new Dictionary<string, MarketQuote>(StringComparer.Ordinal);
         var todo = new List<QuoteInstrument>();
         foreach (var inst in wanted)
@@ -761,6 +765,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
 
         var since = DateTime.UtcNow.AddDays(-20).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var fetched = await Task.WhenAll(todo.Select(inst => FetchOne(inst, since, ct))).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         for (var k = 0; k < todo.Count; k++)
         {
             var code = todo[k].Code;

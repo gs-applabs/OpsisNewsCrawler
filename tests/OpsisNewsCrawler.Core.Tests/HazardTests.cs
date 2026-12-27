@@ -274,18 +274,18 @@ public sealed class EnergyProviderBoundsTests
     [Fact]
     public async Task OversizedOfficialResponsesAreNotAdmittedOrRepeated()
     {
-        var enabled=YahooAccess.Enabled;
-        YahooAccess.Enabled=false;
-        try
-        {
-            var handler=new FixtureHandler();
-            var provider=new FredEnergyProvider(null,handler);
-            var inst=Assert.Single(QuoteInstrument.Defaults(),i=>i.Source==QuoteSource.Energy&&i.Code=="DCOILWTICO");
-            Assert.Empty(await provider.FetchAsync(new[]{inst},default));
-            Assert.Equal(new[]{"fred.stlouisfed.org","www.eia.gov"},handler.Calls.Select(u=>u.Host));
-            Assert.Empty(await provider.FetchAsync(new[]{inst},default));
-            Assert.Equal(2,handler.Calls.Count);
-        }
-        finally{YahooAccess.Enabled=enabled;}
+        var handler=new FixtureHandler();
+        var provider=new FredEnergyProvider(null,handler);
+        var inst=Assert.Single(QuoteInstrument.Defaults(),i=>i.Source==QuoteSource.Energy&&i.Code=="DCOILWTICO");
+        // Test the production official spot path without touching process-wide
+        // Yahoo preferences or making an uncontrolled live network call.
+        Assert.Empty(await provider.FetchFredAsync(new[]{inst,inst},default));
+        Assert.Equal(new[]{"fred.stlouisfed.org","www.eia.gov"},handler.Calls.Select(u=>u.Host));
+        Assert.Empty(await provider.FetchFredAsync(new[]{inst},default));
+        Assert.Equal(2,handler.Calls.Count);
+        using var cancel=new CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>provider.FetchFredAsync(new[]{inst},cancel.Token));
+        Assert.Equal(2,handler.Calls.Count);
     }
 }
