@@ -42,6 +42,7 @@ public sealed class AnalyticsForm : Form
     // the data of the drawn views (N11-N14)
     private IReadOnlyList<PlaceCount> places = Array.Empty<PlaceCount>();
     private IReadOnlyList<EntityLink> relations = Array.Empty<EntityLink>();
+    private readonly Dictionary<int,string> placeRows=new();
     private IReadOnlyList<TrendBucket> trend = Array.Empty<TrendBucket>();
     private View drawing;
     private bool rebuildingRisk;
@@ -217,7 +218,7 @@ public sealed class AnalyticsForm : Form
         indicatorChart = Array.Empty<EconomicObservation>();
         rebuildingRisk=true;
         lines.BeginUpdate();
-        riskRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear();
+        riskRows.Clear(); placeRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear();
         var news = host.RecentNews;
         note.Text = Loc.T("analyticsDetail.disclaimer");
         try
@@ -248,8 +249,13 @@ public sealed class AnalyticsForm : Form
                     places = NewsAnalytics.Places(news);
                     foreach (var g in places.GroupBy(p => p.ContinentKey).OrderByDescending(g => g.Sum(p => p.Reports)))
                     {
+                        placeRows[lines.Items.Count]=g.Key;
                         Add("▸ " + Loc.T("world.continent") + ": " + Loc.T("continent." + g.Key), g.Sum(p => p.Reports).ToString());
-                        foreach (var p in g) Add("     " + p.CountryName, new string('■', Math.Min(40, p.Reports)) + "  " + p.Reports);
+                        foreach (var p in g)
+                        {
+                            placeRows[lines.Items.Count]=g.Key;
+                            Add("     " + p.CountryName, new string('■', Math.Min(40, p.Reports)) + "  " + p.Reports);
+                        }
                     }
                     note.Text = Loc.T("analyticsDetail.geographyNote");
                     break;
@@ -521,6 +527,9 @@ public sealed class AnalyticsForm : Form
         var counts = places.GroupBy(p => p.ContinentKey)
             .ToDictionary(x => x.Key, x => x.Sum(p => p.Reports), StringComparer.OrdinalIgnoreCase);
         var most = Math.Max(1, counts.Values.DefaultIfEmpty(0).Max());
+        var selected=lines.SelectedIndices.Count==1&&placeRows.TryGetValue(lines.SelectedIndices[0],out var keySelected)?keySelected:null;
+        canvas.AccessibleDescription=selected is null?Loc.T("analyticsDetail.geographyNote"):
+            Loc.T("continent."+selected)+" · "+counts.GetValueOrDefault(selected)+" · "+Loc.T("analyticsDetail.geographyNote");
         var continents = Continents.Order.ToArray();
         int columns = Math.Clamp(area.Width / Math.Max(150, Font.Height * 8), 1, Math.Max(1, continents.Length));
         int rowHeight = Font.Height + 9;
@@ -542,17 +551,20 @@ public sealed class AnalyticsForm : Form
             counts.TryGetValue(key, out var n);
             var fill = hc ? SystemColors.Window : n == 0 ? Theme.Background : Blend(Theme.Background, Theme.Accent, 0.18 + 0.70 * n / most);
             using var brush = new SolidBrush(fill);
+            bool active=string.Equals(key,selected,StringComparison.OrdinalIgnoreCase);
+            using var emphasis=new Pen(hc?SystemColors.Highlight:GalleryColorContrast.Readable(Theme.Accent,Theme.Background),2.5f);
             foreach (var outline in Continents.Outline(continent))
             {
                 var points = outline.Select(p => At(p.Lon,p.Lat)).ToArray();
                 if (points.Length < 3) continue;
                 g.FillPolygon(brush, points);
-                g.DrawPolygon(border, points);
+                g.DrawPolygon(active?emphasis:border, points);
             }
             int col = i % columns;
             if (Loc.IsRtl) col = columns - 1 - col;
             int width = Math.Max(1,(area.Width-16)/columns);
             var cell = new Rectangle(8+col*width,map.Bottom+8+i/columns*rowHeight,width,rowHeight);
+            if(active)g.DrawRectangle(emphasis,Rectangle.Inflate(cell,-1,-1));
             using var swatch = new SolidBrush(hc ? SystemColors.WindowText : fill);
             var sample = new Rectangle(cell.Left+2,cell.Top+3,12,Math.Max(8,rowHeight-8));
             g.FillRectangle(swatch,sample);g.DrawRectangle(border,sample);
