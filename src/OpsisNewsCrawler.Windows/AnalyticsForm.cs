@@ -121,6 +121,19 @@ public sealed class AnalyticsForm : Form
         canvas.AccessibleName = Loc.T("analyticsR5.results");
         canvas.MouseClick += (_, e) =>
         {
+            if(e.Button!=MouseButtons.Left)return;
+            if(drawing==View.Trend)
+            {
+                var index=TrendIndexAt(TrendPlot(),e.Location,trend.Count);
+                if(index>=0&&index<lines.Items.Count)
+                {
+                    lines.SelectedIndices.Clear();
+                    lines.Items[index].Selected=true;
+                    lines.Items[index].EnsureVisible();
+                    canvas.Invalidate();
+                }
+                return;
+            }
             if (drawing is not (View.Heatmap or View.Mosaic)) return;
             for (int i = 0; i < tiles.Count && i < lines.Items.Count; i++)
             {
@@ -192,6 +205,7 @@ public sealed class AnalyticsForm : Form
         var picture = drawn || view is View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
         var previousRiskKey=drawing==View.Risk&&lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var oldRisk)?oldRisk.Key:null;
         drawing = view;
+        canvas.AccessibleDescription="";
         canvas.Visible = picture; lines.Visible = true;
         riskChart.Visible=view==View.Risk;
         lines.Dock = picture ? DockStyle.Bottom : DockStyle.Fill;
@@ -589,13 +603,27 @@ public sealed class AnalyticsForm : Form
         }
     }
 
-    /// <summary>N14: headlines per time bucket as bars, with the count on each.</summary>
+    private Rectangle TrendPlot()
+    {
+        var area=canvas.ClientRectangle;
+        int top=Font.Height+12,bottom=Font.Height*2+10;
+        int left=Math.Max(45,Font.Height*3);
+        return new Rectangle(left,top,Math.Max(0,area.Width-left-15),Math.Max(0,area.Height-top-bottom));
+    }
+
+    internal static int TrendIndexAt(Rectangle plot,Point location,int count)
+    {
+        if(count<=0||plot.Width<40||plot.Height<25||!plot.Contains(location))return -1;
+        return Math.Min(count-1,(int)((long)(location.X-plot.Left)*count/plot.Width));
+    }
+
+    /// <summary>N14: headlines and distinct publishers per actual time bucket; synchronized evidence selection.</summary>
     private void PaintTrend(Graphics g)
     {
         if(trend.Count==0)return;
         var area=canvas.ClientRectangle;
         int top=Font.Height+12,bottom=Font.Height*2+10;
-        var plot=new Rectangle(45,top,area.Width-60,area.Height-top-bottom);
+        var plot=TrendPlot();
         if(plot.Width<40||plot.Height<25)return;
         int most=Math.Max(1,trend.Max(t=>Math.Max(t.Reports,t.Publishers)));
         var hc=SystemInformation.HighContrast;
@@ -612,6 +640,15 @@ public sealed class AnalyticsForm : Form
                 TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
         }
         float step=plot.Width/(float)trend.Count;
+        var selected=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        if(selected>=0&&selected<trend.Count)
+        {
+            var band=new RectangleF(plot.Left+selected*step,plot.Top,step,plot.Height);
+            using var shade=new SolidBrush(hc?SystemColors.Window:Blend(Theme.Surface,Theme.Accent,0.12));
+            using var outline=new Pen(hc?SystemColors.Highlight:GalleryColorContrast.Readable(Theme.Accent,Theme.Surface),1.5f);
+            g.FillRectangle(shade,band);
+            g.DrawRectangle(outline,band.X,band.Y,Math.Max(1,band.Width-1),band.Height);
+        }
         var nodes=new List<PointF>();
         int labelEvery=Math.Max(1,(int)Math.Ceiling((Font.Height*5)/step));
         for(int i=0;i<trend.Count;i++)
@@ -631,7 +668,12 @@ public sealed class AnalyticsForm : Form
         }
         if(nodes.Count>1)g.DrawLines(publisher,nodes.ToArray());
         foreach(var p in nodes)g.FillEllipse(dots,p.X-3,p.Y-3,6,6);
-        TextRenderer.DrawText(g,Loc.T("analyticsDetail.termCounts"),Font,new Rectangle(8,1,area.Width-16,top-2),Ink,
+        var heading=selected>=0&&selected<trend.Count
+            ?trend[selected].Start.ToLocalTime().ToString("dd/MM HH:mm")+" · "+
+                Loc.T("intelDetail.reports",trend[selected].Reports,trend[selected].Publishers,"")
+            :Loc.T("analyticsDetail.termCounts");
+        canvas.AccessibleDescription=heading;
+        TextRenderer.DrawText(g,heading,Font,new Rectangle(8,1,area.Width-16,top-2),Ink,
             TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
     }
 

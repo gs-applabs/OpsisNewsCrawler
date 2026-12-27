@@ -349,6 +349,19 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void TrendHitTestUsesExactBucketAndRejectsOutsidePlot()
+    {
+        var plot=new System.Drawing.Rectangle(50,20,101,80);
+        Assert.Equal(0,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(50,20),4));
+        Assert.Equal(1,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(76,50),4));
+        Assert.Equal(3,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(150,99),4));
+        Assert.Equal(-1,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(151,50),4));
+        Assert.Equal(-1,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(80,100),4));
+        Assert.Equal(-1,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(80,50),0));
+        Assert.Equal(-1,AnalyticsForm.TrendIndexAt(new System.Drawing.Rectangle(0,0,20,20),new System.Drawing.Point(5,5),4));
+    }
+
+    [Fact]
     public void RiskChartFiltersCalendarAndExposesSelectedDateEvidence() => OnSta(() =>
     {
         using var chart=new DrawdownChart();
