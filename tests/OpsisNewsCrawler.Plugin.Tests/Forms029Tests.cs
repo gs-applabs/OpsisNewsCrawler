@@ -349,6 +349,21 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void GeographyLegendSelectionUsesSameCellsInBothDirections()
+    {
+        var map=new System.Drawing.Rectangle(8,8,300,120);
+        var left=new System.Drawing.Point(9,137);
+        var right=new System.Drawing.Point(159,137);
+        Assert.Equal(0,AnalyticsForm.GeographyLegendIndexAt(map,2,20,3,false,left));
+        Assert.Equal(1,AnalyticsForm.GeographyLegendIndexAt(map,2,20,3,false,right));
+        Assert.Equal(1,AnalyticsForm.GeographyLegendIndexAt(map,2,20,3,true,left));
+        Assert.Equal(0,AnalyticsForm.GeographyLegendIndexAt(map,2,20,3,true,right));
+        Assert.Equal(-1,AnalyticsForm.GeographyLegendIndexAt(map,2,20,3,false,new System.Drawing.Point(159,157)));
+        Assert.Equal(-1,AnalyticsForm.GeographyLegendIndexAt(map,2,20,3,true,new System.Drawing.Point(9,157)));
+        Assert.Equal(-1,AnalyticsForm.GeographyLegendIndexAt(map,2,20,3,false,new System.Drawing.Point(9,127)));
+    }
+
+    [Fact]
     public void IndicatorHitTestUsesObservedMonthsAcrossGaps()
     {
         var rows=new[]{

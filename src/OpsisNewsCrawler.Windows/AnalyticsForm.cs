@@ -148,6 +148,25 @@ public sealed class AnalyticsForm : Form
                 }
                 return;
             }
+            if(drawing==View.Places)
+            {
+                var layout=GeographyLayout(canvas.ClientRectangle,Font.Height,Continents.Order.Count());
+                var index=GeographyLegendIndexAt(layout.Map,layout.Columns,layout.RowHeight,Continents.Order.Count(),Loc.IsRtl,e.Location);
+                if(index>=0)
+                {
+                    var key=Continents.Key(Continents.Order.ElementAt(index));
+                    var row=placeRows.Where(p=>string.Equals(p.Value,key,StringComparison.OrdinalIgnoreCase))
+                        .Select(p=>p.Key).DefaultIfEmpty(-1).Min();
+                    if(row>=0&&row<lines.Items.Count)
+                    {
+                        lines.SelectedIndices.Clear();
+                        lines.Items[row].Selected=true;
+                        lines.Items[row].EnsureVisible();
+                        canvas.Invalidate();
+                    }
+                }
+                return;
+            }
             if (drawing is not (View.Heatmap or View.Mosaic)) return;
             for (int i = 0; i < tiles.Count && i < lines.Items.Count; i++)
             {
@@ -532,6 +551,30 @@ public sealed class AnalyticsForm : Form
     private Color Ink => SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Text;
 
     /// <summary>N11/N12: the continent outlines the weather pages already use, shaded by the number of publications that name a country there.</summary>
+    internal static (Rectangle Map,int Columns,int RowHeight) GeographyLayout(Rectangle area,int fontHeight,int count)
+    {
+        int columns=Math.Clamp(area.Width/Math.Max(150,fontHeight*8),1,Math.Max(1,count));
+        int rowHeight=fontHeight+9;
+        int legendHeight=((count+columns-1)/columns)*rowHeight+8;
+        return (new Rectangle(8,8,Math.Max(0,area.Width-16),Math.Max(0,area.Height-legendHeight-16)),columns,rowHeight);
+    }
+
+    private static Rectangle GeographyLegendCell(Rectangle map,int columns,int rowHeight,int index,bool rtl)
+    {
+        int col=index%columns;
+        if(rtl)col=columns-1-col;
+        int width=Math.Max(1,map.Width/columns);
+        return new Rectangle(map.Left+col*width,map.Bottom+8+index/columns*rowHeight,width,rowHeight);
+    }
+
+    internal static int GeographyLegendIndexAt(Rectangle map,int columns,int rowHeight,int count,bool rtl,Point location)
+    {
+        if(map.Width<40||map.Height<30||columns<=0||rowHeight<=0)return -1;
+        for(int i=0;i<count;i++)
+            if(GeographyLegendCell(map,columns,rowHeight,i,rtl).Contains(location))return i;
+        return -1;
+    }
+
     private void PaintMap(Graphics g)
     {
         var area = canvas.ClientRectangle;
@@ -544,10 +587,7 @@ public sealed class AnalyticsForm : Form
         canvas.AccessibleDescription=selected is null?Loc.T("analyticsDetail.geographyNote"):
             Loc.T("continent."+selected)+" · "+counts.GetValueOrDefault(selected)+" · "+Loc.T("analyticsDetail.geographyNote");
         var continents = Continents.Order.ToArray();
-        int columns = Math.Clamp(area.Width / Math.Max(150, Font.Height * 8), 1, Math.Max(1, continents.Length));
-        int rowHeight = Font.Height + 9;
-        int legendHeight = ((continents.Length + columns - 1) / columns) * rowHeight + 8;
-        var map = new Rectangle(8, 8, area.Width - 16, area.Height - legendHeight - 16);
+        var (map,columns,rowHeight)=GeographyLayout(area,Font.Height,continents.Length);
         if (map.Width < 40 || map.Height < 30) return;
         var scale = Math.Min(map.Width / 360f, map.Height / 180f);
         var left = map.Left + (map.Width - 360 * scale) / 2;
@@ -573,10 +613,7 @@ public sealed class AnalyticsForm : Form
                 g.FillPolygon(brush, points);
                 g.DrawPolygon(active?emphasis:border, points);
             }
-            int col = i % columns;
-            if (Loc.IsRtl) col = columns - 1 - col;
-            int width = Math.Max(1,(area.Width-16)/columns);
-            var cell = new Rectangle(8+col*width,map.Bottom+8+i/columns*rowHeight,width,rowHeight);
+            var cell=GeographyLegendCell(map,columns,rowHeight,i,Loc.IsRtl);
             if(active)g.DrawRectangle(emphasis,Rectangle.Inflate(cell,-1,-1));
             using var swatch = new SolidBrush(hc ? SystemColors.WindowText : fill);
             var sample = new Rectangle(cell.Left+2,cell.Top+3,12,Math.Max(8,rowHeight-8));
