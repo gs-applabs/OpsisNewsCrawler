@@ -237,6 +237,12 @@ public sealed class AnalyticsForm : Form
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
         var picture = drawn || view is View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
         var previousRiskKey=drawing==View.Risk&&lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var oldRisk)?oldRisk.Key:null;
+        EconomicObservation? previousObservation=null;
+        if(drawing==View.Indicators&&view==View.Indicators&&lines.SelectedIndices.Count==1)
+        {
+            int index=indicatorChart.Count-1-lines.SelectedIndices[0];
+            if(index>=0&&index<indicatorChart.Count)previousObservation=indicatorChart[index];
+        }
         drawing = view;
         canvas.AccessibleDescription="";
         canvas.Visible = picture; lines.Visible = true;
@@ -380,6 +386,15 @@ public sealed class AnalyticsForm : Form
             UpdateRiskChart();
         }
         else riskChart.SetData("","",Array.Empty<DrawdownObservation>(),Array.Empty<EconomicEvent>());
+        if(view==View.Indicators&&previousObservation is not null)
+        {
+            int row=IndicatorEvidenceRow(indicatorChart,previousObservation.SeriesId,previousObservation.Month);
+            if(row>=0&&row<lines.Items.Count)
+            {
+                lines.Items[row].Selected=true;
+                lines.Items[row].EnsureVisible();
+            }
+        }
         canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) : Size.Empty;
         if (canvas.Visible) canvas.Invalidate();
         FitColumns();
@@ -789,6 +804,13 @@ public sealed class AnalyticsForm : Form
     }
 
     private static int MonthOffset(DateOnly first,DateOnly month)=>(month.Year-first.Year)*12+month.Month-first.Month;
+
+    internal static int IndicatorEvidenceRow(IReadOnlyList<EconomicObservation> rows,string seriesId,DateOnly month)
+    {
+        for(int i=0;i<rows.Count;i++)
+            if(rows[i].SeriesId==seriesId&&rows[i].Month==month)return rows.Count-1-i;
+        return -1;
+    }
 
     internal static int IndicatorIndexAt(Rectangle plot,Point location,IReadOnlyList<EconomicObservation> rows)
     {

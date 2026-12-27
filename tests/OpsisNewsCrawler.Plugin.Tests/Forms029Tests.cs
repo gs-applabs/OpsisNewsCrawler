@@ -453,12 +453,21 @@ public sealed class Forms029Tests
             view.GetType().GetProperty("SelectedIndex")!.SetValue(view,13);
             Application.DoEvents();
             Assert.True(((Control)Field("canvas")).Visible);
-            Assert.Equal(2,((ListView)Field("lines")).Items.Count);
+            var evidence=(ListView)Field("lines");
+            Assert.Equal(2,evidence.Items.Count);
+            evidence.Items[1].Selected=true;
+            form.Reload();Application.DoEvents();
+            Assert.Equal(1,Assert.Single(evidence.SelectedIndices.Cast<int>()));
+            typeof(AnalyticsForm).GetField("observations",flags)!.SetValue(form,rows.Append(
+                rows[0] with { Month=new DateOnly(2026,2,1) }).ToArray());
+            form.Reload();Application.DoEvents();
+            Assert.Equal(2,Assert.Single(evidence.SelectedIndices.Cast<int>()));
             var selector=Field("indicatorSeries");
             selector.GetType().GetProperty("SelectedIndex")!.SetValue(selector,2);
             Application.DoEvents();
             Assert.Equal(EconomicCalendar.EurostatInflationSeries,Assert.Single((IReadOnlyList<EconomicObservation>)Field("indicatorChart")).SeriesId);
             Assert.Single(((ListView)Field("lines")).Items.Cast<ListViewItem>());
+            Assert.Empty(evidence.SelectedIndices.Cast<int>());
             var chart=(Panel)Field("canvas");
             using var bitmap=new System.Drawing.Bitmap(Math.Max(1,chart.Width),Math.Max(1,chart.Height));
             chart.DrawToBitmap(bitmap,chart.ClientRectangle);
