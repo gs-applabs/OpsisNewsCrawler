@@ -873,9 +873,13 @@ public sealed class FrankfurterFxProvider : IQuoteProvider
 
     public QuoteSource Source => QuoteSource.Currency;
 
+    internal static bool ValidPair(string code) => code is { Length: 6 } &&
+        code.All(c => c is >= 'A' and <= 'Z') && code[..3] != code[3..];
+
     public async Task<IReadOnlyList<MarketQuote>> FetchAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
     {
-        var pairs = instruments.Where(i => i.Code.Length == 6).ToList();
+        ct.ThrowIfCancellationRequested();
+        var pairs = instruments.Where(i => i.Source == QuoteSource.Currency && ValidPair(i.Code)).ToList();
         if (pairs.Count == 0) return Array.Empty<MarketQuote>();
         var key = string.Join(",", pairs.Select(p => p.Code));
         if (key == lastKey && lastResult.Count > 0 && DateTimeOffset.UtcNow - lastFetch < TimeSpan.FromMinutes(30)) return lastResult;
@@ -886,35 +890,92 @@ public sealed class FrankfurterFxProvider : IQuoteProvider
             using var limit = QuoteHttp.Limit(ct, 15);
             var from = DateTime.UtcNow.AddDays(-8).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var json = await http.GetStringAsync($"https://api.frankfurter.dev/v1/{from}..?base=EUR&symbols={string.Join(",", codes)}", limit.Token).ConfigureAwait(false);
-            using var doc = JsonDocument.Parse(json);
-            var days = doc.RootElement.GetProperty("rates").EnumerateObject()
-                .Select(d => (Day: DateTime.Parse(d.Name, CultureInfo.InvariantCulture), Rates: d.Value.EnumerateObject().ToDictionary(r => r.Name, r => r.Value.GetDecimal())))
-                .OrderBy(d => d.Day).ToList();
-            if (days.Count == 0) return lastResult;
-
-            static decimal? Rate(Dictionary<string, decimal> r, string code) => code == "EUR" ? 1m : r.TryGetValue(code, out var v) ? v : null;
-            var results = new List<MarketQuote>();
-            foreach (var p in pairs)
-            {
-                var (b, q) = (p.Code[..3], p.Code[3..]);
-                decimal? Pair((DateTime Day, Dictionary<string, decimal> Rates) d) =>
-                    Rate(d.Rates, b) is > 0 and var rb && Rate(d.Rates, q) is { } rq ? rq / rb : null;
-                var now = Pair(days[^1]);
-                if (now is null) continue;
-                var before = days.Count > 1 ? Pair(days[^2]) : null;
-                decimal? change = before is > 0 ? Math.Round((now.Value - before.Value) / before.Value * 100, 2) : null;
-                results.Add(new MarketQuote(p.Symbol, p.NameEn, now.Value, change, new DateTimeOffset(days[^1].Day, TimeSpan.Zero), Delayed: true) { InstrumentKey = QuoteService.KeyOf(p) });
-            }
+            ct.ThrowIfCancellationRequested();
+            var results = ParseRates(json, pairs, DateTime.UtcNow.Date);
+            // Empty or malformed data is a provider failure, never a successful
+            // result from an earlier request with a different currency selection.
+            // QuoteService owns the retained-data display and failure status.
+            if (results.Count == 0) return Array.Empty<MarketQuote>();
             lastResult = results;
             lastKey = key;
             lastFetch = DateTimeOffset.UtcNow;
             return results;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException or KeyNotFoundException or InvalidOperationException or OverflowException)
         {
-            if (!ct.IsCancellationRequested) Log.Write($"Currency rates: {ex.GetType().Name}: {ex.Message}");
+            ct.ThrowIfCancellationRequested();
+            Log.Write($"Currency rates: {ex.GetType().Name}: {ex.Message}");
             return Array.Empty<MarketQuote>();
         }
+    }
+
+    internal static IReadOnlyList<MarketQuote> ParseRates(string json, IReadOnlyList<QuoteInstrument> instruments, DateTime through)
+    {
+        // A numeric table from a different base currency is not an EUR reference table.
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("base", out var basis) || basis.ValueKind != JsonValueKind.String || basis.GetString() != "EUR" ||
+            !root.TryGetProperty("rates", out var rates) || rates.ValueKind != JsonValueKind.Object)
+            return Array.Empty<MarketQuote>();
+        if (root.EnumerateObject().GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+            return Array.Empty<MarketQuote>();
+
+        var days = new SortedDictionary<DateTime, Dictionary<string, decimal>>();
+        var seen = new HashSet<DateTime>();
+        var conflicts = new HashSet<DateTime>();
+        foreach (var row in rates.EnumerateObject())
+        {
+            if (!DateTime.TryParseExact(row.Name, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ||
+                day > through.Date || row.Value.ValueKind != JsonValueKind.Object) continue;
+            if (!seen.Add(day)) { conflicts.Add(day); continue; }
+            var values = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool ambiguous = false;
+            foreach (var value in row.Value.EnumerateObject())
+            {
+                if (!names.Add(value.Name)) { ambiguous = true; break; }
+                if (value.Name == "EUR")
+                {
+                    if (value.Value.ValueKind != JsonValueKind.Number || !value.Value.TryGetDecimal(out var eur) || eur != 1m)
+                    { ambiguous = true; break; }
+                    continue;
+                }
+                if (value.Name.Length == 3 && value.Name.All(c => c is >= 'A' and <= 'Z') &&
+                    value.Value.ValueKind == JsonValueKind.Number && value.Value.TryGetDecimal(out var v) && v > 0)
+                    values[value.Name] = v;
+            }
+            if (!ambiguous) days[day] = values;
+        }
+        foreach (var conflict in conflicts) days.Remove(conflict);
+        if (days.Count == 0) return Array.Empty<MarketQuote>();
+
+        static decimal? Rate(Dictionary<string, decimal> r, string code) => code == "EUR" ? 1m : r.TryGetValue(code, out var v) ? v : null;
+        var results = new List<MarketQuote>();
+        // Do not mix dates to fabricate a cross rate. A missing currency in the
+        // latest admitted row is a failed instrument, not an earlier live result.
+        var latest = days.Last();
+        var prior = days.Count > 1 ? days.Reverse().Skip(1).First().Value : null;
+        foreach (var p in instruments.Where(i => i.Source == QuoteSource.Currency && ValidPair(i.Code)))
+        {
+            var (b, q) = (p.Code[..3], p.Code[3..]);
+            decimal? Pair(Dictionary<string, decimal> row)
+            {
+                if (Rate(row, b) is not > 0 || Rate(row, q) is not > 0) return null;
+                try { var value = Rate(row, q)!.Value / Rate(row, b)!.Value; return value > 0 ? value : null; }
+                catch (OverflowException) { return null; }
+            }
+            var price = Pair(latest.Value);
+            if (price is null) continue;
+            var before = prior is null ? null : Pair(prior);
+            decimal? change = null;
+            if (before is > 0)
+                try { change = Math.Round((price.Value - before.Value) / before.Value * 100, 2); }
+                catch (OverflowException) { }
+            results.Add(new MarketQuote(p.Symbol, p.NameEn, price.Value, change, new DateTimeOffset(latest.Key, TimeSpan.Zero), Delayed: true)
+            { InstrumentKey = QuoteService.KeyOf(p), ObservationProvider = "Frankfurter / ECB" });
+        }
+        return results;
     }
 }
 
