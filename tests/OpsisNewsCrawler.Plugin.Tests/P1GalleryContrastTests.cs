@@ -1,4 +1,5 @@
 using System.Drawing;
+using OpsisNewsCrawler.Core;
 using OpsisNewsCrawler.Windows;
 using Xunit;
 
@@ -77,6 +78,19 @@ public sealed class P1GalleryContrastTests
     [InlineData(192, 160, 40, 20, 320)]
     public void GalleryHeightGrowsForWrappedText(int dpi, int scale, int text, int padding, int expected)
         => Assert.Equal(expected, GalleryColorContrast.CardHeightForContent(dpi, scale, text, padding));
+
+    [Fact]
+    public void GalleryRefreshRetainsOnlyAnUnambiguousArticleAfterReordering()
+    {
+        var original = new NewsItem("Headline", "https://example.com/a", "Source", DateTimeOffset.UtcNow);
+        var other = original with { Url = "https://example.com/b" };
+        var publisher = original with { Source = "Other source" };
+        var updated = original with { Summary = "Updated article context" };
+        Assert.Equal(2, CrawlerWidgetPanel.FindRetainedGalleryItem(new[] { other, publisher, updated }, original));
+        Assert.Equal(-1, CrawlerWidgetPanel.FindRetainedGalleryItem(new[] { other, publisher }, original));
+        Assert.Equal(-1, CrawlerWidgetPanel.FindRetainedGalleryItem(new[] { original, updated }, original));
+        Assert.Equal(-1, CrawlerWidgetPanel.FindRetainedGalleryItem(new[] { original }, null));
+    }
 
     [Fact]
     public void GalleryIdentityIncludesScreenReaderTextAndDestination()

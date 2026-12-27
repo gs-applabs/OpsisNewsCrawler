@@ -294,6 +294,22 @@ public sealed class CrawlerWidgetPanel : UserControl
         ResizeGalleryCards();
     }
 
+    // Do not match by display text or row index: the feed can reorder while
+    // an article is being read, and different stories may share a headline.
+    internal static int FindRetainedGalleryItem(IReadOnlyList<NewsItem> current, NewsItem? previous)
+    {
+        if (previous is null) return -1;
+        int found = -1;
+        for (int i = 0; i < current.Count; i++)
+        {
+            var item = current[i];
+            if (item.Url != previous.Url || item.Title != previous.Title || item.Source != previous.Source) continue;
+            if (found >= 0) return -1; // ambiguous: never focus the wrong article
+            found = i;
+        }
+        return found;
+    }
+
     private void RefreshGallery(WidgetStudioProfile profile)
     {
         // Fixed-size, in-memory signatures avoid rebuilding 30 WinForms controls
@@ -310,6 +326,15 @@ public sealed class CrawlerWidgetPanel : UserControl
         var signature = cards.Select((text, i) => new GalleryCardIdentity(text, visible[i].Url,
             SafeAccessibilityText(visible[i].Title), SafeAccessibilityText(visible[i].Summary ?? ""))).ToArray();
         if (gallerySignature.SequenceEqual(signature) && gallery.Controls.Count == cards.Length) return;
+        // Capture the top visible card and focused article before disposing old controls.
+        // Control.Top is relative to the scrolled viewport, not the document.
+        var oldCards = gallery.Controls.Cast<Control>().ToArray();
+        var anchor = oldCards.FirstOrDefault(c => c.Bottom > gallery.Padding.Top && c.Top < gallery.ClientSize.Height);
+        var anchorIndex = FindRetainedGalleryItem(visible, anchor?.Tag as NewsItem);
+        int anchorTop = anchor?.Top ?? 0;
+        var oldScroll = new Point(-gallery.AutoScrollPosition.X, -gallery.AutoScrollPosition.Y);
+        var focusedIndex = FindRetainedGalleryItem(visible,
+            oldCards.FirstOrDefault(c => c.ContainsFocus)?.Tag as NewsItem);
         gallerySignature = signature;
         gallery.SuspendLayout();
         try
@@ -368,6 +393,18 @@ public sealed class CrawlerWidgetPanel : UserControl
             }
         }
         finally { gallery.ResumeLayout(true); }
+        // Restore only focus that belonged to a surviving actionable card.
+        // A refresh must never activate the widget from another window.
+        if (focusedIndex >= 0 && focusedIndex < gallery.Controls.Count &&
+            gallery.Controls[focusedIndex] is Button target && target.CanFocus)
+            target.Focus();
+        if (anchorIndex >= 0 && anchorIndex < gallery.Controls.Count)
+        {
+            int documentTop = gallery.Controls[anchorIndex].Top - gallery.AutoScrollPosition.Y;
+            gallery.AutoScrollPosition = new Point(oldScroll.X, Math.Max(0, documentTop - anchorTop));
+        }
+        else
+            gallery.AutoScrollPosition = oldScroll;
     }
 
     private int GalleryCardWidth() => GalleryColorContrast.CardWidth(
