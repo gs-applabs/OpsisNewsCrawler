@@ -2,6 +2,10 @@
 
 ## 0.33.0 — Unreleased / υπό ανάπτυξη
 
+- Reject conflicting BLS monthly observations rather than plotting an arbitrary value.
+
+<!-- R5-CONTINUITY {"id":"R5-CRAWLER-BLS-CONFLICT-ADMISSION-20261227","baseline":"80707e73a27fde6dfe9fd8532589939041db5b2a","requirements":["NEWS-03"],"existing":"BLS parser silently keeps first conflicting series/month observation; UI already retains prior observations on failure.","delta":"Collapse identical records, reject ambiguous same-month observations before replacing admitted data; add deterministic provider response regression.","design":"Reuse existing BLS client and localized failure path. No new sources, retries or timestamps.","tests":"New fixture authored not executed.","paths":["src/OpsisNewsCrawler.Core/EconomicCalendar.cs","tests/OpsisNewsCrawler.Core.Tests/Analytics030Tests.cs"],"preserve":["Stable OPSIS.UI","Plugin ABI","Public 0.31.0","Linux hold","Existing provider limits"],"limitations":"Actual provider availability remains pending."} -->
+
 - Retain previously admitted economic observations when a refresh returns no data.
 
 <!-- R5-CONTINUITY {"id":"R5-CRAWLER-EMPTY-INDICATOR-REFRESH-20261227","baseline":"fadf7e5821e412165f3ebb547ff3f4cea319ee1d","requirements":["NEWS-03"],"existing":"Indicator refresh replaces previous provider data and sets retrieval timestamp even if returned observations are empty.","delta":"Refuse empty refresh; retain old observations and original timestamp, show existing localized failure status.","design":"Reuse provider result and existing status; no retries or invented data.","tests":"Source review only; native acceptance pending.","paths":["src/OpsisNewsCrawler.Windows/AnalyticsForm.cs"],"preserve":["Stable OPSIS.UI","Plugin ABI","Provider refusal and quotas","No release or queue"],"limitations":"Live data and partial-provider refresh acceptance remain pending."} -->

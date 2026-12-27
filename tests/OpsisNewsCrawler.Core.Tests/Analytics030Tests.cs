@@ -213,6 +213,17 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public async Task BlsRejectsConflictingObservationsAndCollapsesExactDuplicates()
+    {
+        const string fixture="""{"status":"REQUEST_SUCCEEDED","Results":{"series":[{"seriesID":"CUUR0000SA0","data":[{"year":"2026","period":"M10","value":"320"},{"year":"2026","period":"M10","value":"320"}]},{"seriesID":"LNS14000000","data":[{"year":"2026","period":"M10","value":"4.2"}]}]}}""";
+        var rows=await EconomicCalendar.FetchBlsObservationsAsync(handler:new CalendarFixtureHandler(fixture));
+        Assert.Equal(2,rows.Count);
+        var index=fixture.LastIndexOf("320",StringComparison.Ordinal);
+        var conflicting=fixture[..index]+"321"+fixture[(index+3)..];
+        await Assert.ThrowsAsync<InvalidDataException>(()=>EconomicCalendar.FetchBlsObservationsAsync(handler:new CalendarFixtureHandler(conflicting)));
+    }
+
+    [Fact]
     public async Task EurostatObservationsValidateDimensionsAndSparseCells()
     {
         const string inflation = """{"id":["freq","unit","coicop18","geo","time"],"size":[1,1,1,1,3],"dimension":{"freq":{"category":{"index":{"M":0}}},"unit":{"category":{"index":{"RCH_A":0}}},"coicop18":{"category":{"index":{"TOTAL":0}}},"geo":{"category":{"index":{"EU27_2020":0}}},"time":{"category":{"index":{"2026-10":2,"2026-08":0,"2026-09":1}}}},"value":{"2":2.4,"0":-0.1},"status":{"2":"p"}}""";

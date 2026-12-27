@@ -130,7 +130,12 @@ public static partial class EconomicCalendar
                     var footnote = row.TryGetProperty("footnotes", out var notes) && notes.ValueKind == JsonValueKind.Array
                         ? string.Join("; ", notes.EnumerateArray().Take(8).Select(n => Read(n, "text")).Where(n => n.Length > 0)) : "";
                     if (footnote.Length > 300) footnote = footnote[..300];
-                    observations.TryAdd((id, month), new EconomicObservation(id, month, value, unit, footnote));
+                    var observation=new EconomicObservation(id,month,value,unit,footnote);
+                    if(observations.TryGetValue((id,month),out var prior))
+                    {
+                        if(prior!=observation)throw new InvalidDataException("BLS response contains conflicting observations.");
+                    }
+                    else observations.Add((id,month),observation);
                 }
             }
         }
