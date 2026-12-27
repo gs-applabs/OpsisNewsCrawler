@@ -161,6 +161,7 @@ public sealed partial class TickerHost : IDisposable
     /// Hosted plugins never announce their own updates. Set on the UI thread.</summary>
     public Func<UpdateInfo, bool>? UpdateNotificationPresenter { get; set; }
     private bool presentingUpdateNotification;
+    private CancellationToken? pendingUpdateAnnouncementRetry;
 
     /// <summary>Raised after an update setup was handed to its helper: the program must end now so the installer can replace its files.</summary>
     public event Action? ExitRequested;
@@ -198,7 +199,11 @@ public sealed partial class TickerHost : IDisposable
                         // Recheck session, version and consent at the actual UI
                         // presentation boundary; do not mark a queued message seen.
                         try { Window.BeginInvoke(new Action(() => PresentAutomaticUpdate(found, checkEpoch, token))); }
-                        catch (InvalidOperationException) when (!Window.IsHandleCreated || disposed) { }
+                        catch (InvalidOperationException) when (!Window.IsHandleCreated || disposed)
+                        {
+                            if (!disposed && !token.IsCancellationRequested)
+                                _ = RetryUpdateAnnounceLater(token);
+                        }
                     }
                     return;
                 }
@@ -262,12 +267,25 @@ public sealed partial class TickerHost : IDisposable
 
     private async Task RetryUpdateAnnounceLater(CancellationToken token)
     {
+        // At most one deferred retry for this update lifetime. Periodic
+        // checks and queued UI failures must not multiply delay tasks.
+        if (disposed || !started || !Config.CheckForUpdates || token.IsCancellationRequested ||
+            pendingUpdateAnnouncementRetry == token) return;
+        pendingUpdateAnnouncementRetry = token;
+        int epoch = startEpoch;
         try
         {
             await Task.Delay(TimeSpan.FromMinutes(15), token).ConfigureAwait(true);
-            if (!token.IsCancellationRequested) _ = AutoCheckForUpdatesAsync();
+            if (pendingUpdateAnnouncementRetry != token) return;
+            pendingUpdateAnnouncementRetry = null;
+            if (!disposed && started && epoch == startEpoch && !token.IsCancellationRequested &&
+                Config.CheckForUpdates && !HostedByOpsis)
+                _ = AutoCheckForUpdatesAsync();
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            if (pendingUpdateAnnouncementRetry == token) pendingUpdateAnnouncementRetry = null;
+        }
     }
 
     private async Task FirstUpdateCheckAsync(int epoch, CancellationToken token)
