@@ -2,6 +2,10 @@
 
 ## 0.33.0 — Unreleased / υπό ανάπτυξη
 
+- Retain previously admitted economic observations when a refresh returns no data.
+
+<!-- R5-CONTINUITY {"id":"R5-CRAWLER-EMPTY-INDICATOR-REFRESH-20261227","baseline":"fadf7e5821e412165f3ebb547ff3f4cea319ee1d","requirements":["NEWS-03"],"existing":"Indicator refresh replaces previous provider data and sets retrieval timestamp even if returned observations are empty.","delta":"Refuse empty refresh; retain old observations and original timestamp, show existing localized failure status.","design":"Reuse provider result and existing status; no retries or invented data.","tests":"Source review only; native acceptance pending.","paths":["src/OpsisNewsCrawler.Windows/AnalyticsForm.cs"],"preserve":["Stable OPSIS.UI","Plugin ABI","Provider refusal and quotas","No release or queue"],"limitations":"Live data and partial-provider refresh acceptance remain pending."} -->
+
 - Retain the selected economic observation across refreshes by series and actual month.
 
 <!-- R5-CONTINUITY {"id":"R5-CRAWLER-INDICATOR-SELECTION-CONTINUITY-20261227","baseline":"febbfd0c95a9d5e35093613336b1571103d32f4d","requirements":["NEWS-03","CORE-04"],"existing":"Indicator graph selects exact observations but Reload clears the selection; row indices change with new monthly data.","delta":"Retain selected series/month across reload and changed row position; do not transfer selection to another series or absent observation. Extend existing STA UI fixture.","design":"Reuse existing actual indicator observation identity and descending evidence rows, no new external source.","tests":"Extended existing native test, not executed.","paths":["src/OpsisNewsCrawler.Windows/AnalyticsForm.cs","tests/OpsisNewsCrawler.Plugin.Tests/Forms029Tests.cs"],"preserve":["Stable OPSIS.UI","Plugin ABI","Public 0.31.0","Linux hold","Existing serial queue"],"limitations":"Actual Windows rendering and live provider acceptance pending."} -->

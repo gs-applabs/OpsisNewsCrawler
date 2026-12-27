@@ -934,6 +934,13 @@ public sealed class AnalyticsForm : Form
             var result = eurostat ? await EconomicCalendar.FetchEurostatObservationsAsync(request.Token)
                 : await EconomicCalendar.FetchBlsObservationsAsync(request.Token);
             if (request.IsCancellationRequested || IsDisposed || Disposing || !Visible || views.SelectedIndex != (int)View.Indicators) return;
+            // An empty response cannot establish fresh observations. Keep the
+            // previously admitted evidence and its original retrieval timestamp.
+            if(!result.Any())
+            {
+                note.Text=Loc.T("analyticsDetail.fetchFailed");
+                return;
+            }
             observations = observations.Where(o => IsEurostatObservation(o) != eurostat).Concat(result)
                 .OrderBy(o => o.SeriesId, StringComparer.Ordinal).ThenByDescending(o => o.Month).ToArray();
             if (eurostat) eurostatFetchedAt = DateTimeOffset.Now;
