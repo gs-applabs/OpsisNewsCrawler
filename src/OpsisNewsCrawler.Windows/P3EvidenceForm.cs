@@ -13,6 +13,7 @@ public sealed class P3EvidenceForm : Form
         Name="story-evidence-reports",AccessibleName=Loc.T("storyR5.compare")
     };
     private readonly IReadOnlyList<NewsItem> reports;
+    private readonly ClaimEvidence evidence;
     private readonly TableLayoutPanel details=new() { Dock=DockStyle.Bottom,Height=150,ColumnCount=2,RowCount=1 };
     private readonly TextBox left=new() { Name="story-evidence-left",Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,
         ScrollBars=ScrollBars.Vertical,WordWrap=true,Margin=new Padding(8),BorderStyle=BorderStyle.FixedSingle };
@@ -28,7 +29,7 @@ public sealed class P3EvidenceForm : Form
         Func<string, IReadOnlyList<ArticleChange>>? observedChanges)
     {
         var review=FactCheckSupport.Review(cluster);
-        reports=review.Reports;
+        evidence=review;reports=review.Reports;
         Text=Loc.T("storyR5.compare")+" · "+Loc.T("app.name");
         StartPosition=FormStartPosition.CenterParent;
         Size=new Size(920,570); MinimumSize=new Size(630,380);
@@ -43,11 +44,45 @@ public sealed class P3EvidenceForm : Form
         reportList.Columns.Add(Loc.T("mood.col.headline"),480);
         reportList.Columns.Add(Loc.T("hazard.detail.time"),120);
         reportList.Columns.Add(Loc.T("storyR5.correction"),100);
-        foreach(var item in reports)
-            reportList.Items.Add(new ListViewItem(new[]{
+        var groups=new Dictionary<int,ListViewGroup>();
+        reportList.ShowGroups=true;
+        foreach(var node in review.Publishers)
+        {
+            var group=new ListViewGroup((node.Publisher.Length==0?"—":node.Publisher)+" · "+node.ReportIndices.Count);
+            reportList.Groups.Add(group);
+            foreach(int i in node.ReportIndices)groups.Add(i,group);
+        }
+        for(int i=0;i<reports.Count;i++)
+        {
+            var item=reports[i];
+            var row=new ListViewItem(new[]{
                 item.Source,item.Title,ReportTime(item),
                 FactCheckSupport.MentionsRetraction(item)?Loc.T("storyR5.review"):"—"
-            }));
+            }){Tag=i,Group=groups[i]};
+            reportList.Items.Add(row);
+        }
+        // A compact publisher distribution uses actual admitted counts and
+        // selects one corresponding report without changing split semantics.
+        var publisherPlot=new FlowLayoutPanel{Dock=DockStyle.Top,Height=Math.Max(62,Font.Height*4),
+            AutoScroll=true,WrapContents=false,Padding=new Padding(6),Name="story-evidence-publishers",
+            AccessibleName=Loc.T("mood.col.source")};
+        foreach(var node in review.Publishers)
+        {
+            var card=new Panel{Width=150,Height=Math.Max(45,Font.Height*3),Margin=new Padding(3),Tag=node.Publisher};
+            var label=new Label{Dock=DockStyle.Top,Height=Font.Height+7,AutoEllipsis=true,
+                Text=(node.Publisher.Length==0?"—":node.Publisher)+" · "+node.ReportIndices.Count,UseMnemonic=false};
+            var bar=new ProgressBar{Dock=DockStyle.Top,Height=8,Minimum=0,Maximum=Math.Max(1,reports.Count),
+                Value=node.ReportIndices.Count,AccessibleName=label.Text};
+            card.Controls.Add(bar);card.Controls.Add(label);
+            void SelectGroup()
+            {
+                if(node.ReportIndices.Count==0)return;
+                reportList.SelectedIndices.Clear();
+                var row=reportList.Items[node.ReportIndices[0]];row.Selected=true;row.EnsureVisible();reportList.Focus();
+            }
+            card.Click+=(_,_)=>SelectGroup();label.Click+=(_,_)=>SelectGroup();bar.Click+=(_,_)=>SelectGroup();
+            publisherPlot.Controls.Add(card);
+        }
         reportList.DoubleClick+=(_,_)=>Open();
         reportList.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){Open();e.Handled=true;}};
         details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
@@ -123,17 +158,20 @@ public sealed class P3EvidenceForm : Form
             }
             Controls.Add(actions);
         }
+        Controls.Add(publisherPlot);
         Controls.Add(header);
         BackColor=Theme.Background; ForeColor=Theme.Text;
         header.BackColor=Theme.Surface;header.ForeColor=Theme.Text;
         reportList.BackColor=Theme.Surface;reportList.ForeColor=Theme.Text;
         details.BackColor=Theme.Surface;details.ForeColor=Theme.Text;
+        publisherPlot.BackColor=Theme.Surface;publisherPlot.ForeColor=Theme.Text;
         left.ForeColor=right.ForeColor=Theme.Text;
         left.BackColor=right.BackColor=Theme.Surface;
         if(SystemInformation.HighContrast)
         {
             BackColor=header.BackColor=reportList.BackColor=details.BackColor=left.BackColor=right.BackColor=SystemColors.Window;
             ForeColor=header.ForeColor=reportList.ForeColor=details.ForeColor=left.ForeColor=right.ForeColor=SystemColors.WindowText;
+            publisherPlot.BackColor=SystemColors.Window;publisherPlot.ForeColor=SystemColors.WindowText;
         }
     }
 
@@ -146,8 +184,8 @@ public sealed class P3EvidenceForm : Form
         {
             right.Visible=false;
             details.SetColumnSpan(left,chosen.Count>1?1:2);
-            left.Text=chosen.Count>0?Describe(reports[chosen[0]]):Loc.T("storyR5.selectReports");
-            right.Text=chosen.Count>1?Describe(reports[chosen[1]]):"";
+            left.Text=chosen.Count>0?Describe(chosen[0]):Loc.T("storyR5.selectReports");
+            right.Text=chosen.Count>1?Describe(chosen[1]):"";
             left.SelectionStart=right.SelectionStart=0;
             right.Visible=chosen.Count>1;
         }
@@ -157,12 +195,17 @@ public sealed class P3EvidenceForm : Form
     private static string ReportTime(NewsItem item) =>
         item.PublishedAt==DateTimeOffset.MinValue?"—":item.PublishedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
 
-    private static string Describe(NewsItem item)
+    private string Describe(int index)
     {
+        var item=reports[index];
+        var hints=evidence.OriginHints.Where(h=>h.ReportIndices.Contains(index)).Select(h=>
+            (h.Agency is {} agency?Loc.T("intelDetail.origin",agency):Loc.T("intelDetail.same"))+
+            " · "+h.ReportIndices.Count).ToArray();
+        var origin=hints.Length==0?"":"\n\n"+string.Join("\n",hints);
         var text=item.Summary??"";
         if(text.Length>700)text=text[..700]+"…";
         return item.Source+" · "+ReportTime(item)+"\n"+item.Title+"\n\n"+
-            (string.IsNullOrWhiteSpace(text)?(Loc.T("storyR5.noSummary")):text);
+            (string.IsNullOrWhiteSpace(text)?(Loc.T("storyR5.noSummary")):text)+origin;
     }
 
     private void Open()

@@ -31,6 +31,18 @@ public sealed class P3ServicesTests
         var review=FactCheckSupport.Review(new StoryCluster("a","Example",Now,new[]{record},1));
         Assert.Single(review.Links);Assert.Contains("not independent verification",review.Caution);
     }
+    [Fact]public void EvidencePublisherNodesUseOnlyAdmittedUniqueReports()
+    {
+        var a=new NewsItem("Synthetic Reuters report A","https://bbc.com/a","A",Now);
+        var b=new NewsItem("Synthetic Reuters report B","https://bbc.co.uk/b","B",Now);
+        var c=new NewsItem("Synthetic Reuters report C","https://example.org/c","C",Now);
+        var unsafeRow=new NewsItem("Synthetic Reuters local","http://127.0.0.1/a","Local",Now);
+        var review=FactCheckSupport.Review(new StoryCluster("a","Synthetic",Now,new[]{a,b,c,a,unsafeRow},4));
+        Assert.Equal(3,review.Reports.Count);
+        Assert.Equal(2,review.PublisherGroups);
+        Assert.Equal(new[]{0,1},review.Publishers.Single(p=>p.Publisher=="bbc").ReportIndices);
+        Assert.Equal(new[]{0,1,2},Assert.Single(review.OriginHints).ReportIndices);
+    }
     [Fact]public void FinancePolicyKeeps15MinuteMinimumAndHonorsBlocks()
     {
         Assert.False(FinanceSourcePolicy.MayPoll(true,false,Now,Now.AddMinutes(-12)));

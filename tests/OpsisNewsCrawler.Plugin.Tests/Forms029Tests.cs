@@ -76,6 +76,9 @@ public sealed class Forms029Tests
             var button=Assert.Single(form.Controls.Find("story-evidence-split",true));
             Assert.True(form.RightToLeftLayout);
             Assert.True(list.RightToLeftLayout);
+            Assert.Equal(2,list.Groups.Count);
+            var distribution=Assert.IsType<FlowLayoutPanel>(Assert.Single(form.Controls.Find("story-evidence-publishers",true)));
+            Assert.Equal(2,distribution.Controls.Count);
             Assert.Equal(Loc.T("storyR5.split"),button.Text);
             Assert.False(button.Enabled);
             list.Items[0].Selected=true;Application.DoEvents();

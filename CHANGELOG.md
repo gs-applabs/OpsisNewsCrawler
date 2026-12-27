@@ -2,6 +2,10 @@
 
 ## 0.33.0 — Unreleased / υπό ανάπτυξη
 
+- Story dossier: publisher distribution, grouped reports and exact admitted origin hints per selected report.
+
+<!-- R5-CONTINUITY {"id":"R5-NEWS-01-PUBLISHER-EVIDENCE-VISUALIZATION-20261227","baseline":"57c8ecba24ed13181156a360145f015731f9ceec","requirements":["NEWS-01","R45-NEWS-01"],"existing":"Cross-source dossier, corrections, story grouping, timeline and origin hints exist; evidence review lacks publisher distribution and per-report shared origin display.","delta":"Typed publisher groups and source-origin hints over admitted unique reports; actual group counts and native progress bars, selectable linked evidence, per-report origin hints, deterministic core and RTL UI tests.","limitations":"No claim of independent verification; lawful live feed acceptance still pending; no release or new queue."} -->
+
 - Story timeline now plots actual publication-time spacing and synchronizes evidence selection, including coincident reports and RTL.
 
 - Reject conflicting BLS monthly observations rather than plotting an arbitrary value.
