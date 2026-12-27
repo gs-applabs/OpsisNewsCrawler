@@ -671,24 +671,53 @@ public sealed class Analytics030Tests
         var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
+            // Reload prunes using the actual UTC clock; a fixed historical date expires as CI ages.
+            var now = DateTimeOffset.UtcNow;
             var archive = new NewsArchive(path);
-            var story = new NewsItem("Original headline about the port", "https://n.example/port", "N", Now.AddHours(-2), "first text");
-            archive.Observe(new[] { story, new NewsItem("local", "http://192.168.1.1/x", "L", Now) }, Now);
+            var story = new NewsItem("Original headline about the port", "https://n.example/port", "N", now.AddHours(-2), "first text");
+            archive.Observe(new[] { story, new NewsItem("local", "http://192.168.1.1/x", "L", now) }, now);
             Assert.Equal(1, archive.Count);                                         // a local address is never kept
             Assert.True(File.Exists(path));
-            archive.Observe(new[] { story with { Title = "Corrected headline about the port" } }, Now.AddMinutes(1));
+            archive.Observe(new[] { story with { Title = "Corrected headline about the port" } }, now.AddMinutes(1));
             var change = Assert.Single(archive.Changes);
             Assert.Equal("Original headline about the port", change.OldTitle);
             Assert.Single(archive.Search(new NewsQuery("corrected port")));
-            archive.Flush(Now.AddMinutes(2));
+            archive.Flush(now.AddMinutes(2));
             Assert.Equal(1, new NewsArchive(path).Count);                           // survives a restart
-            archive.Observe(Array.Empty<NewsItem>(), Now.AddDays(NewsArchive.RetentionDays + 1));
+            archive.Observe(Array.Empty<NewsItem>(), now.AddDays(NewsArchive.RetentionDays + 1));
             Assert.Equal(0, archive.Count);                                          // retention
             archive.Clear();
             Assert.False(File.Exists(path));
         }
         finally { if (File.Exists(path)) File.Delete(path); }
     }
+
+    [Fact]
+    public void ArchiveReloadPrunesExpiredStoriesAndChangesButKeepsRecentOnes()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var expired = now.AddDays(-NewsArchive.RetentionDays - 1);
+            var recent = now.AddDays(-NewsArchive.RetentionDays + 1);
+            var old = new ArchivedStory("expired headline", "https://n.example/expired", "N", expired, null, expired);
+            var current = new ArchivedStory("recent headline", "https://n.example/recent", "N", recent, null, recent);
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Stories = new[] { old, current },
+                Changes = new[] { new ArticleChange(old.Url, "old", "expired", false, expired),
+                    new ArticleChange(current.Url, "old", "recent", false, recent) }
+            }));
+            var archive = new NewsArchive(path);
+            Assert.Equal(1, archive.Count);
+            Assert.Equal(current.Url, Assert.Single(archive.Search(new NewsQuery("recent"))).Url);
+            Assert.Empty(archive.Search(new NewsQuery("expired")));
+            Assert.Equal(current.Url, Assert.Single(archive.Changes).Url);
+        }
+        finally { File.Delete(path); }
+    }
+
 }
 
 public sealed class GeoHomeCountryTests

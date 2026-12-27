@@ -1,4 +1,4 @@
-# Read-only compatibility preflight for the Spectrum 3.6.0.3800 / UI 0.7.0 candidate, or explicit legacy 2.8.x / UI 0.6.1.
+# Read-only compatibility preflight for the Spectrum 3.6.0.3800 / UI 0.7.0 stable, or explicit legacy 2.8.x / UI 0.6.1.
 # Usage: pwsh ./tools/verify-opsis-host-p0.ps1 -HostFolder 'C:\Program Files\Opsis' -PluginFolder 'C:\...\Opsis - Desktop Customization'
 [CmdletBinding()]
 param(
@@ -21,7 +21,7 @@ if (!(Test-Path -LiteralPath $hostExe -PathType Leaf)) { throw "Missing Opsis ho
 $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $hostExe).Path).ProductVersion
 $fileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $hostExe).Path).FileVersion
 $expectedUi = if ($Legacy28) { '0.6.1.0' } else { '0.7.0.0' }
-$expectedUiHash = if ($Legacy28) { '73348D684F16F508402CD488F56E71F5779A9E33E325A2518B7924D647231095' } else { '84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737' }
+$expectedUiHash = if ($Legacy28) { '73348D684F16F508402CD488F56E71F5779A9E33E325A2518B7924D647231095' } else { '1A0ABF38AD63C0A3F3BF21AD08EF781CAD621320C6D2E2669082027EE36A86F9' }
 if ($Legacy28) {
   if (!$version -or !$version.StartsWith('2.8.')) { throw "Expected Opsis 2.8.x; found $version" }
 } elseif ($fileVersion -ne '3.6.0.3800') { throw "Expected Spectrum 3.6.0.3800; found $fileVersion" }
@@ -51,7 +51,7 @@ if ((Sha $hostUi) -ne (Sha $pluginUi)) {
 }
 $uiFileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $hostUi).Path).FileVersion
 if ($uiFileVersion -ne $expectedUi -or (Sha $hostUi) -ne $expectedUiHash) {
-  throw "Wrong exact Opsis.UI candidate: $uiFileVersion / $(Sha $hostUi)"
+  throw "Wrong exact Opsis.UI binary: $uiFileVersion / $(Sha $hostUi)"
 }
 if ($ChronikologioFolder) {
   $chronContract = Join-Path $ChronikologioFolder 'OpsisNewsCrawler.Plugin.Abstractions.dll'
