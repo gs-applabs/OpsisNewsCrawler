@@ -251,6 +251,8 @@ public sealed partial class SettingsPanel : UserControl
 
         host.CustomBoundsChanged += OnCustomBoundsChanged;
         host.ReadLater.Changed += OnReadLaterChanged;
+        host.BeforeEntityTopicSave += FlushPendingChanges;
+        host.EntityTopicSaved += RefreshExternalTopics;
         host.BarsEnabledChanged += OnBarsEnabledChanged;
         host.MiniWeatherBoundsChanged += OnMiniBoundsChanged;
         Theme.Changed += OnThemeChanged;
@@ -315,6 +317,8 @@ public sealed partial class SettingsPanel : UserControl
             OpsisNewsCrawler.Plugin.Abstractions.PluginFeeds.Changed -= OnPluginFeedsChanged;
             host.CustomBoundsChanged -= OnCustomBoundsChanged;
             host.ReadLater.Changed -= OnReadLaterChanged;
+            host.BeforeEntityTopicSave -= FlushPendingChanges;
+            host.EntityTopicSaved -= RefreshExternalTopics;
             host.BarsEnabledChanged -= OnBarsEnabledChanged;
             host.MiniWeatherBoundsChanged -= OnMiniBoundsChanged;
             Theme.Changed -= OnThemeChanged;

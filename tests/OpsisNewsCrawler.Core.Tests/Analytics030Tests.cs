@@ -27,6 +27,24 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void SelectedEntityUsesExistingTopicCatalogWithoutAutomaticAlerts()
+    {
+        var existing=new List<TopicWatch>{new(){Id="keep-id",Name="Athens",Terms=new(){"Αθήνα"},Enabled=false}};
+        Assert.Equal(TopicWatch.EntityAddResult.AlreadyCovered,TopicWatch.PrepareEntityWatch(existing,"ΑΘΗΝΑ",out var duplicate));
+        Assert.Null(duplicate);
+        Assert.Equal(TopicWatch.EntityAddResult.Added,TopicWatch.PrepareEntityWatch(existing,"European Commission",out var updated));
+        Assert.Single(existing);Assert.NotNull(updated);
+        Assert.Equal(2,updated!.Count);Assert.Equal("keep-id",updated[0].Id);Assert.False(updated[0].Enabled);
+        Assert.NotSame(existing[0],updated[0]);
+        Assert.True(updated[1].Enabled);Assert.False(updated[1].Notify);Assert.NotEmpty(updated[1].Id);
+        Assert.Equal("European Commission",Assert.Single(updated[1].Terms));
+        var full=Enumerable.Range(0,50).Select(i=>new TopicWatch{Name="topic"+i}).ToList();
+        Assert.Equal(TopicWatch.EntityAddResult.LimitReached,TopicWatch.PrepareEntityWatch(full,"new topic",out var excess));
+        Assert.Null(excess);
+        Assert.Equal(TopicWatch.EntityAddResult.InvalidName,TopicWatch.PrepareEntityWatch(existing,"ab",out _));
+    }
+
+    [Fact]
     public void IndicatorSeriesKeepsUnitsAndGapsWithoutMixingProviders()
     {
         var id = EconomicCalendar.BlsCpiSeries;

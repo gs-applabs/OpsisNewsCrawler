@@ -20,6 +20,7 @@ public sealed class AnalyticsForm : Form
     private readonly FlatComboBox category = new() { Width = 190 };
     private readonly FlatComboBox calendarPeriod = new() { Width = 200 };
     private readonly FlatButton loadIndicators = new();
+    private readonly FlatButton addEntityTopic = new(){Name="analytics-add-entity-topic",Enabled=false};
     private readonly FlatButton loadEurostatIndicators = new();
     private readonly FlatComboBox indicatorSeries = new() { Width = 250 };
     private static readonly string[] IndicatorIds = { EconomicCalendar.BlsCpiSeries, EconomicCalendar.BlsUnemploymentSeries,
@@ -100,7 +101,10 @@ public sealed class AnalyticsForm : Form
         archive.Checked = host.Config.ArchiveNews;
         archive.CheckedChanged += (_, _) => SetArchive(archive.Checked);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 112, Padding = new Padding(10, 8, 8, 0), WrapContents = true, AutoScroll = true };
-        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators, indicatorSeries });
+        addEntityTopic.Text=Loc.T("settingsR5.addTopic");
+        addEntityTopic.AccessibleName=addEntityTopic.Text;
+        addEntityTopic.Click+=(_,_)=>SaveSelectedEntity();
+        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators, indicatorSeries,addEntityTopic });
         lines.Columns.Add(Loc.T("analyticsR5.item"), 520);
         lines.Columns.Add(Loc.T("analyticsR5.figures"), 460);
         lines.ClientSizeChanged += (_, _) => FitColumns();
@@ -181,7 +185,8 @@ public sealed class AnalyticsForm : Form
             }
         };
         canvas.Controls.Add(riskChart);
-        lines.SelectedIndexChanged += (_, _) => { if(drawing==View.Risk&&!rebuildingRisk)UpdateRiskChart(); canvas.Invalidate(); };
+        lines.SelectedIndexChanged += (_, _) => { if(drawing==View.Risk&&!rebuildingRisk)UpdateRiskChart();
+            addEntityTopic.Enabled=drawing==View.Entities&&lines.SelectedIndices.Count==1;canvas.Invalidate(); };
         host.QuotesUpdated += RefreshMarketPresentation;
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
         Theme.Changed += ApplyLook;
@@ -230,6 +235,8 @@ public sealed class AnalyticsForm : Form
         if (IsDisposed) return;
         var view = (View)Math.Max(0, views.SelectedIndex);
         box.Visible = view is View.Trend or View.Search or View.NearMoves;
+        addEntityTopic.Visible=view==View.Entities;
+        addEntityTopic.Enabled=false;
         benchmark.Visible = view == View.Risk;
         category.Visible = calendarPeriod.Visible = view == View.Calendar;
         archive.Visible = view is View.Search or View.Changes;
@@ -973,6 +980,23 @@ public sealed class AnalyticsForm : Form
     {
         if (disposing) { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; host.QuotesUpdated -= RefreshMarketPresentation; }
         base.Dispose(disposing);
+    }
+
+    private void SaveSelectedEntity()
+    {
+        if(drawing!=View.Entities||lines.SelectedIndices.Count!=1)return;
+        var name=lines.Items[lines.SelectedIndices[0]].Text;
+        if(MessageBox.Show(this,name+"\n\n"+Loc.T("settingsR5.topicNote"),Loc.T("settingsR5.addTopic"),
+            MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        var outcome=host.AddEntityTopic(name);
+        note.Text=Loc.T(outcome switch
+        {
+            TopicWatch.EntityAddResult.Added=>"settingsR5.topicAdded",
+            TopicWatch.EntityAddResult.AlreadyCovered=>"msg.alreadySaved",
+            TopicWatch.EntityAddResult.InvalidName=>"settingsR5.nameLimit",
+            TopicWatch.EntityAddResult.LimitReached=>"settingsR5.topicLimit",
+            _=>"analyticsR5.savedFailed"
+        });
     }
 
     private void OpenSelected()

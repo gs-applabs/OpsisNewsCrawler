@@ -22,6 +22,25 @@ public sealed class TopicWatch
         Terms = (Terms ?? new()).ToList()
     };
 
+    public enum EntityAddResult { Added, AlreadyCovered, InvalidName, LimitReached, SaveFailed }
+    /// <summary>Prepare a local watch for the selected textual entity using the existing topic catalog.
+    /// No new alert opt-in, no mutation of the caller's catalog and no second entity store.</summary>
+    public static EntityAddResult PrepareEntityWatch(IReadOnlyList<TopicWatch> current,string name,out List<TopicWatch>? updated)
+    {
+        updated=null;
+        name=(name??"").Trim();
+        if(name.Length is <3 or >80)return EntityAddResult.InvalidName;
+        var key=Breaking.Normalize(name);
+        if(current.Any(t=>string.Equals(Breaking.Normalize((t.Name??"").Trim()),key,StringComparison.Ordinal)||
+            (t.Terms??new()).Any(term=>string.Equals(Breaking.Normalize((term??"").Trim()),key,StringComparison.Ordinal))))
+            return EntityAddResult.AlreadyCovered;
+        if(current.Count>=50)return EntityAddResult.LimitReached;
+        updated=current.Select(t=>t.Clone()).ToList();
+        updated.Add(new TopicWatch{Name=name,Terms=new(){name},Enabled=true,Notify=false});
+        EnsureStableIds(updated);
+        return EntityAddResult.Added;
+    }
+
     /// <summary>Gives every topic a unique short id; keeps the ones that are already valid and unique.</summary>
     public static void EnsureStableIds(IList<TopicWatch> topics)
     {

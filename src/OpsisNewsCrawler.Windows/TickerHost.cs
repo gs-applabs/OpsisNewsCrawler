@@ -420,6 +420,23 @@ public sealed partial class TickerHost : IDisposable
     /// <summary>N39: the opt-in local headline archive, created only when something asks for it.</summary>
     public NewsArchive Archive => newsArchive ??= new NewsArchive();
 
+    // Settings owns the editable catalog; flush an existing draft before an
+    // external analytics action and refresh it only after a successful save.
+    internal event Action? BeforeEntityTopicSave;
+    internal event Action? EntityTopicSaved;
+
+    internal TopicWatch.EntityAddResult AddEntityTopic(string name)
+    {
+        BeforeEntityTopicSave?.Invoke();
+        var previous=Config.TopicWatches;
+        var outcome=TopicWatch.PrepareEntityWatch(previous,name,out var next);
+        if(outcome!=TopicWatch.EntityAddResult.Added||next is null)return outcome;
+        Config.TopicWatches=next;
+        if(!TrySaveConfig()){Config.TopicWatches=previous;return TopicWatch.EntityAddResult.SaveFailed;}
+        EntityTopicSaved?.Invoke();
+        return outcome;
+    }
+
     public void ShowAnalytics()
     {
         if (disposed) return;

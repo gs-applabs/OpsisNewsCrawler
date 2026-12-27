@@ -104,6 +104,22 @@ public sealed partial class SettingsPanel
         return page;
     }
 
+    private void RefreshExternalTopics()
+    {
+        if(IsDisposed||Disposing)return;
+        var selected=topicList is not null&&topicList.SelectedIndex>=0&&topicList.SelectedIndex<workTopics.Count
+            ?workTopics[topicList.SelectedIndex].Id:null;
+        var wasLoading=loading;loading=true;
+        try
+        {
+            workTopics=host.Config.TopicWatches.Select(t=>t.Clone()).ToList();
+            RebuildTopics();
+            if(topicList is not null&&!topicList.IsDisposed)
+                topicList.SelectedIndex=workTopics.FindIndex(t=>t.Id==selected);
+        }
+        finally{loading=wasLoading;}
+    }
+
     private void RebuildTopics()
     {
         if(topicList is null || topicList.IsDisposed)return;

@@ -199,6 +199,7 @@ public sealed class P2InsightsForm : Form
         lines.DoubleClick+=(_,_)=>OpenSelected();
         lines.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){OpenSelected();e.Handled=true;}};
         Theme.Changed+=ApplyLook;
+        host.EntityTopicSaved+=Reload;
         Shown+=(_,_)=>{ApplyLook();Reload();FitColumns();};
     }
 
@@ -1095,7 +1096,7 @@ public sealed class P2InsightsForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if(disposing){calendarDownload?.Cancel();calendarTimer?.Stop();calendarTimer?.Dispose();calendarTimer=null;Theme.Changed-=ApplyLook;}
+        if(disposing){calendarDownload?.Cancel();calendarTimer?.Stop();calendarTimer?.Dispose();calendarTimer=null;Theme.Changed-=ApplyLook;host.EntityTopicSaved-=Reload;}
         base.Dispose(disposing);
     }
 }
