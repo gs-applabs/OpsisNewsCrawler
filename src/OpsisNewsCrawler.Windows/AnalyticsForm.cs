@@ -562,18 +562,42 @@ public sealed class AnalyticsForm : Form
         }
     }
 
-    /// <summary>N13: names on a circle, a line for every pair that shares headlines (wider = more).</summary>
+    internal static string[] RelationNames(IReadOnlyList<EntityLink> links,int capacity,int selectedIndex)
+    {
+        if(capacity<=0)return Array.Empty<string>();
+        var ranked=links.SelectMany(r=>new[]{r.A,r.B}).GroupBy(n=>n,StringComparer.Ordinal)
+            .OrderByDescending(group=>links.Where(r=>r.A==group.Key||r.B==group.Key).Sum(r=>r.Reports))
+            .ThenBy(group=>group.Key,StringComparer.CurrentCulture).Select(group=>group.Key);
+        var selected=selectedIndex>=0&&selectedIndex<links.Count
+            ?new[]{links[selectedIndex].A,links[selectedIndex].B}:Array.Empty<string>();
+        return selected.Concat(ranked).Distinct(StringComparer.Ordinal).Take(capacity).ToArray();
+    }
+
+    /// <summary>N13: co-occurrence graph of names from observed headlines; selection follows the evidence list.</summary>
     private void PaintGraph(Graphics g)
     {
         var area=Rectangle.Inflate(canvas.ClientRectangle,-10,-10);
         if(area.Width<160||area.Height<45)return;
+        int selectedIndex=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        EntityLink? selected=selectedIndex>=0&&selectedIndex<relations.Count?relations[selectedIndex]:null;
+        if(selected is not null)
+        {
+            var heading=$"{selected.A} ↔ {selected.B} · "+Loc.T("analyticsDetail.shared",selected.Reports);
+            canvas.AccessibleDescription=heading;
+            TextRenderer.DrawText(g,heading,Font,new Rectangle(area.X,area.Y,area.Width,Font.Height+4),Ink,
+                TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            int header=Font.Height+8;
+            area=new Rectangle(area.X,area.Y+header,area.Width,Math.Max(0,area.Height-header));
+        }
+        else canvas.AccessibleDescription="";
+        if(area.Height<30)return;
         int rowHeight=Math.Max(Font.Height+9,26*DeviceDpi/96);
         int perSide=Math.Clamp(area.Height/rowHeight,1,7);
-        var names=relations.SelectMany(r=>new[]{r.A,r.B}).GroupBy(n=>n,StringComparer.Ordinal)
-            .OrderByDescending(group=>relations.Where(r=>r.A==group.Key||r.B==group.Key).Sum(r=>r.Reports))
-            .ThenBy(group=>group.Key,StringComparer.CurrentCulture).Select(group=>group.Key).Take(perSide*2).ToArray();
+        var names=RelationNames(relations,perSide*2,selectedIndex);
         if(names.Length==0)return;
         int leftCount=(names.Length+1)/2;
+        if(selected is not null&&names.Length>1&&names[0]==selected.A&&names[1]==selected.B)
+            (names[1],names[leftCount])=(names[leftCount],names[1]);
         int labelWidth=Math.Min(area.Width/3,Math.Max(90,180*DeviceDpi/96));
         var at=new Dictionary<string,(Rectangle Label,Point Anchor)>(StringComparer.Ordinal);
         for(int i=0;i<names.Length;i++)
@@ -586,10 +610,13 @@ public sealed class AnalyticsForm : Form
             at[names[i]]=(bounds,new Point(left?bounds.Right:bounds.Left,bounds.Top+bounds.Height/2));
         }
         var hc=SystemInformation.HighContrast;
-        foreach(var link in relations.OrderBy(r=>r.Reports))
+        foreach(var link in relations.OrderBy(r=>ReferenceEquals(r,selected)?1:0).ThenBy(r=>r.Reports))
         {
             if(!at.TryGetValue(link.A,out var a)||!at.TryGetValue(link.B,out var b))continue;
-            using var pen=new Pen(hc?SystemColors.WindowText:Color.FromArgb(145,Theme.Accent),Math.Min(6,1+link.Reports/2f));
+            bool active=ReferenceEquals(link,selected);
+            var color=hc?(active?SystemColors.Highlight:SystemColors.WindowText):
+                active?GalleryColorContrast.Readable(Theme.Accent,Theme.Surface):Color.FromArgb(selected is null?145:75,Theme.Accent);
+            using var pen=new Pen(color,Math.Min(7,(active?3:1)+link.Reports/2f));
             var mid=area.Left+area.Width/2;
             g.DrawBezier(pen,a.Anchor,new Point(mid,a.Anchor.Y),new Point(mid,b.Anchor.Y),b.Anchor);
         }
@@ -597,7 +624,10 @@ public sealed class AnalyticsForm : Form
         using var border=new Pen(hc?SystemColors.WindowText:Theme.Border);
         foreach(var (name,node) in at)
         {
-            g.FillRectangle(fill,node.Label);g.DrawRectangle(border,node.Label);
+            bool active=selected is not null&&(name==selected.A||name==selected.B);
+            g.FillRectangle(fill,node.Label);
+            using var activeBorder=new Pen(hc?SystemColors.Highlight:GalleryColorContrast.Readable(Theme.Accent,Theme.Surface),2);
+            g.DrawRectangle(active?activeBorder:border,node.Label);
             TextRenderer.DrawText(g,name,Font,Rectangle.Inflate(node.Label,-5,-2),Ink,
                 TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         }

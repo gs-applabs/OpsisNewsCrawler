@@ -349,6 +349,18 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void RelationGraphAlwaysKeepsBothSelectedNamesWithinCapacity()
+    {
+        var links=new[]{new EntityLink("High A","High B",100,Array.Empty<string>()),
+            new EntityLink("Rare A","Rare B",1,Array.Empty<string>()),
+            new EntityLink("High A","High C",80,Array.Empty<string>())};
+        Assert.Equal(new[]{"Rare A","Rare B"},AnalyticsForm.RelationNames(links,2,1));
+        Assert.Equal(4,AnalyticsForm.RelationNames(links,4,1).Distinct().Count());
+        Assert.Contains("High A",AnalyticsForm.RelationNames(links,2,-1));
+        Assert.Empty(AnalyticsForm.RelationNames(links,0,1));
+    }
+
+    [Fact]
     public void TrendHitTestUsesExactBucketAndRejectsOutsidePlot()
     {
         var plot=new System.Drawing.Rectangle(50,20,101,80);
