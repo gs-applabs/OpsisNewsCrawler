@@ -44,6 +44,7 @@ public sealed class AnalyticsForm : Form
     private IReadOnlyList<EntityLink> relations = Array.Empty<EntityLink>();
     private IReadOnlyList<TrendBucket> trend = Array.Empty<TrendBucket>();
     private View drawing;
+    private bool rebuildingRisk;
     private readonly DrawdownChart riskChart=new(){Dock=DockStyle.Fill,Visible=false};
     private sealed record RiskRow(string Key,string Label,IReadOnlyList<DrawdownObservation> Path,IReadOnlyList<EconomicEvent> Events);
     private readonly Dictionary<int,RiskRow> riskRows=new();
@@ -134,7 +135,7 @@ public sealed class AnalyticsForm : Form
             }
         };
         canvas.Controls.Add(riskChart);
-        lines.SelectedIndexChanged += (_, _) => { if(drawing==View.Risk)UpdateRiskChart(); canvas.Invalidate(); };
+        lines.SelectedIndexChanged += (_, _) => { if(drawing==View.Risk&&!rebuildingRisk)UpdateRiskChart(); canvas.Invalidate(); };
         host.QuotesUpdated += RefreshMarketPresentation;
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
         Theme.Changed += ApplyLook;
@@ -200,6 +201,7 @@ public sealed class AnalyticsForm : Form
         if (picture) lines.Height = Math.Max(140, ClientSize.Height * 2 / 5);
         places = Array.Empty<PlaceCount>(); relations = Array.Empty<EntityLink>(); trend = Array.Empty<TrendBucket>();
         indicatorChart = Array.Empty<EconomicObservation>();
+        rebuildingRisk=true;
         lines.BeginUpdate();
         riskRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear();
         var news = host.RecentNews;
@@ -316,7 +318,7 @@ public sealed class AnalyticsForm : Form
             if (drawn && tiles.Count == 0) { drawn = false; canvas.Visible = false; lines.Dock = DockStyle.Fill; }
             if (lines.Items.Count == 0) Add(Loc.T("analyticsR5.notEnough"), "");
         }
-        finally { lines.EndUpdate(); }
+        finally { lines.EndUpdate(); rebuildingRisk=false; }
         if(view==View.Risk)
         {
             var preferred=riskRows.FirstOrDefault(r=>r.Value.Key==previousRiskKey);
@@ -325,7 +327,7 @@ public sealed class AnalyticsForm : Form
             if(preferred.Value is not null){lines.Items[preferred.Key].Selected=true;lines.Items[preferred.Key].EnsureVisible();}
             UpdateRiskChart();
         }
-        else riskChart.SetData("",Array.Empty<DrawdownObservation>(),Array.Empty<EconomicEvent>());
+        else riskChart.SetData("","",Array.Empty<DrawdownObservation>(),Array.Empty<EconomicEvent>());
         canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) : Size.Empty;
         if (canvas.Visible) canvas.Invalidate();
         FitColumns();
@@ -381,8 +383,8 @@ public sealed class AnalyticsForm : Form
     private void UpdateRiskChart()
     {
         if(lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var row))
-            riskChart.SetData(row.Label,row.Path,row.Events);
-        else riskChart.SetData("",Array.Empty<DrawdownObservation>(),Array.Empty<EconomicEvent>());
+            riskChart.SetData(row.Key,row.Label,row.Path,row.Events);
+        else riskChart.SetData("","",Array.Empty<DrawdownObservation>(),Array.Empty<EconomicEvent>());
     }
 
     private void FillAllocation()

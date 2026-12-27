@@ -313,9 +313,20 @@ public sealed class Forms029Tests
                 Assert.Equal(new DateOnly(2026,3,9),chart.Points[2].Day);
                 lines.SelectedIndices.Clear();lines.Items[1].Selected=true;Application.DoEvents();
                 Assert.Equal(10d,chart.Points.Max(p=>p.LossPercent),8);
+                chart.SelectPoint(1);
+                var selectedKey=chart.InstrumentKey;
                 form.Reload();Application.DoEvents();
                 Assert.Equal(10d,chart.Points.Max(p=>p.LossPercent),8);
+                Assert.Equal(selectedKey,chart.InstrumentKey);
+                Assert.Equal(new DateOnly(2026,3,5),chart.Points[chart.SelectedObservation].Day);
+                // Append a real stored fixture observation: historical focus stays on its original date.
+                host.QuoteService.Store.RecordCandle(QuoteHistoryKeys.ResolveLegacySpot(silver.StoreKey),"20260313",126m,126m,126m,126m);
+                form.Reload();Application.DoEvents();
+                Assert.Equal(5,chart.Points.Count);
+                Assert.Equal(new DateOnly(2026,3,5),chart.Points[chart.SelectedObservation].Day);
                 lines.SelectedIndices.Clear();lines.Items[0].Selected=true;Application.DoEvents();
+                Assert.NotEqual(selectedKey,chart.InstrumentKey);
+                Assert.Equal(chart.Points.Count-1,chart.SelectedObservation);
                 foreach(var mode in new[]{"light","dark"})
                 {
                     Theme.SetMode(mode,.94);Application.DoEvents();

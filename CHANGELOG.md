@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — R5 retained risk selection and responsive visualization
+
+- Retain the selected recorded date during refresh, follow newest data only when already at the live edge, and use actual instrument identity. Adapt date labels and localized legend to window size; focus-gated keyboard navigation and efficient mouse selection.
+
+<!-- R5-CONTINUITY {"id":"R5-CRAWLER-RISK-REFRESH-AND-RESPONSIVE-20261227","baseline":"71939be4b93613c3a3394fc1736f3015277c8ac4","requirements":["NEWS-03","CORE-04"],"existing":"Native drawdown visualization is committed but not yet certified. Source review found list repopulation could clear chart selection during a market refresh; fixed height for legend could clip long localized text.","delta":"Retain historical selected observation by exact instrument identity and recorded date while following live edge if selected; suppress transient list selection changes during refresh. Binary nearest-date selection for mouse, focus-gated keyboard, adaptive legend and compact date labels. Extend existing STA regression for retained dates after append and distinct instruments.","design":"Reuse original Chart/AnalyticsForm; no additional provider, pricing or scheduler.","tests":"New regression authored; current frozen Windows run 52099497930 still running on older code. Installer artifact 17972951808 shows 230 PASS, 15 FAIL, all 15 from prior unfocused slider audit, not setup failure. New code pending actual build and renders.","paths":["src/OpsisNewsCrawler.Windows/DrawdownChart.cs","src/OpsisNewsCrawler.Windows/AnalyticsForm.cs","tests/OpsisNewsCrawler.Plugin.Tests/Forms029Tests.cs"],"preserve":["Exact shared UI and frozen serial queue","Existing date and source semantics","Published version 0.31.0 unchanged"],"limitations":"No new certified result; responsive visual review pending actual render. Provider issues independent."} -->
+
 ## Unreleased — R5 focused keyboard acceptance
 
 - Exercise real focused and unfocused slider keyboard behavior under stable OPSIS.UI 0.7.0, including RTL. Keep core/plugin TRX receipts for failures.
