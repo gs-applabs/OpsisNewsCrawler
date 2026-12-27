@@ -977,7 +977,8 @@ public sealed partial class TickerHost : IDisposable
         var budget = CurrentEnergyBudget;
         refreshTimer.Interval = budget.RefreshMs(p.Scaled(Config.RefreshIntervalSeconds));
         quoteTimer.Interval = budget.RefreshMs(p.Scaled(GetQuoteRefreshIntervalMilliseconds() / 1000));
-        weatherTimer.Interval = budget.RefreshMs(p.Scaled(15 * 60));
+        // Weather has a fixed owner-selected cadence; demand and provider backoff still apply.
+        weatherTimer.Interval = WeatherService.RefreshIntervalMinutes * 60 * 1000;
         hazardTimer.Interval = budget.RefreshMs(p.Scaled(Math.Max(1, Config.HazardRefreshMinutes) * 60));
     }
 

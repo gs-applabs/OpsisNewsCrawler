@@ -211,10 +211,11 @@ public static class WeatherInfo
 
 /// <summary>
 /// Open-Meteo (open-meteo.com, free for non-commercial use, no API key, data licensed CC BY 4.0): current conditions of many places in one
-/// request. The answer is cached for ten minutes; a failed request keeps the previous readings.
+/// request. The answer is cached for five minutes; a failed request keeps the previous readings.
 /// </summary>
 public sealed class WeatherService
 {
+    public const int RefreshIntervalMinutes = 5;
     private readonly HttpClient http = QuoteHttp.Create();
     private readonly MetNoWeather metNo = new();
     private IReadOnlyList<WeatherReading> last = Array.Empty<WeatherReading>();
@@ -321,7 +322,7 @@ public sealed class WeatherService
     internal static bool CanReuseSnapshot(IEnumerable<string> requested, IReadOnlyList<WeatherReading> readings,
         DateTimeOffset fetchedAt, DateTimeOffset now)
     {
-        if (now < fetchedAt || now - fetchedAt >= TimeSpan.FromMinutes(10)) return false;
+        if (now < fetchedAt || now - fetchedAt >= TimeSpan.FromMinutes(RefreshIntervalMinutes)) return false;
         var current = readings.Where(r => HostWeatherFreshness.IsCurrent(r, now))
             .Select(r => r.CityId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var wanted = requested.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();

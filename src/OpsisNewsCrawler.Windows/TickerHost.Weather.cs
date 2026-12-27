@@ -202,7 +202,7 @@ public sealed partial class TickerHost
         }
         return readings;
     }
-    private readonly System.Windows.Forms.Timer weatherTimer = new() { Interval = 15 * 60 * 1000 };
+    private readonly System.Windows.Forms.Timer weatherTimer = new() { Interval = WeatherService.RefreshIntervalMinutes * 60 * 1000 };
     private IReadOnlyList<WeatherReading> weatherReadings = Array.Empty<WeatherReading>();
     private bool refreshingWeather;
     private bool hasWeather;

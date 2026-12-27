@@ -12,6 +12,10 @@ public sealed class AboutInformationTests
     {
         Assert.Equal(17, AboutTexts.GuidePages.Count);
         Assert.Equal(17, AboutTexts.GuidePages.Select(p => p.Page).Distinct().Count());
+        var breaking = Assert.Single(AboutTexts.GuidePages.Where(p => p.Page == "tab.breaking"));
+        foreach (var key in new[] { "evidence.title", "evidence.note", "evidence.filter", "evidence.refresh", "evidence.explain", "evidence.caveat", "evidence.rankNote", "evidence.priority", "evidence.region", "evidence.keywords", "evidence.sample", "evidence.preview", "menu.openArticle" })
+            Assert.Contains(key, breaking.Features);
+        Assert.Contains("note.weather", Assert.Single(AboutTexts.GuidePages.Where(p => p.Page == "pk.weather.flow")).Features);
         foreach (var code in new[] { "ar", "de", "el", "en", "es", "fr", "hi", "it", "ja", "ko", "pt", "ru", "tr", "zh" })
         {
             using var stream = typeof(Loc).Assembly.GetManifestResourceStream($"OpsisNewsCrawler.Locales.{code}.json");

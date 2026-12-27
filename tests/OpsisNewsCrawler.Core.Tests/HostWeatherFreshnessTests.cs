@@ -103,7 +103,10 @@ public sealed class HostWeatherFreshnessTests
         Assert.True(WeatherService.CanReuseSnapshot(new[] { "athens", "patras" }, new[] { a, p }, now.AddMinutes(-1), now));
         Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens", "patras" }, new[] { a }, now.AddMinutes(-1), now));
         Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a with { At = now.AddMinutes(-31) } }, now.AddMinutes(-1), now));
-        Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a }, now.AddMinutes(-10), now));
+        Assert.Equal(5, WeatherService.RefreshIntervalMinutes);
+        Assert.True(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a }, now.AddMinutes(-5).AddTicks(1), now));
+        Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a }, now.AddMinutes(-5), now));
+        Assert.False(WeatherService.CanReuseSnapshot(new[] { "athens" }, new[] { a }, now.AddMinutes(1), now));
     }
 
     [Fact]
