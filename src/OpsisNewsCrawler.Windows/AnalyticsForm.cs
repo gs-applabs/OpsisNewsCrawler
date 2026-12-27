@@ -197,7 +197,18 @@ public sealed class AnalyticsForm : Form
         };
         canvas.Controls.Add(riskChart);
         lines.SelectedIndexChanged += (_, _) => { if(drawing==View.Risk&&!rebuildingRisk)UpdateRiskChart();
-            addEntityTopic.Enabled=drawing==View.Entities&&lines.SelectedIndices.Count==1;canvas.Invalidate(); };
+            addEntityTopic.Enabled=drawing==View.Entities&&lines.SelectedIndices.Count==1&&
+                IsEntityRow(lines.SelectedIndices[0],entities.Count);
+            if(addEntityTopic.Enabled)
+            {
+                var index=lines.SelectedIndices[0];
+                var top=8+index*EntityRowHeight;
+                var visibleTop=-canvas.AutoScrollPosition.Y;
+                if(top<visibleTop)canvas.AutoScrollPosition=new Point(0,top);
+                else if(top+EntityRowHeight>visibleTop+canvas.ClientSize.Height)
+                    canvas.AutoScrollPosition=new Point(0,Math.Max(0,top+EntityRowHeight-canvas.ClientSize.Height));
+            }
+            canvas.Invalidate(); };
         host.QuotesUpdated += RefreshMarketPresentation;
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
         Theme.Changed += ApplyLook;
@@ -587,11 +598,12 @@ public sealed class AnalyticsForm : Form
     }
 
     private int EntityRowHeight=>Math.Max(58*DeviceDpi/96,Font.Height*3+12);
+    internal static bool IsEntityRow(int index,int count)=>index>=0&&index<count;
     internal static int EntityIndexAt(Rectangle area,int rowHeight,int scrollY,int count,Point point)
     {
         if(rowHeight<=0||count<=0||!area.Contains(point)||point.X<area.Left+8||point.X>=area.Right-8)return -1;
         var y=point.Y-area.Top-8-scrollY;
-        return y<0||y/rowHeight>=count?-1:y/rowHeight;
+        return y<0||!IsEntityRow(y/rowHeight,count)||y%rowHeight>=rowHeight-4?-1:y/rowHeight;
     }
     private void PaintEntities(Graphics g)
     {
@@ -970,7 +982,11 @@ public sealed class AnalyticsForm : Form
         base.OnResize(e);
         if (!IsHandleCreated) return;
         if (drawing is View.Heatmap or View.Mosaic) canvas.AutoScrollMinSize = new Size(0, TileRows() * TileHeight + 12);
-        else if (canvas.Visible) lines.Height = Math.Max(140, ClientSize.Height * 2 / 5);
+        else if (canvas.Visible)
+        {
+            lines.Height = Math.Max(140, ClientSize.Height * 2 / 5);
+            if(drawing==View.Entities)canvas.AutoScrollMinSize=new Size(0,entities.Count*EntityRowHeight+16);
+        }
         canvas.Invalidate();
         FitColumns();
     }
@@ -1041,8 +1057,9 @@ public sealed class AnalyticsForm : Form
 
     private void SaveSelectedEntity()
     {
-        if(drawing!=View.Entities||lines.SelectedIndices.Count!=1)return;
-        var name=lines.Items[lines.SelectedIndices[0]].Text;
+        if(drawing!=View.Entities||lines.SelectedIndices.Count!=1||
+            !IsEntityRow(lines.SelectedIndices[0],entities.Count))return;
+        var name=entities[lines.SelectedIndices[0]].Name;
         if(MessageBox.Show(this,name+"\n\n"+Loc.T("settingsR5.topicNote"),Loc.T("settingsR5.addTopic"),
             MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         var outcome=host.AddEntityTopic(name);

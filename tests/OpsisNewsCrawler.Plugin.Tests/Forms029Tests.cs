@@ -27,6 +27,11 @@ public sealed class Forms029Tests
         Assert.Equal(-1,AnalyticsForm.EntityIndexAt(area,60,0,3,new System.Drawing.Point(4,20)));
         Assert.Equal(-1,AnalyticsForm.EntityIndexAt(area,60,0,1,new System.Drawing.Point(20,80)));
         Assert.Equal(-1,AnalyticsForm.EntityIndexAt(area,60,0,0,new System.Drawing.Point(20,20)));
+        Assert.Equal(-1,AnalyticsForm.EntityIndexAt(area,60,0,3,new System.Drawing.Point(20,65)));
+        Assert.False(AnalyticsForm.IsEntityRow(0,0));
+        Assert.False(AnalyticsForm.IsEntityRow(-1,3));
+        Assert.False(AnalyticsForm.IsEntityRow(3,3));
+        Assert.True(AnalyticsForm.IsEntityRow(2,3));
     }
 
     [Fact]
