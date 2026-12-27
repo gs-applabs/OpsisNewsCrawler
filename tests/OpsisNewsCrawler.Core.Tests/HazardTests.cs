@@ -254,3 +254,38 @@ public sealed class EnergyYahooMappingTests
     public void EveryEnergySeriesHasAYahooFuture() =>
         Assert.All(PythHermes.FeedIds.Keys, code => Assert.True(FredEnergyProvider.YahooSymbols.ContainsKey(code), code));
 }
+
+public sealed class EnergyProviderBoundsTests
+{
+    private sealed class FixtureHandler:HttpMessageHandler
+    {
+        internal readonly List<Uri> Calls=new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Calls.Add(request.RequestUri!);
+            var content=request.RequestUri!.Host=="fred.stlouisfed.org"
+                ?new ByteArrayContent(new byte[FredEnergyProvider.MaxFredBytes+1])
+                :new ByteArrayContent(new byte[FredEnergyProvider.MaxEiaBytes+1]);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=content});
+        }
+    }
+
+    [Fact]
+    public async Task OversizedOfficialResponsesAreNotAdmittedOrRepeated()
+    {
+        var enabled=YahooAccess.Enabled;
+        YahooAccess.Enabled=false;
+        try
+        {
+            var handler=new FixtureHandler();
+            var provider=new FredEnergyProvider(null,handler);
+            var inst=Assert.Single(QuoteInstrument.Defaults(),i=>i.Source==QuoteSource.Energy&&i.Code=="DCOILWTICO");
+            Assert.Empty(await provider.FetchAsync(new[]{inst},default));
+            Assert.Equal(new[]{"fred.stlouisfed.org","www.eia.gov"},handler.Calls.Select(u=>u.Host));
+            Assert.Empty(await provider.FetchAsync(new[]{inst},default));
+            Assert.Equal(2,handler.Calls.Count);
+        }
+        finally{YahooAccess.Enabled=enabled;}
+    }
+}

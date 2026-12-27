@@ -642,17 +642,34 @@ public sealed class GoldApiMetalsProvider : IQuoteProvider
 /// </summary>
 public sealed class FredEnergyProvider : IQuoteProvider
 {
-    private readonly HttpClient http = QuoteHttp.Create();
+    private readonly HttpClient http;
+    internal const int MaxFredBytes=1024*1024, MaxEiaBytes=8*1024*1024;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (MarketQuote? Quote, DateTimeOffset At)> fredCache = new(StringComparer.Ordinal);
 
     private readonly QuoteStore? store;
     // Keep the existing constructor signature; no additional provider calls.
-    public FredEnergyProvider(QuoteStore? store=null){this.store=store;}
+    public FredEnergyProvider(QuoteStore? store=null):this(store,new HttpClientHandler
+        {AllowAutoRedirect=false,UseCookies=false}){}
+    internal FredEnergyProvider(QuoteStore? store,HttpMessageHandler handler)
+    {
+        this.store=store;
+        http=new HttpClient(handler){Timeout=TimeSpan.FromSeconds(40)};
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; OpsisNewsCrawler)");
+    }
+    private async Task<string?> ReadDailyAsync(string url,int maxBytes,CancellationToken ct)
+    {
+        using var response=await http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var bytes=await DownloadPolicy.ReadLimitedBytesAsync(response.Content,maxBytes,ct).ConfigureAwait(false);
+        return bytes is null?null:System.Text.Encoding.UTF8.GetString(bytes);
+    }
 
     public QuoteSource Source => QuoteSource.Energy;
 
     public async Task<IReadOnlyList<MarketQuote>> FetchAsync(IReadOnlyList<QuoteInstrument> instruments, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        instruments=instruments.Where(i=>i.Source==QuoteSource.Energy&&EiaDaily.Pages.ContainsKey(i.Code)).ToArray();
         if (instruments.Count == 0) return Array.Empty<MarketQuote>();
 
         // Hermes requires credentials since the 2026 upgrade. Do not probe a key-required endpoint.
@@ -771,8 +788,8 @@ public sealed class FredEnergyProvider : IQuoteProvider
         try
         {
             using var limit = QuoteHttp.Limit(ct, 15);
-            var csv = await http.GetStringAsync($"https://fred.stlouisfed.org/graph/fredgraph.csv?id={Uri.EscapeDataString(inst.Code)}&cosd={since}", limit.Token).ConfigureAwait(false);
-            var points = ParseDailyCsv(csv, DateTime.UtcNow.Date, inst.Code);
+            var csv = await ReadDailyAsync($"https://fred.stlouisfed.org/graph/fredgraph.csv?id={Uri.EscapeDataString(inst.Code)}&cosd={since}",MaxFredBytes,limit.Token).ConfigureAwait(false);
+            List<(DateTime Day,decimal Value)> points = csv is null?new():ParseDailyCsv(csv, DateTime.UtcNow.Date, inst.Code);
             if (points.Count == 0)
             {
                 // FRED answered with something that is not the CSV (a bot-check page): use the EIA history pages instead.
@@ -791,7 +808,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
             Log.Write($"Energy {inst.Code}: FRED observation {fred.AsOf:yyyy-MM-dd}, EIA observation {(eia is null ? "unavailable" : eia.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))}.");
             return NewestDaily(fred, eia);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
             if (!ct.IsCancellationRequested) Log.Write($"FRED {inst.Code}: {ex.GetType().Name}: {ex.Message}");
             return ct.IsCancellationRequested ? null : await FetchEia(inst, ct).ConfigureAwait(false);
@@ -843,7 +860,9 @@ public sealed class FredEnergyProvider : IQuoteProvider
         try
         {
             using var limit = QuoteHttp.Limit(ct, 20);
-            var points=EiaDaily.Parse(await http.GetStringAsync(url,limit.Token).ConfigureAwait(false))
+            var html=await ReadDailyAsync(url,MaxEiaBytes,limit.Token).ConfigureAwait(false);
+            if(html is null)return null;
+            var points=EiaDaily.Parse(html)
                 .Where(p=>p.Day.Date<=DateTime.UtcNow.Date).OrderBy(p=>p.Day).ToList();
             ct.ThrowIfCancellationRequested();
             var latest=EiaDaily.Latest(inst,points);
@@ -852,7 +871,7 @@ public sealed class FredEnergyProvider : IQuoteProvider
             store?.RecordPublishedCloses(inst.StoreKey,points.Where(p=>fredThrough is null||p.Day>fredThrough.Value));
             return latest;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
             if (!ct.IsCancellationRequested) Log.Write($"EIA {inst.Code}: {ex.GetType().Name}: {ex.Message}");
             return null;
