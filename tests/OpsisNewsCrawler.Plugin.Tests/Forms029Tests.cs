@@ -391,6 +391,23 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void StoryTimelineUsesRealTimeSpacingAndCyclesCoincidentReports()
+    {
+        var first=new DateTimeOffset(2026,12,1,0,0,0,TimeSpan.Zero);
+        var rows=new[]{
+            new StoryTimelineEntry(first,"A","A","https://example.org/a"),
+            new StoryTimelineEntry(first.AddHours(1),"B","B","https://example.org/b"),
+            new StoryTimelineEntry(first.AddHours(1),"C","C","https://example.org/c"),
+            new StoryTimelineEntry(first.AddHours(10),"D","D","https://example.org/d")};
+        var plot=new System.Drawing.Rectangle(10,10,100,30);
+        Assert.Equal(20f,P2InsightsForm.StoryTimelineX(first,rows[^1].At,rows[1].At,plot,false));
+        Assert.Equal(100f,P2InsightsForm.StoryTimelineX(first,rows[^1].At,rows[1].At,plot,true));
+        Assert.Equal(1,P2InsightsForm.StoryTimelineIndexAt(rows,plot,new System.Drawing.Point(20,20),false));
+        Assert.Equal(2,P2InsightsForm.StoryTimelineIndexAt(rows,plot,new System.Drawing.Point(20,20),false,1));
+        Assert.Equal(-1,P2InsightsForm.StoryTimelineIndexAt(rows,plot,new System.Drawing.Point(20,50),false));
+    }
+
+    [Fact]
     public void TrendHitTestUsesExactBucketAndRejectsOutsidePlot()
     {
         var plot=new System.Drawing.Rectangle(50,20,101,80);

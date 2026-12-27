@@ -2,6 +2,8 @@
 
 ## 0.33.0 — Unreleased / υπό ανάπτυξη
 
+- Story timeline now plots actual publication-time spacing and synchronizes evidence selection, including coincident reports and RTL.
+
 - Reject conflicting BLS monthly observations rather than plotting an arbitrary value.
 
 <!-- R5-CONTINUITY {"id":"R5-CRAWLER-BLS-CONFLICT-ADMISSION-20261227","baseline":"80707e73a27fde6dfe9fd8532589939041db5b2a","requirements":["NEWS-03"],"existing":"BLS parser silently keeps first conflicting series/month observation; UI already retains prior observations on failure.","delta":"Collapse identical records, reject ambiguous same-month observations before replacing admitted data; add deterministic provider response regression.","design":"Reuse existing BLS client and localized failure path. No new sources, retries or timestamps.","tests":"New fixture authored not executed.","paths":["src/OpsisNewsCrawler.Core/EconomicCalendar.cs","tests/OpsisNewsCrawler.Core.Tests/Analytics030Tests.cs"],"preserve":["Stable OPSIS.UI","Plugin ABI","Public 0.31.0","Linux hold","Existing provider limits"],"limitations":"Actual provider availability remains pending."} -->

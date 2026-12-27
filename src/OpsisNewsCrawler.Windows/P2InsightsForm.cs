@@ -434,6 +434,26 @@ public sealed class P2InsightsForm : Form
         reader.ShowDialog(this);
     }
 
+    internal static float StoryTimelineX(DateTimeOffset first,DateTimeOffset last,DateTimeOffset at,Rectangle plot,bool rtl)
+    {
+        double seconds=(last-first).TotalSeconds;
+        double fraction=seconds<=0?0.5:Math.Clamp((at-first).TotalSeconds/seconds,0,1);
+        return plot.Left+(float)((rtl?1-fraction:fraction)*plot.Width);
+    }
+    internal static int StoryTimelineIndexAt(IReadOnlyList<StoryTimelineEntry> entries,Rectangle plot,Point point,bool rtl,int selected=-1)
+    {
+        if(entries.Count==0||plot.Width<=0||!plot.Contains(point))return -1;
+        var first=entries[0].At;var last=entries[^1].At;
+        float best=float.MaxValue;var matches=new List<int>();
+        for(int i=0;i<entries.Count;i++)
+        {
+            float distance=Math.Abs(StoryTimelineX(first,last,entries[i].At,plot,rtl)-point.X);
+            if(distance<best-0.01f){best=distance;matches.Clear();matches.Add(i);}
+            else if(Math.Abs(distance-best)<=0.01f)matches.Add(i);
+        }
+        int prior=matches.IndexOf(selected);
+        return matches[(prior+1)%matches.Count];
+    }
     private void ShowStoryTimeline()
     {
         var index=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
@@ -447,9 +467,10 @@ public sealed class P2InsightsForm : Form
             RightToLeft=RightToLeft,RightToLeftLayout=RightToLeftLayout,
             BackColor=hc?SystemColors.Window:Theme.Background,ForeColor=hc?SystemColors.WindowText:Theme.Text
         };
-        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(10)};
+        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(10)};
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute,Font.Height*2+12));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,Math.Max(76,Font.Height*4+10)));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent,64));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent,36));
         var header=new Label{Dock=DockStyle.Fill,Text=displayedClusters[index].Headline,AutoEllipsis=true,UseMnemonic=false};
@@ -479,7 +500,49 @@ public sealed class P2InsightsForm : Form
             try{Process.Start(new ProcessStartInfo(entries[i].Url){UseShellExecute=true});}
             catch(Exception ex) when(ex is InvalidOperationException or Win32Exception){}
         }
-        rows.SelectedIndexChanged+=(_,_)=>ShowEntry();
+        var timePlot=new Panel{Dock=DockStyle.Fill,Name="story-timeline-plot",AccessibleName=timeline.Text,
+            BackColor=rows.BackColor,ForeColor=rows.ForeColor,Margin=new Padding(0,0,0,6)};
+        Rectangle Plot()=>new(16,Font.Height+8,Math.Max(0,timePlot.ClientSize.Width-32),Math.Max(0,timePlot.ClientSize.Height-Font.Height*2-12));
+        timePlot.Paint+=(_,e)=>
+        {
+            var g=e.Graphics;var plot=Plot();
+            if(entries.Length==0||plot.Width<=0||plot.Height<=0)
+            {
+                TextRenderer.DrawText(g,Loc.T("analyticsR5.notEnough"),Font,timePlot.ClientRectangle,timePlot.ForeColor,
+                    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak);return;
+            }
+            var first=entries[0].At;var last=entries[^1].At;
+            var selected=rows.SelectedIndices.Count==1?rows.SelectedIndices[0]:-1;
+            var axis=plot.Top+plot.Height/2f;
+            using var pen=new Pen(hc?SystemColors.WindowText:Theme.Border);
+            using var brush=new SolidBrush(hc?SystemColors.WindowText:GalleryColorContrast.Readable(Theme.Accent,timePlot.BackColor));
+            using var highlight=new Pen(hc?SystemColors.Highlight:timePlot.ForeColor,2);
+            g.DrawLine(pen,plot.Left,axis,plot.Right,axis);
+            foreach(var group in entries.Select((entry,i)=>(entry,i)).GroupBy(x=>x.entry.At))
+            {
+                var x=StoryTimelineX(first,last,group.Key,plot,Loc.IsRtl);
+                g.FillEllipse(brush,x-4,axis-4,8,8);
+                if(group.Count()>1)TextRenderer.DrawText(g,group.Count().ToString(),Font,new Point((int)x+4,(int)axis-18),timePlot.ForeColor);
+                if(group.Any(item=>item.i==selected))g.DrawEllipse(highlight,x-8,axis-8,16,16);
+            }
+            var format="dd/MM HH:mm";
+            var left=(Loc.IsRtl?last:first).ToLocalTime().ToString(format);
+            var right=(Loc.IsRtl?first:last).ToLocalTime().ToString(format);
+            TextRenderer.DrawText(g,left,Font,new Rectangle(plot.Left,plot.Bottom,plot.Width,Font.Height+2),timePlot.ForeColor,TextFormatFlags.Left);
+            if(first!=last)TextRenderer.DrawText(g,right,Font,new Rectangle(plot.Left,plot.Bottom,plot.Width,Font.Height+2),timePlot.ForeColor,TextFormatFlags.Right);
+            TextRenderer.DrawText(g,selected>=0?entries[selected].At.ToLocalTime().ToString("dd/MM/yyyy HH:mm")+" · "+entries[selected].Source:timeline.Text,
+                Font,new Rectangle(8,0,Math.Max(1,timePlot.ClientSize.Width-16),Font.Height+4),timePlot.ForeColor,TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+        };
+        timePlot.MouseClick+=(_,e)=>{
+            if(e.Button!=MouseButtons.Left)return;
+            int current=rows.SelectedIndices.Count==1?rows.SelectedIndices[0]:-1;
+            int i=StoryTimelineIndexAt(entries,Plot(),e.Location,Loc.IsRtl,current);
+            if(i<0)return;
+            rows.SelectedIndices.Clear();rows.Items[i].Selected=true;rows.Items[i].EnsureVisible();
+            timePlot.Invalidate();
+        };
+        timePlot.Resize+=(_,_)=>timePlot.Invalidate();
+        rows.SelectedIndexChanged+=(_,_)=>{ShowEntry();timePlot.Invalidate();};
         rows.DoubleClick+=(_,_)=>OpenEntry();
         rows.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){OpenEntry();e.Handled=true;}};
         rows.ClientSizeChanged+=(_,_)=>
@@ -488,7 +551,7 @@ public sealed class P2InsightsForm : Form
             rows.Columns[0].Width=Math.Max(130,width*23/100);rows.Columns[1].Width=Math.Max(95,width*21/100);
             rows.Columns[2].Width=Math.Max(120,width-rows.Columns[0].Width-rows.Columns[1].Width);
         };
-        layout.Controls.Add(header,0,0);layout.Controls.Add(rows,0,1);layout.Controls.Add(detail,0,2);
+        layout.Controls.Add(header,0,0);layout.Controls.Add(timePlot,0,1);layout.Controls.Add(rows,0,2);layout.Controls.Add(detail,0,3);
         timeline.Controls.Add(layout);
         timeline.ShowDialog(this);
     }
