@@ -79,6 +79,13 @@ public sealed class Forms029Tests
             Assert.Equal(2,list.Groups.Count);
             var distribution=Assert.IsType<FlowLayoutPanel>(Assert.Single(form.Controls.Find("story-evidence-publishers",true)));
             Assert.Equal(2,distribution.Controls.Count);
+            var publisherButtons=distribution.Controls.Find("story-evidence-publisher-select",true)
+                .Select(c=>Assert.IsType<Button>(c)).ToArray();
+            Assert.Equal(2,publisherButtons.Length);
+            Assert.All(publisherButtons,b=>{Assert.True(b.TabStop);Assert.False(string.IsNullOrWhiteSpace(b.AccessibleName));});
+            publisherButtons[0].PerformClick();Application.DoEvents();
+            Assert.Single(list.SelectedIndices.Cast<int>());
+            list.SelectedIndices.Clear();Application.DoEvents();
             Assert.Equal(Loc.T("storyR5.split"),button.Text);
             Assert.False(button.Enabled);
             list.Items[0].Selected=true;Application.DoEvents();

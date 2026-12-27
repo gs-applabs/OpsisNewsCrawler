@@ -63,14 +63,16 @@ public sealed class P3EvidenceForm : Form
         }
         // A compact publisher distribution uses actual admitted counts and
         // selects one corresponding report without changing split semantics.
-        var publisherPlot=new FlowLayoutPanel{Dock=DockStyle.Top,Height=Math.Max(62,Font.Height*4),
+        var publisherPlot=new FlowLayoutPanel{Dock=DockStyle.Top,Height=Math.Max(80,Font.Height*5),
             AutoScroll=true,WrapContents=false,Padding=new Padding(6),Name="story-evidence-publishers",
             AccessibleName=Loc.T("mood.col.source")};
         foreach(var node in review.Publishers)
         {
-            var card=new Panel{Width=150,Height=Math.Max(45,Font.Height*3),Margin=new Padding(3),Tag=node.Publisher};
-            var label=new Label{Dock=DockStyle.Top,Height=Font.Height+7,AutoEllipsis=true,
-                Text=(node.Publisher.Length==0?"—":node.Publisher)+" · "+node.ReportIndices.Count,UseMnemonic=false};
+            var card=new Panel{Width=150,Height=Math.Max(52,Font.Height*4),Margin=new Padding(3),Tag=node.Publisher};
+            var label=new Button{Dock=DockStyle.Top,Height=Font.Height+13,AutoEllipsis=true,
+                Text=(node.Publisher.Length==0?"—":node.Publisher)+" · "+node.ReportIndices.Count,UseMnemonic=false,
+                Name="story-evidence-publisher-select",TabStop=true,FlatStyle=FlatStyle.System};
+            label.AccessibleName=label.Text;
             var bar=new ProgressBar{Dock=DockStyle.Top,Height=8,Minimum=0,Maximum=Math.Max(1,reports.Count),
                 Value=node.ReportIndices.Count,AccessibleName=label.Text};
             card.Controls.Add(bar);card.Controls.Add(label);

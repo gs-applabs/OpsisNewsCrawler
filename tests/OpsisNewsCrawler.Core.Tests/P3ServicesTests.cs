@@ -43,6 +43,17 @@ public sealed class P3ServicesTests
         Assert.Equal(new[]{0,1},review.Publishers.Single(p=>p.Publisher=="bbc").ReportIndices);
         Assert.Equal(new[]{0,1,2},Assert.Single(review.OriginHints).ReportIndices);
     }
+    [Theory]
+    [InlineData("Correction: earlier figures",true)]
+    [InlineData("New corrections published",true)]
+    [InlineData("Ανάκληση ανακοίνωσης",true)]
+    [InlineData("Διορθώσεις δημοσιεύματος",true)]
+    [InlineData("Autocorrection software",false)]
+    [InlineData("Correctional facility opens",false)]
+    public void EditorialCorrectionHintsMatchCompleteWords(string title,bool expected)
+    {
+        Assert.Equal(expected,FactCheckSupport.MentionsRetraction(new NewsItem(title,"https://example.org/a","Source",Now)));
+    }
     [Fact]public void FinancePolicyKeeps15MinuteMinimumAndHonorsBlocks()
     {
         Assert.False(FinanceSourcePolicy.MayPoll(true,false,Now,Now.AddMinutes(-12)));

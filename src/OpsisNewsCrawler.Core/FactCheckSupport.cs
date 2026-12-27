@@ -42,8 +42,10 @@ public static class FactCheckSupport
     /// <summary>Marks articles containing obvious language of corrections; does not certify them.</summary>
     public static bool MentionsRetraction(NewsItem item)
     {
-        var text=Breaking.Normalize(item.Title+" "+(item.Summary??"")).ToLowerInvariant();
-        return new[]{"correction","retraction","withdrawn","διόρθωση","ανάκληση","διορθωση"}
-            .Any(x=>text.Contains(x,StringComparison.Ordinal));
+        var text=Breaking.Normalize(item.Title+" "+(item.Summary??""));
+        // Complete words only: "autocorrection" and "correctional" are not correction notices.
+        return System.Text.RegularExpressions.Regex.IsMatch(text,
+            @"(?<![\p{L}\p{N}])(?:CORRECTIONS?|RETRACTIONS?|WITHDRAWN|ΔΙΟΡΘΩΣΗ|ΔΙΟΡΘΩΣΕΙΣ|ΑΝΑΚΛΗΣΗ|ΑΝΑΚΛΗΣΕΙΣ)(?![\p{L}\p{N}])",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     }
 }
