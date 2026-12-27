@@ -349,6 +349,21 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void IndicatorHitTestUsesObservedMonthsAcrossGaps()
+    {
+        var rows=new[]{
+            new EconomicObservation(EconomicCalendar.BlsCpiSeries,new DateOnly(2026,1,1),100,"index",""),
+            new EconomicObservation(EconomicCalendar.BlsCpiSeries,new DateOnly(2026,4,1),102,"index",""),
+            new EconomicObservation(EconomicCalendar.BlsCpiSeries,new DateOnly(2026,5,1),103,"index","")};
+        var plot=new System.Drawing.Rectangle(50,20,400,80);
+        Assert.Equal(0,AnalyticsForm.IndicatorIndexAt(plot,new System.Drawing.Point(50,50),rows));
+        Assert.Equal(1,AnalyticsForm.IndicatorIndexAt(plot,new System.Drawing.Point(250,50),rows));
+        Assert.Equal(2,AnalyticsForm.IndicatorIndexAt(plot,new System.Drawing.Point(450,50),rows));
+        Assert.Equal(-1,AnalyticsForm.IndicatorIndexAt(plot,new System.Drawing.Point(451,50),rows));
+        Assert.Equal(-1,AnalyticsForm.IndicatorIndexAt(plot,new System.Drawing.Point(100,50),Array.Empty<EconomicObservation>()));
+    }
+
+    [Fact]
     public void RelationGraphAlwaysKeepsBothSelectedNamesWithinCapacity()
     {
         var links=new[]{new EntityLink("High A","High B",100,Array.Empty<string>()),

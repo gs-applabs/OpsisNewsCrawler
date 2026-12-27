@@ -135,6 +135,19 @@ public sealed class AnalyticsForm : Form
                 }
                 return;
             }
+            if(drawing==View.Indicators)
+            {
+                var index=IndicatorIndexAt(IndicatorPlot(),e.Location,indicatorChart);
+                if(index>=0&&index<lines.Items.Count)
+                {
+                    int row=indicatorChart.Count-1-index;
+                    lines.SelectedIndices.Clear();
+                    lines.Items[row].Selected=true;
+                    lines.Items[row].EnsureVisible();
+                    canvas.Invalidate();
+                }
+                return;
+            }
             if (drawing is not (View.Heatmap or View.Mosaic)) return;
             for (int i = 0; i < tiles.Count && i < lines.Items.Count; i++)
             {
@@ -731,6 +744,27 @@ public sealed class AnalyticsForm : Form
     private static string IndicatorUnit(EconomicObservation observation) => observation.Unit == "%" ? "%" :
         Loc.T("analyticsDetail.index");
 
+    private Rectangle IndicatorPlot()
+    {
+        int Px(float n)=>(int)Math.Ceiling(n*DeviceDpi/96f);
+        return new Rectangle(Px(70),Px(30),Math.Max(0,canvas.ClientSize.Width-Px(90)),
+            Math.Max(0,canvas.ClientSize.Height-Px(62)));
+    }
+
+    private static int MonthOffset(DateOnly first,DateOnly month)=>(month.Year-first.Year)*12+month.Month-first.Month;
+
+    internal static int IndicatorIndexAt(Rectangle plot,Point location,IReadOnlyList<EconomicObservation> rows)
+    {
+        if(rows.Count==0||plot.Width<30||plot.Height<20||location.X<plot.Left||location.X>plot.Right||
+            location.Y<plot.Top||location.Y>plot.Bottom)return -1;
+        var first=rows[0].Month;
+        double month=(location.X-plot.Left)/(double)plot.Width*Math.Max(1,MonthOffset(first,rows[^1].Month));
+        int best=0;
+        for(int i=1;i<rows.Count;i++)
+            if(Math.Abs(MonthOffset(first,rows[i].Month)-month)<Math.Abs(MonthOffset(first,rows[best].Month)-month))best=i;
+        return best;
+    }
+
     private void PaintIndicators(Graphics g)
     {
         var rows = indicatorChart;
@@ -743,21 +777,29 @@ public sealed class AnalyticsForm : Form
         }
         var scale = DeviceDpi / 96f;
         int Px(float n) => (int)Math.Ceiling(n * scale);
-        var plot = new Rectangle(Px(70), Px(30), area.Width - Px(90), area.Height - Px(62));
+        var plot = IndicatorPlot();
         if (plot.Width < 30 || plot.Height < 20) return;
         var min = (double)rows.Min(o => o.Value);
         var max = (double)rows.Max(o => o.Value);
         if (max == min) { var pad = Math.Max(0.1, Math.Abs(min) * 0.01); min -= pad; max += pad; }
         var first = rows[0].Month;
-        int Offset(DateOnly month) => (month.Year - first.Year) * 12 + month.Month - first.Month;
+        int Offset(DateOnly month) => MonthOffset(first,month);
         var span = Math.Max(1, Offset(rows[^1].Month));
         PointF Point(EconomicObservation o) => new(plot.Left + (float)(Offset(o.Month) / (double)span * plot.Width),
             plot.Bottom - (float)(((double)o.Value - min) / (max - min) * plot.Height));
         using var grid = new Pen(SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Border);
         using var pen = new Pen(SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Accent, Math.Max(1.5f, 2 * scale));
         using var dot = new SolidBrush(pen.Color);
-        TextRenderer.DrawText(g, IndicatorName(rows[0].SeriesId) + " · " + IndicatorUnit(rows[0]), Font,
-            new Rectangle(Px(8), Px(4), area.Width - Px(16), Px(22)), Ink, TextFormatFlags.EndEllipsis);
+        int selected=lines.SelectedIndices.Count==1?rows.Count-1-lines.SelectedIndices[0]:-1;
+        var heading=IndicatorName(rows[0].SeriesId)+" · "+IndicatorUnit(rows[0]);
+        if(selected>=0&&selected<rows.Count)
+        {
+            var o=rows[selected];
+            heading+=" · "+o.Month.ToString("yyyy-MM",System.Globalization.CultureInfo.InvariantCulture)+" · "+o.Value.ToString("0.####");
+        }
+        canvas.AccessibleDescription=heading;
+        TextRenderer.DrawText(g,heading, Font,
+            new Rectangle(Px(8), Px(4), area.Width - Px(16), Px(22)), Ink, TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         for (int i = 0; i <= 2; i++)
         {
             var y = plot.Bottom - plot.Height * i / 2;
@@ -772,6 +814,13 @@ public sealed class AnalyticsForm : Form
                 g.DrawLine(pen, Point(rows[i-1]), p);
             var radius = Math.Max(2, Px(2));
             g.FillEllipse(dot, p.X - radius, p.Y - radius, radius * 2, radius * 2);
+        }
+        if(selected>=0&&selected<rows.Count)
+        {
+            var p=Point(rows[selected]);
+            using var highlight=new Pen(Ink,Math.Max(1.5f,scale*1.5f));
+            g.DrawLine(highlight,p.X,plot.Top,p.X,plot.Bottom);
+            g.DrawEllipse(highlight,p.X-Px(5),p.Y-Px(5),Px(10),Px(10));
         }
         TextRenderer.DrawText(g, first.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), Font,
             new Point(plot.Left, plot.Bottom + Px(5)), Ink);
