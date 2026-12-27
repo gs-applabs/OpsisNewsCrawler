@@ -2,7 +2,7 @@ name: Windows build and tests
 
 on:
   push:
-    branches-ignore: ['staged/r5-serial-certification']
+    branches-ignore: ['staged/r5-serial-certification', 'r5/crawler-owner-20261223']
   pull_request:
   workflow_dispatch:
 
@@ -39,7 +39,7 @@ jobs:
               if (-not (Test-Path (Join-Path $tmp $safe))) { throw "Unsafe release pruning deleted $safe" }
             }
           } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
-      - name: Verify exact public Opsis.UI 0.7.0 candidate host parity
+      - name: Verify exact public Opsis.UI 0.7.0 stable host parity
         shell: pwsh
         run: |
           $ui = (Resolve-Path libs/Opsis.UI.dll).Path
@@ -47,7 +47,7 @@ jobs:
           $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
           if ($assembly -ne '0.1.0.0' -or $file -ne '0.7.0.0') { throw "Wrong Opsis.UI: $assembly / $file" }
           $hash = (Get-FileHash -LiteralPath $ui -Algorithm SHA256).Hash
-          if ($hash -ne '84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737') { throw "Wrong Opsis.UI candidate SHA256: $hash" }
+          if ($hash -ne '1A0ABF38AD63C0A3F3BF21AD08EF781CAD621320C6D2E2669082027EE36A86F9') { throw "Wrong Opsis.UI stable SHA256: $hash" }
       - name: Restore
         run: dotnet restore OpsisNewsCrawler.sln
       - name: Build solution

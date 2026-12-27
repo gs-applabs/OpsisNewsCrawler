@@ -1,5 +1,5 @@
 Opsis.UI 0.7.0 net11.0-windows; AssemblyVersion 0.1.0.0; FileVersion 0.7.0.0
-Development candidate only; minimum compatible 0.6.1 unchanged. Do not publish without exact current host and installer acceptance.
-Source 86e34e326175d818b8e9de756c2bc2a84fe741b6; library CI 49213215998; exact public delivery 55271412f29883642949f5391263da029aaf33c5
-Git blob 0a6bd61c1fa6e2de861643114b25643219552b00
-SHA256 84fa9cb89627af87c28f467403c48f24ec43db8c8d0aca319652470b4f914737
+Official stable shared library; application release and host acceptance separate.
+Source d96d01df75d681255cb981ecb022971816c794ea; release b02a784beb7c1badc1364a7126b7bcf64a08f1c4
+Git blob f479cd7ef1e66ce2b86b8ffd2f25ce74021b9d66
+SHA256 1a0abf38ad63c0a3f3bf21ad08ef781cad621320c6d2e2669082027ee36a86f9

@@ -1,3 +1,6 @@
+## Stable shared UI reconciliation — 27 December 2026
+Current R5 owner lane `r5/crawler-owner-20261223` now adopts the exact official stable OPSIS.UI 0.7.0, retaining notification development-mode guards and matching host/calendar fixture refs. Legacy 2.8/0.6.1 references are historical. The existing serial workflow is the only Windows push lane for this owner branch; `[crawler-r5-check]` freezes a candidate. Linux hold and free lawful source policy unchanged.
+
 > **Active R5 authority / mandatory first read (2026-12-21):** [AGENTS.md](AGENTS.md), central [MASTER ROADMAP 5.0](https://github.com/gs-applabs/gs-applabs/blob/main/docs/roadmap/R5.0/MASTER-ROADMAP.md) and [TASKS.json](https://github.com/gs-applabs/gs-applabs/blob/main/docs/roadmap/R5.0/TASKS.json) govern all sessions. The existing journal `CHANGELOG.md` is the local evidence owner, not a second roadmap. Resolve the live active branch `roadmap/r41-5-visual-motion`; older branch/version/status claims below are historical where superseded. Preserve every applicable technical requirement and owner decision. No duplicate progress files.
 
 # Opsis News Crawler — project guide for Claude Code

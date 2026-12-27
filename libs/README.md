@@ -2,7 +2,7 @@
 
 Only the current runtime contract and UI binaries are tracked here; historical versions are available through Git.
 
-- `Opsis.UI.dll`: development candidate 0.7.0.0 (AssemblyVersion `0.1.0.0`), source `86e34e326175d818b8e9de756c2bc2a84fe741b6`, public delivery `55271412f29883642949f5391263da029aaf33c5`, Git blob `0a6bd61c1fa6e2de861643114b25643219552b00`, SHA-256 `84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737`. See `Opsis.UI.version.txt`; matches the Spectrum 3800 candidate pin. Published 0.31.0 remains on 0.6.1; do not infer release compatibility from this branch.
+- `Opsis.UI.dll`: **exact official stable v0.7.0** from `gs-applabs/Opsis.UI-public`, source `d96d01df75d681255cb981ecb022971816c794ea`, AssemblyVersion `0.1.0.0`, FileVersion `0.7.0.0`, Git blob `f479cd7ef1e66ce2b86b8ffd2f25ce74021b9d66`. SHA-256 `1a0abf38ad63c0a3f3bf21ad08ef781cad621320c6d2e2669082027ee36a86f9`. See `Opsis.UI.manifest.json`. Published 0.31.0 remains unchanged; do not infer installer compatibility from this branch.
 - `OpsisNewsCrawler.Plugin.Abstractions.dll`: **the exact** shared host ABI from `gs-applabs/Opsis` `release/2.8.0.2510/lib/OpsisNewsCrawler.Plugin.Abstractions.dll`; AssemblyVersion/FileVersion `1.0.0.0`; Git blob `7beb06349daef31ae4c80f2a47a32c7477f1e50d`.
 - Text files `*.version.txt` record provenance.
 

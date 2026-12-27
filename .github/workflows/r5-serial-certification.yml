@@ -1,7 +1,7 @@
 name: R5 serial Windows certification
 on:
   push:
-    branches: ['staged/r5-serial-certification']
+    branches: ['staged/r5-serial-certification', 'r5/crawler-owner-20261223']
   workflow_dispatch:
 concurrency:
   group: crawler-r5-serial-certification
@@ -10,11 +10,12 @@ permissions:
   contents: read
 jobs:
   certify:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/staged/r5-serial-certification' || contains(github.event.head_commit.message, '[crawler-r5-check]')
     runs-on: windows-2025
     timeout-minutes: 350
     env:
-      HOST_REF: 5fcad8c1e2507a5609aaa12f776b7c1014e09bf7
-      CHRON_REF: 0584db85ec8bac5d5269202dcabb6417adc8524e
+      HOST_REF: 507f1c071b3316f485e3341f0abe690ecf353742
+      CHRON_REF: 089a3239868702aff9a82b1055cd4f39289ee7a3
     steps:
       - uses: actions/checkout@v4
         with:
@@ -123,7 +124,7 @@ jobs:
             }
           } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 
-      - name: Verify exact public Opsis.UI 0.7.0 candidate host parity
+      - name: Verify exact public Opsis.UI 0.7.0 stable host parity
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
@@ -132,7 +133,7 @@ jobs:
           $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
           if ($assembly -ne '0.1.0.0' -or $file -ne '0.7.0.0') { throw "Wrong Opsis.UI: $assembly / $file" }
           $hash = (Get-FileHash -LiteralPath $ui -Algorithm SHA256).Hash
-          if ($hash -ne '84FA9CB89627AF87C28F467403C48F24EC43DB8C8D0ACA319652470B4F914737') { throw "Wrong Opsis.UI candidate SHA256: $hash" }
+          if ($hash -ne '1A0ABF38AD63C0A3F3BF21AD08EF781CAD621320C6D2E2669082027EE36A86F9') { throw "Wrong Opsis.UI stable SHA256: $hash" }
 
       - name: Restore
         if: ${{ !cancelled() }}
@@ -284,19 +285,19 @@ jobs:
             throw 'P3 shared plugin contract must be 1.0.0.0'
           }
 
-      - name: Verify exact shared Opsis.UI candidate identity (no release promotion)
+      - name: Verify exact shared Opsis.UI stable identity (no application release)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: |
           $ui = (Resolve-Path 'publish-plugin/Opsis.UI.dll').Path
           $assembly = [Reflection.AssemblyName]::GetAssemblyName($ui).Version.ToString()
           $file = [Diagnostics.FileVersionInfo]::GetVersionInfo($ui).FileVersion
-          if ($assembly -ne '0.1.0.0' -or $file -ne '0.7.0.0') { throw "UI candidate mismatch $assembly / $file" }
-          $expected = '84fa9cb89627af87c28f467403c48f24ec43db8c8d0aca319652470b4f914737'
+          if ($assembly -ne '0.1.0.0' -or $file -ne '0.7.0.0') { throw "UI stable mismatch $assembly / $file" }
+          $expected = '1a0abf38ad63c0a3f3bf21ad08ef781cad621320c6d2e2669082027ee36a86f9'
           foreach ($candidate in @($ui, (Resolve-Path 'libs/Opsis.UI.dll').Path)) {
-            if ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Exact OPSIS.UI candidate hash mismatch' }
+            if ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Exact OPSIS.UI stable hash mismatch' }
           }
-          Write-Host 'Candidate ABI 0.1.0.0 / UI 0.7.0.0 verified; not production approval.'
+          Write-Host 'Stable library ABI 0.1.0.0 / UI 0.7.0.0 verified; application release separate.'
 
       - name: Package exact host-owned plugin ZIP
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
