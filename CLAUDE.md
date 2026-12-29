@@ -1,5 +1,9 @@
 # Opsis News Crawler — project guide for Claude Code
 
+## 0. Mandatory first read
+
+Before any project document or work, read the current [APPLICATION-CAPABILITIES.md](https://github.com/gs-applabs/gs-applabs/blob/main/APPLICATION-CAPABILITIES.md) from central main. Follow the registry's source/branch preflight, deduplication and end-of-session update contract; then follow local AGENTS.md and master roadmap. This applies to every Claude session and branch.
+
 ## Current stable shared UI adoption (27 December 2026)
 The unreleased normal-build dependency is the exact official OPSIS.UI v0.7.0 (see `libs/Opsis.UI.manifest.json`). Host/plugin byte identity is mandatory. The historical 2.8/0.6.1 preflight below applies only to its original release, not to the new stable UI payload. Do not mix old installed host DLLs with the new plugin. The published Crawler release remains unchanged.
 
