@@ -417,6 +417,50 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void RelationGraphPointerUsesSharedGeometryAndDoesNotGuessAmbiguousConnections()
+    {
+        var rows=new[]{
+            new EntityLink("A","B",5,Array.Empty<string>()),
+            new EntityLink("A","C",4,Array.Empty<string>())};
+        var area=new System.Drawing.Rectangle(10,20,400,240);
+        foreach(bool rtl in new[]{false,true})
+        {
+            var nodes=AnalyticsForm.RelationLayout(rows,area,40,100,0,rtl);
+            Assert.Equal(3,nodes.Count);
+            Assert.Equal(rtl,nodes["A"].Label.Left>nodes["B"].Label.Left);
+            var unique=nodes["B"].Label.Location;
+            unique.Offset(5,5);
+            Assert.Equal(0,AnalyticsForm.RelationIndexAt(rows,nodes,area,unique,-1,6));
+            var shared=nodes["A"].Label.Location;
+            shared.Offset(5,5);
+            Assert.Equal(-1,AnalyticsForm.RelationIndexAt(rows,nodes,area,shared,-1,6));
+            Assert.Equal(1,AnalyticsForm.RelationIndexAt(rows,nodes,area,shared,1,6));
+            Assert.Equal(-1,AnalyticsForm.RelationIndexAt(rows,nodes,area,new System.Drawing.Point(0,0),0,6));
+        }
+        var simple=new[]{rows[0]};
+        var pair=AnalyticsForm.RelationLayout(simple,area,40,100,-1,false);
+        Assert.Equal(0,AnalyticsForm.RelationIndexAt(simple,pair,area,
+            new System.Drawing.Point(area.Left+area.Width/2,area.Top+area.Height/2),-1,6));
+        Assert.Empty(AnalyticsForm.RelationLayout(rows,new System.Drawing.Rectangle(0,0,20,20),40,5,0,false));
+    }
+
+    [Fact]
+    public void EntityAndRelationReloadRestoresIdentityNotPreviousRowNumber()
+    {
+        var original=new EntityLink("European Commission","Angela Merkel",2,Array.Empty<string>());
+        var changed=new[]{new EntityLink("Other A","Other B",10,Array.Empty<string>()),
+            new EntityLink("angela merkel","European Commission",5,Array.Empty<string>())};
+        Assert.Equal(1,AnalyticsForm.RelationEvidenceRow(changed,original));
+        Assert.Equal(-1,AnalyticsForm.RelationEvidenceRow(changed,new EntityLink("Missing","Pair",1,Array.Empty<string>())));
+        Assert.Equal(-1,AnalyticsForm.RelationEvidenceRow(changed,null));
+        var entities=new[]{new NewsEntity("Other",10,2,Array.Empty<string>()),
+            new NewsEntity("European Commission",4,3,Array.Empty<string>())};
+        Assert.Equal(1,AnalyticsForm.EntityEvidenceRow(entities,"european commission"));
+        Assert.Equal(-1,AnalyticsForm.EntityEvidenceRow(entities,"Missing"));
+        Assert.Equal(-1,AnalyticsForm.EntityEvidenceRow(entities,null));
+    }
+
+    [Fact]
     public void StoryTimelineUsesRealTimeSpacingAndCyclesCoincidentReports()
     {
         var first=new DateTimeOffset(2026,12,1,0,0,0,TimeSpan.Zero);

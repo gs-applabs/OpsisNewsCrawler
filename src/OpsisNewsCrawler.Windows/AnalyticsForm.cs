@@ -138,6 +138,21 @@ public sealed class AnalyticsForm : Form
                 }
                 return;
             }
+            if(drawing==View.Relations)
+            {
+                int selected=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+                var layout=CurrentRelationLayout(selected);
+                int index=RelationIndexAt(relations,layout.Nodes,layout.Area,e.Location,selected,
+                    Math.Max(5,6*DeviceDpi/96));
+                if(index>=0&&index<lines.Items.Count)
+                {
+                    lines.SelectedIndices.Clear();
+                    lines.Items[index].Selected=true;
+                    lines.Items[index].EnsureVisible();
+                    canvas.Invalidate();
+                }
+                return;
+            }
             if(drawing==View.Trend)
             {
                 var index=TrendIndexAt(TrendPlot(),e.Location,trend.Count);
@@ -266,6 +281,11 @@ public sealed class AnalyticsForm : Form
         var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
         var picture = drawn || view is View.Entities or View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
         var previousRiskKey=drawing==View.Risk&&lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var oldRisk)?oldRisk.Key:null;
+        int previousIndex=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        string? previousEntity=drawing==View.Entities&&view==View.Entities&&IsEntityRow(previousIndex,entities.Count)
+            ?entities[previousIndex].Name:null;
+        EntityLink? previousRelation=drawing==View.Relations&&view==View.Relations&&IsEntityRow(previousIndex,relations.Count)
+            ?relations[previousIndex]:null;
         EconomicObservation? previousObservation=null;
         if(drawing==View.Indicators&&view==View.Indicators&&lines.SelectedIndices.Count==1)
         {
@@ -404,7 +424,7 @@ public sealed class AnalyticsForm : Form
                     note.Text = Loc.T("analyticsDetail.changesNote");
                     break;
             }
-            if ((drawn && tiles.Count == 0)||(view==View.Entities&&entities.Count==0))
+            if ((drawn && tiles.Count == 0)||(view==View.Entities&&entities.Count==0)||(view==View.Relations&&relations.Count==0))
             { drawn = false; canvas.Visible = false; lines.Dock = DockStyle.Fill; }
             if (lines.Items.Count == 0) Add(Loc.T("analyticsR5.notEnough"), "");
         }
@@ -429,6 +449,17 @@ public sealed class AnalyticsForm : Form
         }
         canvas.AutoScrollMinSize = drawn ? new Size(0, TileRows() * TileHeight + 12) :
             view==View.Entities&&entities.Count>0?new Size(0,entities.Count*EntityRowHeight+16):Size.Empty;
+        int restored=view switch
+        {
+            View.Entities=>EntityEvidenceRow(entities,previousEntity),
+            View.Relations=>RelationEvidenceRow(relations,previousRelation),
+            _=>-1
+        };
+        if(restored>=0&&restored<lines.Items.Count)
+        {
+            lines.Items[restored].Selected=true;
+            lines.Items[restored].EnsureVisible();
+        }
         if (canvas.Visible) canvas.Invalidate();
         FitColumns();
     }
@@ -731,42 +762,107 @@ public sealed class AnalyticsForm : Form
         return selected.Concat(ranked).Distinct(StringComparer.Ordinal).Take(capacity).ToArray();
     }
 
-    /// <summary>N13: co-occurrence graph of names from observed headlines; selection follows the evidence list.</summary>
-    private void PaintGraph(Graphics g)
+    internal static int EntityEvidenceRow(IReadOnlyList<NewsEntity> rows,string? name)
     {
-        var area=Rectangle.Inflate(canvas.ClientRectangle,-10,-10);
-        if(area.Width<160||area.Height<45)return;
-        int selectedIndex=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
-        EntityLink? selected=selectedIndex>=0&&selectedIndex<relations.Count?relations[selectedIndex]:null;
-        if(selected is not null)
-        {
-            var heading=$"{selected.A} ↔ {selected.B} · "+Loc.T("analyticsDetail.shared",selected.Reports);
-            canvas.AccessibleDescription=heading;
-            TextRenderer.DrawText(g,heading,Font,new Rectangle(area.X,area.Y,area.Width,Font.Height+4),Ink,
-                TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
-            int header=Font.Height+8;
-            area=new Rectangle(area.X,area.Y+header,area.Width,Math.Max(0,area.Height-header));
-        }
-        else canvas.AccessibleDescription="";
-        if(area.Height<30)return;
-        int rowHeight=Math.Max(Font.Height+9,26*DeviceDpi/96);
-        int perSide=Math.Clamp(area.Height/rowHeight,1,7);
-        var names=RelationNames(relations,perSide*2,selectedIndex);
-        if(names.Length==0)return;
-        int leftCount=(names.Length+1)/2;
-        if(selected is not null&&names.Length>1&&names[0]==selected.A&&names[1]==selected.B)
-            (names[1],names[leftCount])=(names[leftCount],names[1]);
-        int labelWidth=Math.Min(area.Width/3,Math.Max(90,180*DeviceDpi/96));
+        if(string.IsNullOrEmpty(name))return -1;
+        for(int i=0;i<rows.Count;i++)
+            if(string.Equals(rows[i].Name,name,StringComparison.OrdinalIgnoreCase))return i;
+        return -1;
+    }
+
+    internal static int RelationEvidenceRow(IReadOnlyList<EntityLink> rows,EntityLink? previous)
+    {
+        if(previous is null)return -1;
+        bool Same(string a,string b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
+        for(int i=0;i<rows.Count;i++)
+            if((Same(rows[i].A,previous.A)&&Same(rows[i].B,previous.B))||
+               (Same(rows[i].A,previous.B)&&Same(rows[i].B,previous.A)))return i;
+        return -1;
+    }
+
+    // One geometry owner for painting and pointer admission, including RTL.
+    internal static Dictionary<string,(Rectangle Label,Point Anchor)> RelationLayout(
+        IReadOnlyList<EntityLink> rows,Rectangle area,int rowHeight,int labelWidth,int selectedIndex,bool rtl)
+    {
         var at=new Dictionary<string,(Rectangle Label,Point Anchor)>(StringComparer.Ordinal);
+        if(area.Width<160||area.Height<30||rowHeight<5||labelWidth<1||labelWidth>area.Width/3)return at;
+        int perSide=Math.Clamp(area.Height/rowHeight,1,7);
+        var names=RelationNames(rows,perSide*2,selectedIndex);
+        int leftCount=(names.Length+1)/2;
+        if(IsEntityRow(selectedIndex,rows.Count)&&names.Length>1)
+            (names[1],names[leftCount])=(names[leftCount],names[1]);
         for(int i=0;i<names.Length;i++)
         {
-            bool left=i<leftCount;
-            int index=left?i:i-leftCount;
-            int count=left?leftCount:names.Length-leftCount;
+            bool first=i<leftCount;
+            bool left=first!=rtl;
+            int index=first?i:i-leftCount;
+            int count=first?leftCount:names.Length-leftCount;
             int y=area.Top+(int)((index+0.5)*area.Height/Math.Max(1,count))-rowHeight/2;
             var bounds=new Rectangle(left?area.Left:area.Right-labelWidth,y,labelWidth,rowHeight-4);
             at[names[i]]=(bounds,new Point(left?bounds.Right:bounds.Left,bounds.Top+bounds.Height/2));
         }
+        return at;
+    }
+
+    private (Rectangle Area,Dictionary<string,(Rectangle Label,Point Anchor)> Nodes) CurrentRelationLayout(int selectedIndex)
+    {
+        var area=Rectangle.Inflate(canvas.ClientRectangle,-10,-10);
+        if(IsEntityRow(selectedIndex,relations.Count))
+        {
+            int header=Font.Height+8;
+            area=new Rectangle(area.X,area.Y+header,area.Width,Math.Max(0,area.Height-header));
+        }
+        int rowHeight=Math.Max(Font.Height+9,26*DeviceDpi/96);
+        int labelWidth=Math.Min(area.Width/3,Math.Max(90,180*DeviceDpi/96));
+        return (area,RelationLayout(relations,area,rowHeight,labelWidth,selectedIndex,Loc.IsRtl));
+    }
+
+    internal static int RelationIndexAt(IReadOnlyList<EntityLink> rows,
+        IReadOnlyDictionary<string,(Rectangle Label,Point Anchor)> nodes,Rectangle area,Point location,int selectedIndex,int tolerance)
+    {
+        if(!area.Contains(location))return -1;
+        var hits=new List<int>();
+        // A label can select a unique visible connection, but must never
+        // silently choose one of several different evidence relationships.
+        string? label=nodes.Where(n=>n.Value.Label.Contains(location)).Select(n=>n.Key).FirstOrDefault();
+        int mid=area.Left+area.Width/2;
+        using var hitPen=new Pen(Color.Black,Math.Max(1,tolerance)*2f);
+        for(int i=0;i<rows.Count;i++)
+        {
+            var row=rows[i];
+            if(!nodes.TryGetValue(row.A,out var a)||!nodes.TryGetValue(row.B,out var b))continue;
+            if(label is not null)
+            {
+                if(row.A==label||row.B==label)hits.Add(i);
+                continue;
+            }
+            using var curve=new GraphicsPath();
+            curve.AddBezier(a.Anchor,new Point(mid,a.Anchor.Y),new Point(mid,b.Anchor.Y),b.Anchor);
+            if(curve.IsOutlineVisible(location,hitPen))hits.Add(i);
+        }
+        return hits.Count==1?hits[0]:hits.Contains(selectedIndex)?selectedIndex:-1;
+    }
+
+    /// <summary>N13: co-occurrence graph of names from observed headlines; pointer and keyboard list share evidence selection.</summary>
+    private void PaintGraph(Graphics g)
+    {
+        var full=Rectangle.Inflate(canvas.ClientRectangle,-10,-10);
+        if(full.Width<160||full.Height<45)return;
+        int selectedIndex=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        EntityLink? selected=IsEntityRow(selectedIndex,relations.Count)?relations[selectedIndex]:null;
+        var flags=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix|
+            (Loc.IsRtl?TextFormatFlags.RightToLeft|TextFormatFlags.Right:TextFormatFlags.Left);
+        if(selected is not null)
+        {
+            var heading=$"{selected.A} ↔ {selected.B} · "+Loc.T("analyticsDetail.shared",selected.Reports);
+            canvas.AccessibleDescription=heading;
+            TextRenderer.DrawText(g,heading,Font,new Rectangle(full.X,full.Y,full.Width,Font.Height+4),Ink,flags);
+        }
+        else canvas.AccessibleDescription=Loc.T("analyticsR5.relations");
+        var layout=CurrentRelationLayout(selectedIndex);
+        var area=layout.Area;
+        var at=layout.Nodes;
+        if(at.Count==0)return;
         var hc=SystemInformation.HighContrast;
         foreach(var link in relations.OrderBy(r=>ReferenceEquals(r,selected)?1:0).ThenBy(r=>r.Reports))
         {
@@ -787,7 +883,7 @@ public sealed class AnalyticsForm : Form
             using var activeBorder=new Pen(hc?SystemColors.Highlight:GalleryColorContrast.Readable(Theme.Accent,Theme.Surface),2);
             g.DrawRectangle(active?activeBorder:border,node.Label);
             TextRenderer.DrawText(g,name,Font,Rectangle.Inflate(node.Label,-5,-2),Ink,
-                TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+                TextFormatFlags.VerticalCenter|flags);
         }
     }
 
