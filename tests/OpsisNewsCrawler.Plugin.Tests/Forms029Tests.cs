@@ -120,6 +120,35 @@ public sealed class Forms029Tests
     });
 
     [Fact]
+    public void EvidenceOriginButtonSelectsOnlyAdmittedReportsAndSplitRejectsDuplicateOnlyRemainder() => OnSta(() =>
+    {
+        var previous=Loc.Language;
+        try
+        {
+            Loc.SetLanguage("ar");
+            var now=DateTimeOffset.UtcNow;
+            var a=new NewsItem("Reuters report A","https://example.org/a","A",now);
+            var b=new NewsItem("Reuters report B","https://example.net/b","B",now);
+            var cluster=new StoryCluster("id","Example",now,new[]{a,b,a with {Url=a.Url+"#copy"}},2);
+            using var form=new P3EvidenceForm(cluster,_=>throw new InvalidOperationException("Invalid split invoked"))
+                {ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(-4000,0)};
+            form.Show();Application.DoEvents();
+            var list=Assert.IsType<ListView>(Assert.Single(form.Controls.Find("story-evidence-reports",true)));
+            var button=Assert.Single(form.Controls.Find("story-evidence-split",true));
+            var origin=Assert.IsType<Button>(Assert.Single(form.Controls.Find("story-evidence-origin-select",true)));
+            Assert.True(origin.TabStop);Assert.False(string.IsNullOrWhiteSpace(origin.AccessibleName));
+            Assert.Equal(2,list.Items.Count);
+            origin.PerformClick();Application.DoEvents();
+            Assert.Equal(new[]{0,1},list.SelectedIndices.Cast<int>().ToArray());
+            Assert.False(button.Enabled);
+            list.Items[0].Selected=false;Application.DoEvents();
+            Assert.True(button.Enabled);
+            form.Close();
+        }
+        finally{Loc.SetLanguage(previous);}
+    });
+
+    [Fact]
     public void YahooSearchCancelsOnQueryChangeAndDiscardsOldResult() => OnSta(() =>
     {
         var dir = Path.Combine(Path.GetTempPath(), "crawler-yahoo-ui-" + Guid.NewGuid().ToString("N"));

@@ -56,13 +56,20 @@ public static class StoryGrouping
         return false;
     }
 
+    public static bool CanSplit(StoryCluster group, IEnumerable<NewsItem> selected)
+        => IsProperSubset(group.Reports.Select(ReportId).ToHashSet(StringComparer.Ordinal),
+            selected.Select(ReportId).ToHashSet(StringComparer.Ordinal));
+
+    private static bool IsProperSubset(HashSet<string> all, HashSet<string> chosen)
+        => chosen.Count > 0 && chosen.IsProperSubsetOf(all);
+
     public static bool TrySplit(IReadOnlyDictionary<string, string> current, StoryCluster group,
         IEnumerable<NewsItem> selected, out Dictionary<string, string> updated)
     {
         updated = Normalize(current);
         var all = group.Reports.Select(ReportId).ToHashSet(StringComparer.Ordinal);
         var chosen = selected.Select(ReportId).ToHashSet(StringComparer.Ordinal);
-        if (chosen.Count == 0 || chosen.Count >= all.Count || !chosen.IsSubsetOf(all)) return false;
+        if (!IsProperSubset(all, chosen)) return false;
         var remainingGroup = group.ManualGroupId ?? Guid.NewGuid().ToString("N");
         var newGroup = Guid.NewGuid().ToString("N");
         foreach (var id in all) updated[id] = chosen.Contains(id) ? newGroup : remainingGroup;

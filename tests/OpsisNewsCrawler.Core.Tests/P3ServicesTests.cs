@@ -54,6 +54,20 @@ public sealed class P3ServicesTests
     {
         Assert.Equal(expected,FactCheckSupport.MentionsRetraction(new NewsItem(title,"https://example.org/a","Source",Now)));
     }
+    [Fact]public void SplitAdmissionUsesCanonicalIdentityNotRawRows()
+    {
+        var a=new NewsItem("A","https://example.org/A","Source",Now);
+        var b=new NewsItem("B","https://example.org/a","Source",Now);
+        var duplicate=a with{Url=a.Url+"#copy"};
+        var cluster=new StoryCluster("id","Example",Now,new[]{a,b,duplicate},1);
+        Assert.True(StoryGrouping.CanSplit(cluster,new[]{a,duplicate}));
+        Assert.False(StoryGrouping.CanSplit(cluster,new[]{a,b}));
+        Assert.False(StoryGrouping.CanSplit(cluster,Array.Empty<NewsItem>()));
+        Assert.False(StoryGrouping.CanSplit(cluster,new[]{a with{Url="https://example.net/other"}}));
+        Assert.False(StoryGrouping.TrySplit(new Dictionary<string,string>(),cluster,new[]{a,b},out _));
+        Assert.True(StoryGrouping.TrySplit(new Dictionary<string,string>(),cluster,new[]{a,duplicate},out var result));
+        Assert.Equal(2,result.Count);
+    }
     [Fact]public void FinancePolicyKeeps15MinuteMinimumAndHonorsBlocks()
     {
         Assert.False(FinanceSourcePolicy.MayPoll(true,false,Now,Now.AddMinutes(-12)));

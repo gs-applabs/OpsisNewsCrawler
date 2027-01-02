@@ -61,8 +61,8 @@ public sealed class P3EvidenceForm : Form
             }){Tag=i,Group=groups[i]};
             reportList.Items.Add(row);
         }
-        // A compact publisher distribution uses actual admitted counts and
-        // selects one corresponding report without changing split semantics.
+        // A compact publisher distribution uses actual admitted counts.
+        // Origin controls select only the admitted reports behind that hint.
         var publisherPlot=new FlowLayoutPanel{Dock=DockStyle.Top,Height=Math.Max(80,Font.Height*5),
             AutoScroll=true,WrapContents=false,Padding=new Padding(6),Name="story-evidence-publishers",
             AccessibleName=Loc.T("mood.col.source")};
@@ -84,6 +84,19 @@ public sealed class P3EvidenceForm : Form
             }
             card.Click+=(_,_)=>SelectGroup();label.Click+=(_,_)=>SelectGroup();bar.Click+=(_,_)=>SelectGroup();
             publisherPlot.Controls.Add(card);
+        }
+        // Use the existing localized common-origin hints, not a second
+        // attribution algorithm. The native buttons also support keyboard use.
+        foreach(var origin in review.OriginHints)
+        {
+            var title=origin.Agency is {} agency?Loc.T("intelDetail.origin",agency):Loc.T("intelDetail.same");
+            var label=new Button{Width=Math.Max(150,Math.Min(360,TextRenderer.MeasureText(title,Font).Width+38)),
+                Height=Math.Max(42,Font.Height*3),AutoEllipsis=true,UseMnemonic=false,
+                Text=title+" · "+origin.ReportIndices.Count,Name="story-evidence-origin-select",
+                TabStop=true,FlatStyle=FlatStyle.System,Margin=new Padding(3)};
+            label.AccessibleName=label.Text;
+            label.Click+=(_,_)=>SelectOrigin(origin.ReportIndices);
+            publisherPlot.Controls.Add(label);
         }
         reportList.DoubleClick+=(_,_)=>Open();
         reportList.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){Open();e.Handled=true;}};
@@ -112,13 +125,11 @@ public sealed class P3EvidenceForm : Form
             var split=new FlatButton {Name="story-evidence-split",Text=Loc.T("storyR5.split"),Enabled=false};
             split.Width=Math.Max(180,TextRenderer.MeasureText(split.Text,split.Font).Width+32);
             split.AccessibleName=split.Text;
-            reportList.SelectedIndexChanged+=(_,_)=>split.Enabled=reportList.SelectedIndices.Count>0 &&
-                reportList.SelectedIndices.Count<cluster.Reports.Count;
+            reportList.SelectedIndexChanged+=(_,_)=>split.Enabled=StoryGrouping.CanSplit(cluster,SelectedReports());
             split.Click+=(_,_)=>
             {
-                var chosen=reportList.SelectedIndices.Cast<int>().Where(i=>i>=0&&i<reports.Count)
-                    .Select(i=>reports[i]).ToArray();
-                if(chosen.Length>0 && chosen.Length<cluster.Reports.Count && splitReports(chosen))
+                var chosen=SelectedReports();
+                if(StoryGrouping.CanSplit(cluster,chosen) && splitReports(chosen))
                     DialogResult=DialogResult.OK;
             };
             actions.Controls.Add(split);
@@ -175,6 +186,25 @@ public sealed class P3EvidenceForm : Form
             ForeColor=header.ForeColor=reportList.ForeColor=details.ForeColor=left.ForeColor=right.ForeColor=SystemColors.WindowText;
             publisherPlot.BackColor=SystemColors.Window;publisherPlot.ForeColor=SystemColors.WindowText;
         }
+    }
+
+    private NewsItem[] SelectedReports() => reportList.SelectedIndices.Cast<int>()
+        .Where(i=>i>=0&&i<reports.Count).Select(i=>reports[i]).ToArray();
+
+    private void SelectOrigin(IReadOnlyList<int> indices)
+    {
+        var admitted=indices.Where(i=>i>=0&&i<reports.Count).Distinct().ToArray();
+        if(admitted.Length==0)return;
+        reportList.BeginUpdate();
+        try
+        {
+            reportList.SelectedIndices.Clear();
+            foreach(var index in admitted)reportList.Items[index].Selected=true;
+            reportList.Items[admitted[0]].Focused=true;
+            reportList.Items[admitted[0]].EnsureVisible();
+        }
+        finally{reportList.EndUpdate();}
+        reportList.Focus();
     }
 
     /// <summary>N18: one or two selected reports side by side, only their RSS headline and summary (no full article is copied).</summary>
