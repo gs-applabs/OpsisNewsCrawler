@@ -8,7 +8,10 @@ public sealed record NewsEntity(string Name, int Reports, int Publishers, IReadO
 /// <summary>Two names that appear in the same headlines (N13); the links are the evidence.</summary>
 public sealed record EntityLink(string A, string B, int Reports, IReadOnlyList<string> Links);
 
-public sealed record TrendBucket(DateTimeOffset Start, int Reports, int Publishers);
+public sealed record TrendBucket(DateTimeOffset Start, int Reports, int Publishers)
+{
+    public IReadOnlyList<string> Links { get; init; }=Array.Empty<string>();
+}
 
 public sealed record CoverageRow(string Headline, int Reports, int Publishers, DateTimeOffset Latest);
 
@@ -102,7 +105,7 @@ public static class NewsAnalytics
             var end = now.AddHours(-i * hoursPerBucket);
             var start = end.AddHours(-hoursPerBucket);
             var inside = matching.Where(n => n.PublishedAt > start && n.PublishedAt <= end).ToList();
-            result.Add(new TrendBucket(start, inside.Count, Publishers(inside)));
+            result.Add(new TrendBucket(start,inside.Count,Publishers(inside)){Links=Links(inside)});
         }
         return result;
     }

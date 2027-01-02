@@ -18,12 +18,25 @@ public static class NewsSearch
 
     // Analytics must count the bounded matching population, not just the first display page.
     internal static IReadOnlyList<NewsItem> FindBounded(IEnumerable<NewsItem> news, NewsQuery query, int limit)
+        => Rank(news,query,limit,MaxScannedNews);
+
+    // Keep the live revision authoritative even when it no longer matches
+    // the query. A stale archive revision must not reappear as a current hit.
+    internal static IReadOnlyList<NewsItem> FindAvailable(IEnumerable<NewsItem> live,IEnumerable<NewsItem> archived,NewsQuery query)
+    {
+        var current=live.Where(n=>n.Kind==NewsItemKind.News&&!string.IsNullOrWhiteSpace(n.Title)).Take(MaxScannedNews);
+        var retained=archived.Where(n=>n.Kind==NewsItemKind.News&&!string.IsNullOrWhiteSpace(n.Title)).Take(NewsArchive.MaxItems);
+        return Rank(current.Concat(retained).DistinctBy(StoryGrouping.ReportId,StringComparer.Ordinal),
+            query,MaxResults,MaxScannedNews+NewsArchive.MaxItems);
+    }
+
+    private static IReadOnlyList<NewsItem> Rank(IEnumerable<NewsItem> news,NewsQuery query,int limit,int scanLimit)
     {
         ArgumentNullException.ThrowIfNull(news);
         ArgumentNullException.ThrowIfNull(query);
         var terms = Terms(query.Text);
         var scored = new List<(NewsItem Item, int Score)>();
-        foreach (var item in news.Where(n => n.Kind == NewsItemKind.News).Take(MaxScannedNews))
+        foreach (var item in news.Where(n => n.Kind == NewsItemKind.News).Take(scanLimit))
         {
             if (query.From is { } from && item.PublishedAt < from) continue;
             if (query.To is { } to && item.PublishedAt > to) continue;
@@ -48,10 +61,11 @@ public static class NewsSearch
         if (query.Topic is { } topic)
         {
             var snapshot=ranked.ToArray();
-            var matched=TopicMatcher.MatchedItems(snapshot,new[]{topic});
+            var matched=TopicMatcher.MatchedItems(snapshot,new[]{topic},scanLimit:scanLimit);
             ranked=snapshot.Where(matched.Contains);
         }
-        return ranked.Take(Math.Clamp(limit, 1, MaxScannedNews)).ToArray();
+        return ranked.DistinctBy(StoryGrouping.ReportId,StringComparer.Ordinal)
+            .Take(Math.Clamp(limit,1,scanLimit)).ToArray();
     }
 
     private static string NormalizeText(string text) => Breaking.Normalize(text).ToLowerInvariant();

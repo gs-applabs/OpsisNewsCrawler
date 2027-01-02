@@ -490,6 +490,18 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void EvidenceMenuRejectsUnsafeLinksAndPreservesDistinctReportAddresses()
+    {
+        var links=new string?[]{"https://example.org/A","https://EXAMPLE.org/A#copy",
+            "https://example.org/a","https://example.org/A?q=1","http://127.0.0.1/private",
+            "https://user@example.org/","javascript:alert(1)",null};
+        Assert.Equal(new[]{"https://example.org/A","https://example.org/a","https://example.org/A?q=1"},
+            AnalyticsForm.AdmittedEvidenceLinks(links));
+        Assert.Equal(10,AnalyticsForm.AdmittedEvidenceLinks(Enumerable.Range(0,20)
+            .Select(i=>"https://example.org/"+i)).Count);
+    }
+
+    [Fact]
     public void ComparisonPlotUsesObservedDateSpacingAndMirrorsPointerSelection()
     {
         var first=new DateOnly(2026,1,1);

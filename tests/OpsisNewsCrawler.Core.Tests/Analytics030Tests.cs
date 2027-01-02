@@ -724,6 +724,41 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void AvailableSearchCombinesLiveAndArchiveBeforeRankingWithoutStaleRevision()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        try
+        {
+            var archive=new NewsArchive(Path.Combine(dir,"archive.json"));
+            var now=DateTimeOffset.UtcNow;
+            var old=new NewsItem("Athens old headline","https://example.org/A","Archive",now.AddHours(-2));
+            var historical=new NewsItem("Athens historical report","https://example.org/a","Archive",now.AddHours(-3));
+            archive.Observe(new[]{old,historical},now);
+            var revised=old with{Title="London revised headline",Url=old.Url+"#new",PublishedAt=now};
+            var current=new NewsItem("Athens current report","https://example.net/current","Live",now);
+            var result=archive.SearchAvailable(new[]{revised,current,current},new NewsQuery("Athens"));
+            Assert.Equal(new[]{current.Url,historical.Url},result.Select(n=>n.Url));
+            Assert.Equal(2,archive.Count);
+            var live=Enumerable.Range(0,NewsSearch.MaxScannedNews)
+                .Select(i=>new NewsItem("Unrelated","https://example.net/"+i,"Live",now));
+            Assert.Equal(2,archive.SearchAvailable(live,new NewsQuery("Athens")).Count);
+        }
+        finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+    }
+
+    [Fact]
+    public void TrendEvidenceUsesSameBucketAndCanonicalIdentityAsCounts()
+    {
+        var a=new NewsItem("Athens report","https://example.org/A","A",Now.AddMinutes(-20));
+        var b=a with{Url="https://example.org/a",PublishedAt=Now.AddMinutes(-30)};
+        var older=a with{Url="https://example.net/old",PublishedAt=Now.AddHours(-3)};
+        var trend=NewsAnalytics.Trend(new[]{a,a with{Url=a.Url+"#alias"},b,older},"Athens",Now,2,2);
+        Assert.Equal(2,trend[1].Reports);
+        Assert.Equal(new[]{a.Url,b.Url},trend[1].Links);
+        Assert.Equal(older.Url,Assert.Single(trend[0].Links));
+    }
+
+    [Fact]
     public void IndexedArchiveMatchesLiveSearchAndInvalidatesAfterChanges()
     {
         var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");

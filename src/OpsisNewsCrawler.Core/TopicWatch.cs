@@ -79,10 +79,12 @@ public static class TopicMatcher
 
     /// <summary>Filter every bounded archive row, not just the highest-scoring
     /// 300 matches displayed by the research dashboard.</summary>
-    internal static IReadOnlySet<NewsItem> MatchedItems(IEnumerable<NewsItem> news,IEnumerable<TopicWatch> topics,TopicFilter? filter=null)=>
-        Match(news,topics,filter).Select(m=>m.Item).ToHashSet();
+    internal static IReadOnlySet<NewsItem> MatchedItems(IEnumerable<NewsItem> news,IEnumerable<TopicWatch> topics,TopicFilter? filter=null,
+        int scanLimit=NewsSearch.MaxScannedNews)=>
+        Match(news,topics,filter,scanLimit).Select(m=>m.Item).ToHashSet();
 
-    private static IEnumerable<TopicMatch> Match(IEnumerable<NewsItem> news,IEnumerable<TopicWatch> topics,TopicFilter? filter)
+    private static IEnumerable<TopicMatch> Match(IEnumerable<NewsItem> news,IEnumerable<TopicWatch> topics,TopicFilter? filter,
+        int scanLimit=NewsSearch.MaxScannedNews)
     {
         // Terms and regions are normalised once, not once per story (1000 stories x 50 topics x 20 terms); null terms from a hand-edited config are ignored.
         var catalog = topics.Where(t => t.Enabled && !string.IsNullOrWhiteSpace(t.Name))
@@ -94,7 +96,7 @@ public static class TopicMatcher
                 Region: Breaking.Normalize((t.Region ?? "").Trim()).ToLowerInvariant(),
                 RegionUsable: (t.Region ?? "").Trim().Length > 1))
             .ToArray();
-        foreach(var item in news.Where(n=>n.Kind==NewsItemKind.News).Take(NewsSearch.MaxScannedNews))
+        foreach(var item in news.Where(n=>n.Kind==NewsItemKind.News).Take(Math.Clamp(scanLimit,1,NewsSearch.MaxScannedNews+NewsArchive.MaxItems)))
         {
             var content = Breaking.Normalize(item.Title + " " + (item.Summary ?? "")).ToLowerInvariant();
             foreach (var entry in catalog)

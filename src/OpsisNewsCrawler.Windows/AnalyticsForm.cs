@@ -21,6 +21,8 @@ public sealed class AnalyticsForm : Form
     private readonly FlatComboBox calendarPeriod = new() { Width = 200 };
     private readonly FlatButton loadIndicators = new();
     private readonly FlatButton addEntityTopic = new(){Name="analytics-add-entity-topic",Enabled=false};
+    private readonly FlatButton openEvidence=new(){Name="analytics-open-evidence",Enabled=false};
+    private readonly ContextMenuStrip evidenceMenu=new();
     private readonly FlatButton loadEurostatIndicators = new();
     private readonly FlatComboBox indicatorSeries = new() { Width = 250 };
     private static readonly string[] IndicatorIds = { EconomicCalendar.BlsCpiSeries, EconomicCalendar.BlsUnemploymentSeries,
@@ -109,7 +111,10 @@ public sealed class AnalyticsForm : Form
         addEntityTopic.Text=Loc.T("settingsR5.addTopic");
         addEntityTopic.AccessibleName=addEntityTopic.Text;
         addEntityTopic.Click+=(_,_)=>SaveSelectedEntity();
-        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators, indicatorSeries,addEntityTopic });
+        openEvidence.Text=Loc.T("btn.open")+" · "+Loc.T("intelR5.source");
+        openEvidence.AccessibleName=openEvidence.Text;
+        openEvidence.Click+=(_,_)=>OpenSelected();
+        bar.Controls.AddRange(new Control[] { views, box, benchmark, category, calendarPeriod, archive, loadIndicators, loadEurostatIndicators, indicatorSeries,addEntityTopic,openEvidence });
         lines.Columns.Add(Loc.T("analyticsR5.item"), 520);
         lines.Columns.Add(Loc.T("analyticsR5.figures"), 460);
         lines.ClientSizeChanged += (_, _) => FitColumns();
@@ -229,6 +234,7 @@ public sealed class AnalyticsForm : Form
                 else if(top+EntityRowHeight>visibleTop+canvas.ClientSize.Height)
                     canvas.AutoScrollPosition=new Point(0,Math.Max(0,top+EntityRowHeight-canvas.ClientSize.Height));
             }
+            openEvidence.Enabled=SelectedEvidenceLinks().Count>0;
             canvas.Invalidate(); };
         host.QuotesUpdated += RefreshMarketPresentation;
         Controls.Add(lines); Controls.Add(canvas); Controls.Add(note); Controls.Add(bar);
@@ -276,6 +282,7 @@ public sealed class AnalyticsForm : Form
     internal void Reload()
     {
         if (IsDisposed) return;
+        evidenceMenu.Close();openEvidence.Enabled=false;
         var view = (View)Math.Max(0, views.SelectedIndex);
         box.Visible = view is View.Trend or View.Search or View.NearMoves;
         box.AccessibleName=Loc.T(view==View.NearMoves?"analyticsR5.item":"analyticsR5.search");
@@ -428,7 +435,7 @@ public sealed class AnalyticsForm : Form
                 case View.Search:
                     if (!host.Config.ArchiveNews) note.Text = Loc.T("analyticsDetail.archiveOff");
                     var query = new NewsQuery(box.Value);
-                    foreach (var n in host.Config.ArchiveNews ? host.Archive.Search(query) : NewsSearch.Find(news, query)) Add(n.Title, $"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}", n.Url);
+                    foreach (var n in host.Config.ArchiveNews ? host.Archive.SearchAvailable(news,query) : NewsSearch.Find(news, query)) Add(n.Title, $"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}", n.Url);
                     break;
                 case View.Changes:
                     foreach (var c in host.Config.ArchiveNews ? host.Archive.Changes : Array.Empty<ArticleChange>())
@@ -1205,7 +1212,7 @@ public sealed class AnalyticsForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; host.QuotesUpdated -= RefreshMarketPresentation; }
+        if (disposing) { evidenceMenu.Dispose(); indicatorRequest?.Cancel(); Theme.Changed -= ApplyLook; host.QuotesUpdated -= RefreshMarketPresentation; }
         base.Dispose(disposing);
     }
 
@@ -1227,11 +1234,48 @@ public sealed class AnalyticsForm : Form
         });
     }
 
+    internal static IReadOnlyList<string> AdmittedEvidenceLinks(IEnumerable<string?> candidates)
+        =>candidates.Where(NetGuard.IsPublicHttpUrl).Select(u=>u!)
+            .DistinctBy(ReadLaterStore.ArticleKey,StringComparer.Ordinal).Take(10).ToArray();
+
+    private IReadOnlyList<string> SelectedEvidenceLinks()
+    {
+        int index=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        if(index<0||index>=links.Count)return Array.Empty<string>();
+        IEnumerable<string?> candidates=drawing switch
+        {
+            View.Entities when index<entities.Count=>entities[index].Links,
+            View.Relations when index<relations.Count=>relations[index].Links,
+            View.Trend when index<trend.Count=>trend[index].Links,
+            _=>new[]{links[index]}
+        };
+        return AdmittedEvidenceLinks(candidates);
+    }
+
+    private static void OpenEvidenceLink(string url)
+    {
+        if(!NetGuard.IsPublicHttpUrl(url))return;
+        try { Process.Start(new ProcessStartInfo(url){UseShellExecute=true}); }
+        catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) { }
+    }
+
     private void OpenSelected()
     {
-        var index = lines.SelectedIndices.Count > 0 ? lines.SelectedIndices[0] : -1;
-        if (index < 0 || index >= links.Count || !NetGuard.IsPublicHttpUrl(links[index])) return;
-        try { Process.Start(new ProcessStartInfo(links[index]!) { UseShellExecute = true }); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        var selected=SelectedEvidenceLinks();
+        if(selected.Count==0)return;
+        if(selected.Count==1){OpenEvidenceLink(selected[0]);return;}
+        evidenceMenu.Close();
+        while(evidenceMenu.Items.Count>0)evidenceMenu.Items[0].Dispose();
+        foreach(var url in selected)
+        {
+            var uri=new Uri(url);
+            string label=uri.Host+uri.PathAndQuery;
+            if(label.Length>105)label=label[..102]+"…";
+            var item=new ToolStripMenuItem(label.Replace("&","&&")){ToolTipText=url,AccessibleName=url};
+            item.Click+=(_,_)=>OpenEvidenceLink(url);
+            evidenceMenu.Items.Add(item);
+        }
+        // Open from the selected list row or the accessible toolbar action.
+        evidenceMenu.Show(openEvidence,new Point(0,openEvidence.Height));
     }
 }

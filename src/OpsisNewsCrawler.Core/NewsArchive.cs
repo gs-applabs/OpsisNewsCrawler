@@ -98,6 +98,16 @@ public sealed class NewsArchive
         return NewsSearch.Find(candidates, query);
     }
 
+    /// <summary>Combine current news and the existing archive for a single
+    /// ranked, deduplicated search. No fetch, mutation, or extra index.
+    /// Caller must respect the archive opt-in.</summary>
+    public IReadOnlyList<NewsItem> SearchAvailable(IEnumerable<NewsItem> live,NewsQuery query)
+    {
+        NewsItem[] retained;
+        lock(gate)retained=Snapshot();
+        return NewsSearch.FindAvailable(live,retained,query);
+    }
+
     /// <summary>Bounded publication-date selection before display pagination.
     /// No new fetch and no extra store. The caller must respect archive opt-in.</summary>
     public IReadOnlyList<NewsItem> BetweenDates(DateOnly first,DateOnly last)
