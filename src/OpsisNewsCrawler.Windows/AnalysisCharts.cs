@@ -288,11 +288,14 @@ internal sealed class LineChart : Control
     private IReadOnlyList<double> a = Array.Empty<double>(), b = Array.Empty<double>();
     private IndexedPriceComparison? comparison;
     private bool comparisonMode;
+    internal DateOnly? SelectedComparisonDay{get;private set;}
+    internal event Action<DateOnly?>? ComparisonSelectionChanged;
 
     public LineChart()
     {
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         Font = new Font("Segoe UI", 9f);
+        TabStop=false;
     }
 
     internal static IEnumerable<(int Start, int Length)> FiniteRuns(IReadOnlyList<double> series)
@@ -314,7 +317,8 @@ internal sealed class LineChart : Control
     public void SetData(IReadOnlyList<double> strategy, IReadOnlyList<double> buyHold)
     {
         if(!comparisonMode&&a.SequenceEqual(strategy)&&b.SequenceEqual(buyHold))return;
-        comparisonMode=false;comparison=null;
+        comparisonMode=false;comparison=null;SelectedComparisonDay=null;
+        TabStop=false;AccessibleDescription="";
         a=strategy.ToArray();b=buyHold.ToArray();Invalidate();
     }
 
@@ -324,8 +328,92 @@ internal sealed class LineChart : Control
             comparison.Days.SequenceEqual(value.Days)&&comparison.Lines.Count==value.Lines.Count&&
             comparison.Lines.Zip(value.Lines).All(p=>p.First.Key==p.Second.Key&&p.First.Label==p.Second.Label&&
                 p.First.Values.SequenceEqual(p.Second.Values)))return;
-        comparisonMode=true;comparison=value;Invalidate();
+        bool initial=!comparisonMode||comparison is null;
+        var retained=SelectedComparisonDay;
+        comparisonMode=true;comparison=value;TabStop=true;AccessibleRole=AccessibleRole.Graphic;
+        DateOnly? next=value is {Days.Count:>0}&&initial?value.Days[^1]:
+            retained is {} day&&value is not null&&value.Days.Contains(day)?day:null;
+        SelectedComparisonDay=next;
+        DescribeComparison();
+        if(retained!=next)ComparisonSelectionChanged?.Invoke(next);
+        Invalidate();
     }
+
+    private int ComparisonIndex()
+    {
+        if(comparison is null||SelectedComparisonDay is not {} day)return -1;
+        for(int i=0;i<comparison.Days.Count;i++)if(comparison.Days[i]==day)return i;
+        return -1;
+    }
+
+    internal void SelectComparisonDay(DateOnly? day)
+    {
+        if(!comparisonMode)return;
+        if(day is {} wanted&&(comparison is null||!comparison.Days.Contains(wanted)))day=null;
+        if(SelectedComparisonDay==day)return;
+        SelectedComparisonDay=day;DescribeComparison();Invalidate();
+        ComparisonSelectionChanged?.Invoke(day);
+    }
+
+    private void DescribeComparison()
+    {
+        int index=ComparisonIndex();
+        AccessibleDescription=index<0||comparison is null?Loc.T("analysis.compare.select"):
+            comparison.Days[index].ToString("yyyy-MM-dd")+" · "+string.Join(" · ",
+                comparison.Lines.Select(line=>line.Label+": "+line.Values[index].ToString("0.00")));
+    }
+
+    private Rectangle LinePlot(int count,bool dated)
+    {
+        int side=Math.Max(60,Font.Height*4+8),legendHeight=Font.Height*(count+(dated?1:0))+16;
+        return new Rectangle(dated&&Loc.IsRtl?14:side,12,Math.Max(0,Width-side-14),Math.Max(0,Height-12-legendHeight));
+    }
+
+    internal static float ComparisonX(IReadOnlyList<DateOnly> dates,int index,Rectangle plot,bool rtl)
+    {
+        if(dates.Count<=1)return plot.Left+plot.Width/2f;
+        double fraction=(dates[index].DayNumber-dates[0].DayNumber)/(double)Math.Max(1,dates[^1].DayNumber-dates[0].DayNumber);
+        return plot.Left+(float)((rtl?1-fraction:fraction)*plot.Width);
+    }
+
+    internal static int ComparisonIndexAt(IReadOnlyList<DateOnly> dates,Rectangle plot,Point location,bool rtl)
+    {
+        if(dates.Count==0||plot.Width<20||plot.Height<20||location.X<plot.Left||location.X>plot.Right||
+            location.Y<plot.Top||location.Y>plot.Bottom)return -1;
+        int best=0;float distance=float.MaxValue;
+        for(int i=0;i<dates.Count;i++)
+        {
+            float candidate=Math.Abs(ComparisonX(dates,i,plot,rtl)-location.X);
+            if(candidate<distance){best=i;distance=candidate;}
+        }
+        return best;
+    }
+
+    protected override bool IsInputKey(Keys keyData)=>comparisonMode&&
+        ((keyData&Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Home or Keys.End)||base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if(!comparisonMode||comparison is not {Days.Count:>0}||e.Handled||e.Control||e.Alt||
+            e.KeyCode is not (Keys.Left or Keys.Right or Keys.Home or Keys.End))return;
+        int index=ComparisonIndex();
+        int direction=(e.KeyCode==Keys.Right?1:-1)*(Loc.IsRtl?-1:1);
+        int next=e.KeyCode switch{Keys.Home=>0,Keys.End=>comparison.Days.Count-1,
+            _=>index<0?(direction>0?0:comparison.Days.Count-1):Math.Clamp(index+direction,0,comparison.Days.Count-1)};
+        SelectComparisonDay(comparison.Days[next]);e.Handled=e.SuppressKeyPress=true;
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if(!comparisonMode||comparison is null||e.Button!=MouseButtons.Left)return;
+        int index=ComparisonIndexAt(comparison.Days,LinePlot(comparison.Lines.Count,true),e.Location,Loc.IsRtl);
+        if(index<0)return;
+        Focus();SelectComparisonDay(comparison.Days[index]);
+    }
+    protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+    protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -348,8 +436,8 @@ internal sealed class LineChart : Control
             return;
         }
         var dates=comparisonMode?comparison?.Days:null;
-        int side=Math.Max(60,Font.Height*4+8),legendHeight=Font.Height*(data.Count+(dates is null?0:1))+16;
-        var plot=new Rectangle(side,12,Width-side-14,Height-12-legendHeight);
+        var plot=LinePlot(data.Count,dates is not null);
+        bool rtl=dates is not null&&Loc.IsRtl;
         if(plot.Width<20||plot.Height<20)return;
         double lo=finite.Min(),hi=finite.Max();
         if(hi-lo<1){hi+=1;lo-=1;}
@@ -359,13 +447,15 @@ internal sealed class LineChart : Control
             {
                 var v=lo+(hi-lo)*k/3;var y=Y(v);
                 g.DrawLine(grid,plot.Left,y,plot.Right,y);
-                TextRenderer.DrawText(g,v.ToString(hi-lo<10?"0.00":"0.#"),Font,new Rectangle(2,(int)y-Font.Height/2,plot.Left-6,Font.Height),ink,
-                    TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+                var axis=rtl?new Rectangle(plot.Right+4,(int)y-Font.Height/2,Math.Max(1,Width-plot.Right-5),Font.Height):
+                    new Rectangle(2,(int)y-Font.Height/2,plot.Left-6,Font.Height);
+                TextRenderer.DrawText(g,v.ToString(hi-lo<10?"0.00":"0.#"),Font,axis,ink,
+                    (rtl?TextFormatFlags.Left:TextFormatFlags.Right)|TextFormatFlags.VerticalCenter);
             }
         float X(int index,int count)
         {
             if(dates is not null&&dates.Count==count&&count>1)
-                return plot.Left+(float)((dates[index].DayNumber-dates[0].DayNumber)/(double)Math.Max(1,dates[^1].DayNumber-dates[0].DayNumber)*plot.Width);
+                return ComparisonX(dates,index,plot,rtl);
             return count<=1?plot.Left+plot.Width/2f:plot.Left+(float)(index*(double)plot.Width/(count-1));
         }
         var colors=new[]{Theme.Accent,Theme.TextMuted,Color.FromArgb(211,143,45),Color.FromArgb(146,119,221),Color.FromArgb(44,165,155)};
@@ -384,11 +474,27 @@ internal sealed class LineChart : Control
                     foreach(var p in pts)g.FillEllipse(dot,p.X-2.5f,p.Y-2.5f,5,5);
             }
         }
+        int chosen=ComparisonIndex();
+        if(dates is not null&&chosen>=0&&chosen<dates.Count)
+        {
+            float x=X(chosen,dates.Count);
+            using var cursor=new Pen(ink,1.3f){DashStyle=DashStyle.Dot};
+            g.DrawLine(cursor,x,plot.Top,x,plot.Bottom);
+            for(int i=0;i<data.Count;i++)
+                if(chosen<data[i].Values.Count&&double.IsFinite(data[i].Values[chosen]))
+                {
+                    using var marker=new Pen(SeriesColor(i),2);
+                    g.DrawEllipse(marker,x-4,Y(data[i].Values[chosen])-4,8,8);
+                }
+        }
         int legendY=plot.Bottom+5;
         if(dates is {Count:>0})
         {
-            TextRenderer.DrawText(g,dates[0].ToString("dd/MM/yyyy"),Font,new Rectangle(plot.Left,legendY,plot.Width,Font.Height),ink,TextFormatFlags.Left|TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g,dates[^1].ToString("dd/MM/yyyy"),Font,new Rectangle(plot.Left,legendY,plot.Width,Font.Height),ink,TextFormatFlags.Right|TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g,(rtl?dates[^1]:dates[0]).ToString("dd/MM/yyyy"),Font,new Rectangle(plot.Left,legendY,plot.Width,Font.Height),ink,TextFormatFlags.Left|TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g,(rtl?dates[0]:dates[^1]).ToString("dd/MM/yyyy"),Font,new Rectangle(plot.Left,legendY,plot.Width,Font.Height),ink,TextFormatFlags.Right|TextFormatFlags.NoPrefix);
+            if(chosen>=0)TextRenderer.DrawText(g,dates[chosen].ToString("dd/MM/yyyy"),Font,
+                new Rectangle(plot.Left,plot.Top-Font.Height+1,plot.Width,Font.Height),ink,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPrefix);
             legendY+=Font.Height+3;
         }
         for(int i=0;i<data.Count;i++)
@@ -398,10 +504,12 @@ internal sealed class LineChart : Control
             g.DrawLine(marker,plot.Left,y+Font.Height/2,plot.Left+19,y+Font.Height/2);
             var label=data[i].Label;
             if(dates is not null&&data[i].Values.Count>0)
-                label+=" · "+(data[i].Values[^1]-100d).ToString("+0.00;-0.00;0.00")+"%";
+                label+=" · "+(chosen>=0&&chosen<data[i].Values.Count?data[i].Values[chosen]:data[i].Values[^1]).ToString("0.00")+
+                    " ("+((chosen>=0&&chosen<data[i].Values.Count?data[i].Values[chosen]:data[i].Values[^1])-100d).ToString("+0.00;-0.00;0.00")+"%)";
             TextRenderer.DrawText(g,label,Font,new Rectangle(plot.Left+25,y,Math.Max(1,plot.Width-25),Font.Height),
                 ink,TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
         }
+        if(comparisonMode&&Focused)ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-2,-2));
     }
 }
 

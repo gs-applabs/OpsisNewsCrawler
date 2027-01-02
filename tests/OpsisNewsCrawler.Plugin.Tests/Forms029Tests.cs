@@ -490,6 +490,43 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void ComparisonPlotUsesObservedDateSpacingAndMirrorsPointerSelection()
+    {
+        var first=new DateOnly(2026,1,1);
+        var dates=new[]{first,first.AddDays(1),first.AddDays(10)};
+        var plot=new System.Drawing.Rectangle(50,20,100,80);
+        Assert.Equal(60f,LineChart.ComparisonX(dates,1,plot,false));
+        Assert.Equal(140f,LineChart.ComparisonX(dates,1,plot,true));
+        Assert.Equal(1,LineChart.ComparisonIndexAt(dates,plot,new System.Drawing.Point(60,50),false));
+        Assert.Equal(1,LineChart.ComparisonIndexAt(dates,plot,new System.Drawing.Point(140,50),true));
+        Assert.Equal(2,LineChart.ComparisonIndexAt(dates,plot,new System.Drawing.Point(150,50),false));
+        Assert.Equal(-1,LineChart.ComparisonIndexAt(dates,plot,new System.Drawing.Point(151,50),false));
+    }
+
+    [Fact]
+    public void ComparisonChartKeepsExactObservedSelectionAndClearsMissingDate() => OnSta(() =>
+    {
+        using var chart=new LineChart();
+        var first=new DateOnly(2026,1,1);
+        IndexedPriceComparison Data(params DateOnly[] dates)=>new(dates,new[]{
+            new IndexedPriceLine("a","A",dates.Select((_,i)=>100d+i).ToArray()),
+            new IndexedPriceLine("b","B",dates.Select((_,i)=>100d+2*i).ToArray())});
+        chart.SetComparison(Data(first,first.AddDays(1),first.AddDays(10)));
+        Assert.Equal(first.AddDays(10),chart.SelectedComparisonDay);
+        chart.SelectComparisonDay(first.AddDays(1));
+        Assert.Contains("2026-01-02",chart.AccessibleDescription);
+        Assert.Contains("A:",chart.AccessibleDescription);
+        chart.SetComparison(Data(first,first.AddDays(1),first.AddDays(12)));
+        Assert.Equal(first.AddDays(1),chart.SelectedComparisonDay);
+        chart.SetComparison(Data(first,first.AddDays(12)));
+        Assert.Null(chart.SelectedComparisonDay);
+        chart.SelectComparisonDay(first.AddDays(2));
+        Assert.Null(chart.SelectedComparisonDay);
+        chart.SetData(new[]{100d,101d},new[]{100d,102d});
+        Assert.False(chart.TabStop);
+    });
+
+    [Fact]
     public void NearMoveRefreshRestoresExactInstrumentAndEvidenceOnly()
     {
         string[] keys={"silver","gold"};

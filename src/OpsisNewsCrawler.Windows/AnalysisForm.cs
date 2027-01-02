@@ -35,6 +35,7 @@ internal sealed class AnalysisForm : Form
     private ListView compareTable=null!;
     private FlatCheckBox compareFigures=null!;
     private IndexedPriceComparison? comparisonSnapshot;
+    private bool rebuildingComparisonTable;
     private Label compareSummary=null!;
     private readonly HashSet<string> selectedComparison=new(StringComparer.OrdinalIgnoreCase);
     private bool comparisonInitialized;
@@ -303,6 +304,11 @@ internal sealed class AnalysisForm : Form
         page.Controls.Add(split);page.Controls.Add(compareNote);page.Controls.Add(compareSummary);
         page.Controls.Add(Bar(compareMode,Labelled(Loc.T("analysis.range"),compareRange),compareFigures,importCorporate,removeCorporate));
         compareTable.ClientSizeChanged+=(_,_)=>FitComparisonColumns();
+        compareTable.SelectedIndexChanged+=(_,_)=>
+        {
+            if(!rebuildingComparisonTable&&compareTable.Visible&&compareTable.SelectedItems.Count==1&&
+                compareTable.SelectedItems[0].Tag is DateOnly day)compareChart.SelectComparisonDay(day);
+        };
         compareRange.SelectedIndexChanged+=(_,_)=>FillComparison();
         compareMode.SelectedIndexChanged+=(_,_)=>{ReloadComparisonItems();FillComparison();};
         compareInstruments.SelectedIndexChanged+=(_,_)=>UpdateCorporateButtons();
@@ -394,7 +400,7 @@ internal sealed class AnalysisForm : Form
         if(compareChart is null||compareTable is null)return;
         compareChart.Visible=!compareFigures.Checked;
         compareTable.Visible=compareFigures.Checked;
-        if(compareFigures.Checked){compareTable.BringToFront();ReloadComparisonTable();}
+        if(compareFigures.Checked){compareTable.BringToFront();ReloadComparisonTable(useChartDate:true);}
         else{compareChart.BringToFront();compareChart.Invalidate();}
     }
 
@@ -408,14 +414,18 @@ internal sealed class AnalysisForm : Form
         for(int i=1;i<compareTable.Columns.Count;i++)compareTable.Columns[i].Width=width;
     }
 
-    private void ReloadComparisonTable()
+    private void ReloadComparisonTable(bool useChartDate=false)
     {
         if(compareTable is null||compareTable.IsDisposed)return;
-        var selected=compareTable.SelectedItems.Cast<ListViewItem>().Select(i=>i.Text).ToHashSet(StringComparer.Ordinal);
+        var selected=useChartDate?new HashSet<string>(StringComparer.Ordinal):
+            compareTable.SelectedItems.Cast<ListViewItem>().Select(i=>i.Text).ToHashSet(StringComparer.Ordinal);
+        if(selected.Count==0&&compareChart.SelectedComparisonDay is {} day)
+            selected.Add(day.ToString("yyyy-MM-dd"));
         var top=compareTable.TopItem?.Text;
         var hc=SystemInformation.HighContrast;
         compareTable.BackColor=hc?SystemColors.Window:Theme.Surface;
         compareTable.ForeColor=hc?SystemColors.WindowText:Theme.Text;
+        rebuildingComparisonTable=true;
         compareTable.BeginUpdate();
         try
         {
@@ -432,13 +442,13 @@ internal sealed class AnalysisForm : Form
             {
                 var date=snapshot.Days[i].ToString("yyyy-MM-dd");
                 var values=new[]{date}.Concat(snapshot.Lines.Select(line=>line.Values[i].ToString("0.00"))).ToArray();
-                var row=new ListViewItem(values);
+                var row=new ListViewItem(values){Tag=snapshot.Days[i]};
                 compareTable.Items.Add(row);
                 row.Selected=selected.Contains(date);
-                if(date==top)row.EnsureVisible();
+                if(date==top||useChartDate&&row.Selected)row.EnsureVisible();
             }
         }
-        finally{compareTable.EndUpdate();FitComparisonColumns();}
+        finally{compareTable.EndUpdate();rebuildingComparisonTable=false;FitComparisonColumns();}
     }
 
     private void ImportCorporateHistory()
