@@ -1078,7 +1078,8 @@ public sealed class QuoteService
     /// <summary>Every price of the last run, also of instruments that are only in the portfolio (key = <see cref="PortfolioPosition.Key"/> layout).</summary>
     public IReadOnlyDictionary<string, MarketQuote> LatestByKey { get; private set; } = new Dictionary<string, MarketQuote>();
 
-    internal static string KeyOf(QuoteInstrument i) => $"{i.Source}|{(i.Market ?? "").ToUpperInvariant()}|{i.Code.ToUpperInvariant()}";
+    // The existing quote/alert identity also owns market presentation selection.
+    public static string KeyOf(QuoteInstrument i) => $"{i.Source}|{(i.Market ?? "").ToUpperInvariant()}|{(i.Code ?? "").ToUpperInvariant()}";
 
     private static MarketQuote? MatchQuote(QuoteInstrument instrument, IReadOnlyList<QuoteInstrument> wanted,
         IEnumerable<MarketQuote> quotes, bool allowLegacyLive = false)

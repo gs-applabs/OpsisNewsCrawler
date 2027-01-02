@@ -578,7 +578,7 @@ public sealed class AnalyticsForm : Form
             var price=$"{quote.Price:0.####} {inst.Unit}";
             var count=Loc.T("analyticsDetail.near",near.Count);
             nearMoveRows.Add(lines.Items.Count);
-            nearMoveKeys.Add($"{inst.Source}|{(inst.Market??"").ToUpperInvariant()}|{(inst.Code??"").ToUpperInvariant()}");
+            nearMoveKeys.Add(QuoteService.KeyOf(inst));
             tiles.Add(new VisualTile(title,price,count+" · "+foot,(double?)quote.ChangePercent));
             Add("▸ "+title,price+" · "+count+" · "+foot);
             foreach(var n in near)Add("     "+n.Title,$"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}",n.Url);

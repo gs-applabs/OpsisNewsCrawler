@@ -289,7 +289,6 @@ internal sealed class LineChart : Control
     private IndexedPriceComparison? comparison;
     private bool comparisonMode;
     internal DateOnly? SelectedComparisonDay{get;private set;}
-    internal event Action<DateOnly?>? ComparisonSelectionChanged;
 
     public LineChart()
     {
@@ -335,7 +334,6 @@ internal sealed class LineChart : Control
             retained is {} day&&value is not null&&value.Days.Contains(day)?day:null;
         SelectedComparisonDay=next;
         DescribeComparison();
-        if(retained!=next)ComparisonSelectionChanged?.Invoke(next);
         Invalidate();
     }
 
@@ -352,7 +350,6 @@ internal sealed class LineChart : Control
         if(day is {} wanted&&(comparison is null||!comparison.Days.Contains(wanted)))day=null;
         if(SelectedComparisonDay==day)return;
         SelectedComparisonDay=day;DescribeComparison();Invalidate();
-        ComparisonSelectionChanged?.Invoke(day);
     }
 
     private void DescribeComparison()
@@ -366,7 +363,8 @@ internal sealed class LineChart : Control
     private Rectangle LinePlot(int count,bool dated)
     {
         int side=Math.Max(60,Font.Height*4+8),legendHeight=Font.Height*(count+(dated?1:0))+16;
-        return new Rectangle(dated&&Loc.IsRtl?14:side,12,Math.Max(0,Width-side-14),Math.Max(0,Height-12-legendHeight));
+        int top=dated?Math.Max(12,Font.Height+7):12;
+        return new Rectangle(dated&&Loc.IsRtl?14:side,top,Math.Max(0,Width-side-14),Math.Max(0,Height-top-legendHeight));
     }
 
     internal static float ComparisonX(IReadOnlyList<DateOnly> dates,int index,Rectangle plot,bool rtl)
