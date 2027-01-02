@@ -32,24 +32,28 @@ public static class NewsAnalytics
 
     private static IEnumerable<string> Names(string title)
     {
-        MatchCollection matches;
-        try { matches = Name.Matches(title); } catch (RegexMatchTimeoutException) { yield break; }
-        foreach (Match m in matches)
+        // MatchCollection is lazy: materialize within the timeout guard.
+        string[] matches;
+        try { matches = Name.Matches(title).Cast<Match>().Select(m => m.Value).ToArray(); }
+        catch (RegexMatchTimeoutException) { yield break; }
+        foreach (var match in matches)
         {
-            var words = m.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+            var words = match.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             while (words.Count > 0 && Starters.Contains(words[0])) words.RemoveAt(0);   // "The European Commission" -> "European Commission"
             if (words.Count >= 2) yield return string.Join(' ', words);
         }
     }
 
     private static List<NewsItem> News(IEnumerable<NewsItem> news) =>
-        news.Where(n => n.Kind == NewsItemKind.News && !string.IsNullOrWhiteSpace(n.Title)).Take(MaxNews).ToList();
+        news.Where(n => n.Kind == NewsItemKind.News && !string.IsNullOrWhiteSpace(n.Title)).Take(MaxNews)
+            .DistinctBy(StoryGrouping.ReportId, StringComparer.Ordinal).ToList();
 
     private static int Publishers(IEnumerable<NewsItem> items) =>
         items.Select(i => PublisherIdentity.Canonical(BreakingEngine.Publisher(i))).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
     private static IReadOnlyList<string> Links(IEnumerable<NewsItem> items) =>
-        items.Select(i => i.Url).Where(u => NetGuard.IsPublicHttpUrl(u)).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
+        items.Where(i => NetGuard.IsPublicHttpUrl(i.Url))
+            .DistinctBy(StoryGrouping.ReportId, StringComparer.Ordinal).Select(i => i.Url).Take(10).ToArray();
 
     private static Dictionary<string, List<NewsItem>> EntityMap(List<NewsItem> items)
     {
@@ -90,7 +94,8 @@ public static class NewsAnalytics
         buckets = Math.Clamp(buckets, 1, 48);
         hoursPerBucket = Math.Clamp(hoursPerBucket, 1, 24);
         var matching = NewsSearch.Terms(term).Length == 0 ? Array.Empty<NewsItem>()
-            : NewsSearch.FindBounded(news, new NewsQuery(term, From: now.AddHours(-buckets * hoursPerBucket), To: now), NewsSearch.MaxScannedNews);
+            : NewsSearch.FindBounded(news, new NewsQuery(term, From: now.AddHours(-buckets * hoursPerBucket), To: now), NewsSearch.MaxScannedNews)
+                .DistinctBy(StoryGrouping.ReportId, StringComparer.Ordinal).ToArray();
         var result = new List<TrendBucket>();
         for (var i = buckets - 1; i >= 0; i--)
         {
@@ -122,8 +127,10 @@ public static class NewsAnalytics
     /// <summary>N30: headlines that name an instrument within a few hours of a price move. A coincidence in time, never a cause.</summary>
     public static IReadOnlyList<NewsItem> NearMove(IEnumerable<NewsItem> news, string instrumentName, DateTimeOffset moveTime, TimeSpan? window = null)
     {
-        if (string.IsNullOrWhiteSpace(instrumentName) || instrumentName.Trim().Length < 3) return Array.Empty<NewsItem>();
+        if (string.IsNullOrWhiteSpace(instrumentName) || instrumentName.Trim().Length < 3 ||
+            NewsSearch.Terms(instrumentName).Length == 0) return Array.Empty<NewsItem>();
         var span = window ?? TimeSpan.FromHours(24);
-        return NewsSearch.Find(news, new NewsQuery(instrumentName, From: moveTime - span, To: moveTime + span)).Take(20).ToArray();
+        return NewsSearch.FindBounded(news, new NewsQuery(instrumentName, From: moveTime - span, To: moveTime + span), NewsSearch.MaxScannedNews)
+            .DistinctBy(StoryGrouping.ReportId, StringComparer.Ordinal).Take(20).ToArray();
     }
 }

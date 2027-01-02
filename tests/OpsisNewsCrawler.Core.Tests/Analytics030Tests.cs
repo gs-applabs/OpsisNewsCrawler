@@ -187,6 +187,34 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void AnalyticsCountsUniqueReportIdentitiesAndKeepsCaseSensitiveEvidenceLinks()
+    {
+        var a = new NewsItem("European Commission visits Japan", "https://example.org/A", "Example", Now.AddMinutes(-5));
+        var b = new NewsItem("European Commission visits Japan", "https://example.org/a", "Example", Now.AddMinutes(-10));
+        var duplicate = a with { Url = a.Url + "#section" };
+        var news = new[] { a, duplicate, a, b };
+        var entity = NewsAnalytics.Entities(news).Single(e => e.Name == "European Commission");
+        Assert.Equal(2, entity.Reports);
+        Assert.Equal(1, entity.Publishers);
+        Assert.Equal(new[] { a.Url, b.Url }, entity.Links);
+        Assert.Equal(2, NewsAnalytics.Places(news).Single(p => p.CountryCode == "JP").Reports);
+        Assert.Equal(2, NewsAnalytics.Trend(news, "Japan", Now).Sum(t => t.Reports));
+        Assert.Equal(2, NewsAnalytics.NearMove(news, "Japan", Now).Count);
+        Assert.Empty(NewsAnalytics.NearMove(news, "a b", Now));
+        Assert.Empty(NewsAnalytics.NearMove(news, " , ; ", Now));
+        Assert.Empty(NewsAnalytics.Entities(new[] { a, duplicate, a }));
+    }
+
+    [Fact]
+    public void NearMoveDeduplicatesBeforeDisplayLimit()
+    {
+        var first = new NewsItem("Japan markets", "https://example.org/first", "Example", Now);
+        var other = first with { Url = "https://example.org/other", PublishedAt = Now.AddMinutes(-1) };
+        var rows = Enumerable.Repeat(first, 350).Append(other);
+        Assert.Equal(2, NewsAnalytics.NearMove(rows, "Japan", Now).Count);
+    }
+
+    [Fact]
     public void NearMoveRejectsStaleFutureAndFuturesReferenceObservations()
     {
         var instrument=new QuoteInstrument(QuoteSource.Metals,"TEST","T","Test","Test","USD");
