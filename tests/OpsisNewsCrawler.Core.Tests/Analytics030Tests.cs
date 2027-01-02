@@ -827,6 +827,34 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void ArchiveRetainsActuallyReobservedReportWithoutInventingTextRevision()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path=Path.Combine(dir,"archive.json");
+            var now=DateTimeOffset.UtcNow;
+            var first=now.AddDays(-29);
+            var report=new NewsItem("Athens report","https://example.org/A","Original",first,"Summary");
+            var archive=new NewsArchive(path);
+            archive.Observe(new[]{report},first);
+            archive.Observe(new[]{report with{Source="Updated source",PublishedAt=now.AddDays(-1)}},now);
+            Assert.Empty(archive.Changes);
+            Assert.Equal("Updated source",Assert.Single(archive.Search(new NewsQuery("Athens"))).Source);
+            archive.Observe(new[]{report with{Title="Out of order stale revision"}},now.AddHours(-2));
+            Assert.Empty(archive.Changes);
+            archive.Flush(now);
+            archive=new NewsArchive(path);
+            Assert.Single(archive.Search(new NewsQuery("Athens")));
+            archive.Observe(Array.Empty<NewsItem>(),now.AddDays(2));
+            Assert.Equal(1,archive.Count);
+            archive.Observe(Array.Empty<NewsItem>(),now.AddDays(31));
+            Assert.Equal(0,archive.Count);
+        }
+        finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+    }
+
+    [Fact]
     public void ArchiveReloadPrunesExpiredStoriesAndChangesButKeepsRecentOnes()
     {
         var path = Path.Combine(Path.GetTempPath(), "opsis-arch-" + Guid.NewGuid().ToString("N") + ".json");

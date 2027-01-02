@@ -79,8 +79,7 @@ public sealed class P3EvidenceForm : Form
             void SelectGroup()
             {
                 if(node.ReportIndices.Count==0)return;
-                reportList.SelectedIndices.Clear();
-                var row=reportList.Items[node.ReportIndices[0]];row.Selected=true;row.EnsureVisible();reportList.Focus();
+                SelectOrigin(node.ReportIndices);
             }
             card.Click+=(_,_)=>SelectGroup();label.Click+=(_,_)=>SelectGroup();bar.Click+=(_,_)=>SelectGroup();
             publisherPlot.Controls.Add(card);
@@ -143,7 +142,8 @@ public sealed class P3EvidenceForm : Form
                 void UpdateVersions()
                 {
                     var i=reportList.SelectedIndices.Count==1?reportList.SelectedIndices[0]:-1;
-                    selectedChanges=i>=0&&i<reports.Count?observedChanges(reports[i].Url):Array.Empty<ArticleChange>();
+                    selectedChanges=i>=0&&i<reports.Count
+                        ?AdmittedChanges(reports[i].Url,observedChanges(reports[i].Url)):Array.Empty<ArticleChange>();
                     versions.Enabled=selectedChanges.Count>0;
                     versions.AccessibleDescription=selectedChanges.Count>0
                         ? Loc.T("analyticsDetail.changesNote")+" ("+selectedChanges.Count+")"
@@ -154,17 +154,7 @@ public sealed class P3EvidenceForm : Form
                 {
                     UpdateVersions();
                     if(selectedChanges.Count==0)return;
-                    using var history=new Form {Text=Loc.T("analyticsR5.changes"),StartPosition=FormStartPosition.CenterParent,
-                        Size=new Size(740,480),MinimumSize=new Size(460,300),AutoScaleMode=AutoScaleMode.Dpi,
-                        RightToLeft=RightToLeft,RightToLeftLayout=RightToLeftLayout,
-                        BackColor=Theme.Background,ForeColor=Theme.Text};
-                    var rows=new TextBox {Name="story-evidence-version-history",Dock=DockStyle.Fill,Multiline=true,
-                        ReadOnly=true,ScrollBars=ScrollBars.Vertical,WordWrap=true,Font=Font,BackColor=Theme.Surface,ForeColor=Theme.Text,
-                        AccessibleName=Loc.T("analyticsR5.changes")};
-                    rows.Text=Loc.T("analyticsDetail.changesNote")+Environment.NewLine+Environment.NewLine+
-                        string.Join(Environment.NewLine+Environment.NewLine,selectedChanges.Select(c=>
-                            c.NewTitle+Environment.NewLine+Loc.T("analyticsDetail.was",c.OldTitle,c.SeenAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"))));
-                    history.Controls.Add(rows);
+                    using var history=CreateVersionHistory(selectedChanges);
                     history.ShowDialog(this);
                 };
                 actions.Controls.Add(versions);
@@ -186,6 +176,68 @@ public sealed class P3EvidenceForm : Form
             ForeColor=header.ForeColor=reportList.ForeColor=details.ForeColor=left.ForeColor=right.ForeColor=SystemColors.WindowText;
             publisherPlot.BackColor=SystemColors.Window;publisherPlot.ForeColor=SystemColors.WindowText;
         }
+    }
+
+    internal static IReadOnlyList<ArticleChange> AdmittedChanges(string url,IEnumerable<ArticleChange> changes)
+    {
+        if(!NetGuard.IsPublicHttpUrl(url))return Array.Empty<ArticleChange>();
+        var key=ReadLaterStore.ArticleKey(url);
+        return changes.Where(c=>NetGuard.IsPublicHttpUrl(c.Url)&&ReadLaterStore.ArticleKey(c.Url)==key&&
+                !string.IsNullOrWhiteSpace(c.OldTitle)&&!string.IsNullOrWhiteSpace(c.NewTitle)&&
+                (c.SummaryChanged||!string.Equals(c.OldTitle,c.NewTitle,StringComparison.Ordinal)))
+            .Distinct().OrderByDescending(c=>c.SeenAt).Take(NewsArchive.MaxChanges).ToArray();
+    }
+
+    internal Form CreateVersionHistory(IReadOnlyList<ArticleChange> changes)
+    {
+        var hc=SystemInformation.HighContrast;
+        var back=hc?SystemColors.Window:Theme.Surface;
+        var ink=hc?SystemColors.WindowText:Theme.Text;
+        var history=new Form{Text=Loc.T("analyticsR5.changes"),StartPosition=FormStartPosition.CenterParent,
+            Size=new Size(850,540),MinimumSize=new Size(480,340),AutoScaleMode=AutoScaleMode.Dpi,
+            RightToLeft=RightToLeft,RightToLeftLayout=RightToLeftLayout,Font=Font,BackColor=back,ForeColor=ink};
+        var list=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,
+            HideSelection=false,Name="story-evidence-version-history",AccessibleName=Loc.T("analyticsR5.changes"),
+            RightToLeftLayout=Loc.IsRtl,BackColor=back,ForeColor=ink};
+        list.Columns.Add(Loc.T("hazard.detail.time"),160);
+        list.Columns.Add(Loc.T("mood.col.headline"),420);
+        list.Columns.Add(Loc.T("storyR5.correction"),100);
+        foreach(var change in changes)
+            list.Items.Add(new ListViewItem(new[]{change.SeenAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm zzz"),
+                change.NewTitle,Loc.T("storyR5.review")}){Tag=change});
+        var caution=new Label{Dock=DockStyle.Top,Height=Math.Max(54,Font.Height*3),Padding=new Padding(8),
+            Text=Loc.T("analyticsDetail.changesNote")};
+        var detail=new TableLayoutPanel{Dock=DockStyle.Bottom,Height=150,ColumnCount=2,RowCount=1,Padding=new Padding(6)};
+        detail.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+        detail.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+        TextBox Panel(string name)=>new(){Name=name,Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,
+            ScrollBars=ScrollBars.Vertical,WordWrap=true,BackColor=back,ForeColor=ink,Margin=new Padding(5),
+            AccessibleName=Loc.T("mood.col.headline")};
+        var before=Panel("story-version-before");var after=Panel("story-version-after");
+        before.AccessibleName=Loc.T("analyticsDetail.was","","").Trim(' ',':','·');
+        after.AccessibleName=Loc.T("mood.col.headline");
+        detail.Controls.Add(before,0,0);detail.Controls.Add(after,1,0);
+        void ShowVersion()
+        {
+            var change=list.SelectedItems.Count==1?list.SelectedItems[0].Tag as ArticleChange:null;
+            before.Text=change is null?"":Loc.T("analyticsDetail.was",change.OldTitle,change.SeenAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm zzz"));
+            after.Text=change is null?"":change.NewTitle;
+            if(change is {SummaryChanged:true})after.Text+=Environment.NewLine+Environment.NewLine+Loc.T("analyticsDetail.changesNote");
+            before.SelectionStart=after.SelectionStart=0;
+        }
+        void Fit()
+        {
+            int width=Math.Max(240,list.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-4);
+            list.Columns[0].Width=Math.Max(140,width*28/100);
+            list.Columns[2].Width=Math.Max(90,width*18/100);
+            list.Columns[1].Width=Math.Max(120,width-list.Columns[0].Width-list.Columns[2].Width);
+            detail.Height=Math.Max(105,history.ClientSize.Height/3);
+        }
+        list.SelectedIndexChanged+=(_,_)=>ShowVersion();
+        list.ClientSizeChanged+=(_,_)=>Fit();
+        history.Controls.Add(list);history.Controls.Add(detail);history.Controls.Add(caution);
+        history.Shown+=(_,_)=>{Fit();if(list.Items.Count>0){list.Items[0].Selected=true;list.Items[0].Focused=true;}ShowVersion();};
+        return history;
     }
 
     private NewsItem[] SelectedReports() => reportList.SelectedIndices.Cast<int>()

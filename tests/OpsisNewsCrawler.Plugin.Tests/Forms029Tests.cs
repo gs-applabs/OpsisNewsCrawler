@@ -490,6 +490,32 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void VersionHistoryAdmitsOnlyExactArticleAndShowsSelectedRecordedTitles() => OnSta(() =>
+    {
+        var now=DateTimeOffset.UtcNow;
+        var item=new NewsItem("Current","https://example.org/A","A",now);
+        var cluster=new StoryCluster("id","Current",now,new[]{item},1);
+        var first=new ArticleChange(item.Url,"Original","Intermediate",false,now.AddHours(-1));
+        var last=new ArticleChange(item.Url+"#anchor","Intermediate","Current",true,now);
+        var admitted=P3EvidenceForm.AdmittedChanges(item.Url,new[]{first,last,last,
+            last with{Url="https://example.org/a"},last with{Url="http://127.0.0.1/x"}});
+        Assert.Equal(new[]{last,first},admitted);
+        using var form=new P3EvidenceForm(cluster);
+        using var history=form.CreateVersionHistory(admitted);
+        history.ShowInTaskbar=false;history.StartPosition=FormStartPosition.Manual;
+        history.Location=new System.Drawing.Point(-4000,0);
+        history.Show();Application.DoEvents();
+        var list=Assert.IsType<ListView>(Assert.Single(history.Controls.Find("story-evidence-version-history",true)));
+        var before=Assert.IsType<TextBox>(Assert.Single(history.Controls.Find("story-version-before",true)));
+        var after=Assert.IsType<TextBox>(Assert.Single(history.Controls.Find("story-version-after",true)));
+        Assert.Equal(2,list.Items.Count);
+        Assert.Contains("Intermediate",before.Text);Assert.Contains("Current",after.Text);
+        list.SelectedIndices.Clear();list.Items[1].Selected=true;Application.DoEvents();
+        Assert.Contains("Original",before.Text);Assert.Equal("Intermediate",after.Text);
+        history.Close();
+    });
+
+    [Fact]
     public void EvidenceMenuRejectsUnsafeLinksAndPreservesDistinctReportAddresses()
     {
         var links=new string?[]{"https://example.org/A","https://EXAMPLE.org/A#copy",

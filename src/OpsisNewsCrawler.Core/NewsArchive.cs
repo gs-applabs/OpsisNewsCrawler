@@ -69,9 +69,21 @@ public sealed class NewsArchive
                 var summary = item.Summary is { Length: > 600 } s ? s[..600] : item.Summary;
                 if (stories.TryGetValue(key, out var old))
                 {
+                    // An out-of-order observation cannot reverse the stored revision.
+                    if(now<old.SeenAt)continue;
                     var titleChanged = !string.Equals(old.Title, item.Title, StringComparison.Ordinal);
                     var summaryChanged = !string.Equals(old.Summary ?? "", summary ?? "", StringComparison.Ordinal);
-                    if (!titleChanged && !summaryChanged) continue;
+                    if(!titleChanged&&!summaryChanged)
+                    {
+                        // Retention is based on actual last observation, not the
+                        // last text edit. Refresh metadata without inventing a revision.
+                        var next=old with{SeenAt=now,Source=item.Source,PublishedAt=item.PublishedAt};
+                        if(next==old)continue;
+                        stories[key]=next;
+                        if(next.Source!=old.Source||next.PublishedAt!=old.PublishedAt)searchIndex=null;
+                        dirty=true;
+                        continue;
+                    }
                     changes.Add(new ArticleChange(item.Url, old.Title, item.Title, summaryChanged, now));
                     if (changes.Count > MaxChanges) changes.RemoveRange(0, changes.Count - MaxChanges);
                 }
