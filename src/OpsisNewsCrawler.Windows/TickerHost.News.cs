@@ -38,8 +38,8 @@ public sealed partial class TickerHost
                             extraNewsAt[category]=DateTimeOffset.Now;
                             DataCache.Save("news-"+category,extraNews[category]);
                         }
-                        if(Config.ArchiveNews)Archive.Observe(snapshot.ValidatedReports,DateTimeOffset.UtcNow);
-                        NotifyTopicMatches(snapshot.ValidatedReports);
+                        if(Config.ArchiveNews&&snapshot.ObservedCount>0)Archive.Observe(snapshot.ObservedReports,DateTimeOffset.UtcNow);
+                        NotifyTopicMatches(snapshot.ObservedReports);
                     }
                     else if(!extraNews.ContainsKey(category)&&snapshot.Items.Count>0)
                         extraNews[category]=snapshot.Items.ToList();
@@ -110,8 +110,8 @@ public sealed partial class TickerHost
                         DataCache.Save("news-"+category,allItems);
                     }
                     DetectBreaking(snapshot.ValidatedItems.ToList());
-                    NotifyTopicMatches(snapshot.ValidatedReports);
-                    if(Config.ArchiveNews)Archive.Observe(snapshot.ValidatedReports,DateTimeOffset.UtcNow);
+                    NotifyTopicMatches(snapshot.ObservedReports);
+                    if(Config.ArchiveNews&&snapshot.ObservedCount>0)Archive.Observe(snapshot.ObservedReports,DateTimeOffset.UtcNow);
                     foreach(var item in snapshot.ValidatedItems.Where(i=>i.Kind==NewsItemKind.News).Take(20))
                         PublishSuiteEvent(new SuiteEvent(SuiteEventKind.News,"crawler",item.Url,
                             item.Title,item.PublishedAt,item.Url,item.Summary));

@@ -11,7 +11,13 @@ public sealed record FeedTestResult(bool Ok, int Count, DateTimeOffset? Newest, 
 
 /// <summary>Display can retain failed-source rows; validated observations cannot.</summary>
 public sealed record RssRefreshSnapshot(IReadOnlyList<NewsItem> Items,IReadOnlyList<NewsItem> ValidatedItems,
-    IReadOnlyList<NewsItem> ValidatedReports,IReadOnlyList<string> FailedFeeds,int RequestedCount,int ValidatedCount);
+    IReadOnlyList<NewsItem> ValidatedReports,IReadOnlyList<string> FailedFeeds,int RequestedCount,int ValidatedCount)
+{
+    // A successful HTTP response (including 304) is an observation.
+    // Reusing a healthy cached feed is not a new observation.
+    public IReadOnlyList<NewsItem> ObservedReports {get;init;}=Array.Empty<NewsItem>();
+    public int ObservedCount {get;init;}
+}
 
 /// <summary>Health of one feed URL: last success, last attempt, failures in a row and the last error message.</summary>
 public sealed record FeedHealth(string Url, DateTimeOffset? LastOk, DateTimeOffset? LastTry, int ConsecutiveFailures, string? LastError, DateTimeOffset? NextRetryAt = null, DateTimeOffset? NewestItemAt = null, DateTimeOffset? FailureSince = null);
@@ -161,14 +167,14 @@ public sealed class RssNewsProvider : IDisposable
         // collection shared by simultaneous category requests.
         var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var feeds = sources.Where(s => !string.IsNullOrWhiteSpace(s.Url))
-            .DistinctBy(s => s.Url, StringComparer.OrdinalIgnoreCase).ToList();
+            .DistinctBy(s => StoryGrouping.CanonicalReportUrl(s.Url)??s.Url,StringComparer.Ordinal).ToList();
         var downloaded=await Task.WhenAll(feeds.Select(async source=>
         {
-            bool failed=false;
+            bool failed=false,observed=false;
             var rows=await WithBudgetAsync(source.Url,
                 ()=>FetchOneAsync(source,maxPerFeed,cancellationToken,reuseWithin,name=>
-                {failed=true;failures.Enqueue(name);}),cancellationToken).ConfigureAwait(false);
-            return (Rows:rows,Failed:failed);
+                {failed=true;failures.Enqueue(name);},()=>observed=true),cancellationToken).ConfigureAwait(false);
+            return (Rows:rows,Failed:failed,Observed:observed);
         })).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var now=clock.GetUtcNow();
@@ -178,10 +184,13 @@ public sealed class RssNewsProvider : IDisposable
         var items=FoldFeeds(perFeed,maxPerFeed,maxAgeHours,newestFirst,now);
         var validatedItems=validated.Length==perFeed.Length?items:
             FoldFeeds(validated,maxPerFeed,maxAgeHours,newestFirst,now);
-        var reports=validated.SelectMany(x=>x).DistinctBy(x=>CanonicalizeUrl(x.Url),StringComparer.OrdinalIgnoreCase).ToArray();
+        var reports=validated.SelectMany(x=>x).DistinctBy(StoryGrouping.ReportId,StringComparer.Ordinal).ToArray();
+        var observed=perFeed.Where((_,i)=>downloaded[i].Observed&&!downloaded[i].Failed).ToArray();
+        var observedReports=observed.SelectMany(x=>x).DistinctBy(StoryGrouping.ReportId,StringComparer.Ordinal).ToArray();
         cancellationToken.ThrowIfCancellationRequested();
         lock(failLock)failedFeeds=fail.ToList();
-        return new RssRefreshSnapshot(items,validatedItems,reports,fail,feeds.Count,validated.Length);
+        return new RssRefreshSnapshot(items,validatedItems,reports,fail,feeds.Count,validated.Length)
+            {ObservedCount=observed.Length,ObservedReports=observedReports};
     }
 
     private static IReadOnlyList<NewsItem> FoldFeeds(IReadOnlyList<NewsItem>[] perFeed,int maxPerFeed,int maxAgeHours,
@@ -189,7 +198,7 @@ public sealed class RssNewsProvider : IDisposable
     {
         // Round-robin, so every source is visible in the ticker instead of the busiest one winning.
         var result = new List<NewsItem>();
-        var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenUrls = new HashSet<string>(StringComparer.Ordinal);
         var seenWords = new List<(HashSet<string> Words, int Index)>();
         var titleIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         // The publishers whose copy of a story was folded into the kept one: the urgent-news engine counts them as confirmations.
@@ -298,15 +307,15 @@ public sealed class RssNewsProvider : IDisposable
         }
     }
 
-    private async Task<List<NewsItem>> FetchOneAsync(FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin, Action<string> recordFailure)
+    private async Task<List<NewsItem>> FetchOneAsync(FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin, Action<string> recordFailure,Action recordObservation)
     {
         var state = states.GetOrAdd(source.Url, _ => new FeedState());
         await state.RefreshGate.WaitAsync(ct).ConfigureAwait(false);
-        try { return await RefreshOneAsync(state, source, maxItems, ct, reuseWithin, recordFailure).ConfigureAwait(false); }
+        try { return await RefreshOneAsync(state, source, maxItems, ct, reuseWithin, recordFailure,recordObservation).ConfigureAwait(false); }
         finally { state.RefreshGate.Release(); }
     }
 
-    private async Task<List<NewsItem>> RefreshOneAsync(FeedState state, FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin, Action<string> recordFailure)
+    private async Task<List<NewsItem>> RefreshOneAsync(FeedState state, FeedSource source, int maxItems, CancellationToken ct, TimeSpan reuseWithin, Action<string> recordFailure,Action recordObservation)
     {
         List<NewsItem> Cached()
         {
@@ -348,6 +357,7 @@ public sealed class RssNewsProvider : IDisposable
                 {
                     if (state.Items is null) throw new InvalidDataException("304 without a cached feed");
                     state.MarkOk(clock.GetUtcNow());
+                    recordObservation();
                     return Cached();
                 }
             }
@@ -376,6 +386,7 @@ public sealed class RssNewsProvider : IDisposable
                 state.Items = parsed;
                 state.MarkOk(clock.GetUtcNow());
             }
+            recordObservation();
             return parsed.Take(maxItems).ToList();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

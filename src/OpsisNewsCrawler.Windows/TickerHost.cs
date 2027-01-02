@@ -367,7 +367,7 @@ public sealed partial class TickerHost : IDisposable
     /// additional demand. Used for explicitly requested cross-category digest.</summary>
     internal IReadOnlyList<NewsItem> AvailableNewsForDigest()=>allItems
         .Concat(extraNews.Values.SelectMany(items=>items))
-        .Where(n=>n.Kind==NewsItemKind.News).Take(5000).ToArray();
+        .Where(n=>n.Kind==NewsItemKind.News).DistinctBy(StoryGrouping.ReportId,StringComparer.Ordinal).Take(5000).ToArray();
 
     private ActivityTimeline? activityTimeline;
     private IDisposable? activitySubscription;
@@ -603,7 +603,7 @@ public sealed partial class TickerHost : IDisposable
             readStore.MarkRead(item.Url);
             if (breakingActive)
             {
-                breakingItems.RemoveAll(i => string.Equals(i.Url, item.Url, StringComparison.OrdinalIgnoreCase));
+                breakingItems.RemoveAll(i => ReadLaterStore.ArticleKey(i.Url)==ReadLaterStore.ArticleKey(item.Url));
                 if (breakingItems.Count == 0) EndBreaking();
             }
             if (Config.HideRead) PushAll();
@@ -619,7 +619,7 @@ public sealed partial class TickerHost : IDisposable
             }
             breakingFeedback.Save();
             // the urgent state is recomputed at once: the story (or the source) leaves the red bar
-            breakingItems.RemoveAll(i => !string.IsNullOrEmpty(i.Url) && (string.Equals(i.Url, item.Url, StringComparison.OrdinalIgnoreCase)
+            breakingItems.RemoveAll(i => !string.IsNullOrEmpty(i.Url) && (ReadLaterStore.ArticleKey(i.Url)==ReadLaterStore.ArticleKey(item.Url)
                 || kind == BreakingFeedbackKind.MuteSource && BreakingEngine.Publisher(i) == BreakingEngine.Publisher(item)));
             if (breakingActive && breakingItems.Count == 0) EndBreaking();
             DetectBreaking(allItems);
@@ -1720,7 +1720,7 @@ public sealed partial class TickerHost : IDisposable
             .OrderByDescending(a => a.Score).ToList();
         breakingEvidence = assessments
             .Where(a => !string.IsNullOrWhiteSpace(a.Item.Url))
-            .DistinctBy(a => a.Item.Url, StringComparer.OrdinalIgnoreCase)
+            .DistinctBy(a=>StoryGrouping.ReportId(a.Item),StringComparer.Ordinal)
             .Take(30).ToArray();
         var urgent = assessments.Where(a => a.IsBreaking)
             .Where(a => !readStore.IsRead(a.Item.Url))

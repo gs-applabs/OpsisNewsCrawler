@@ -219,6 +219,34 @@ public sealed class FeedEngine029Tests
     }
 
     [Fact]
+    public async Task FreshHttpObservationDiffersFromHealthyCacheReuseAndKeepsReportIdentity()
+    {
+        var clock=new ManualClock(DateTimeOffset.UtcNow);
+        int phase=0;
+        using var handler=new Script(_=>
+        {
+            if(phase==1)return new HttpResponseMessage(HttpStatusCode.NotModified);
+            var xml=Rss(clock.GetUtcNow().AddMinutes(-5)).Replace("</channel>",
+                "<item><title>Distinct article</title><link>https://news.example/A</link><pubDate>"+
+                clock.GetUtcNow().ToString("R")+"</pubDate></item></channel>");
+            return Ok(xml);
+        });
+        using var provider=new RssNewsProvider(handler,null,clock);
+        var feeds=new[]{new FeedSource("Source","https://news.example/rss")};
+        var fresh=await provider.FetchSnapshotAsync(feeds,5,reuseWithin:TimeSpan.FromSeconds(30));
+        Assert.Equal(1,fresh.ObservedCount);Assert.Equal(2,fresh.ObservedReports.Count);
+        Assert.Equal(2,fresh.ValidatedReports.Count);
+        clock.Advance(TimeSpan.FromSeconds(5));
+        var reused=await provider.FetchSnapshotAsync(feeds,5,reuseWithin:TimeSpan.FromSeconds(30));
+        Assert.Equal(1,reused.ValidatedCount);Assert.Equal(2,reused.ValidatedReports.Count);
+        Assert.Equal(0,reused.ObservedCount);Assert.Empty(reused.ObservedReports);Assert.Single(handler.Seen);
+        phase=1;clock.Advance(TimeSpan.FromSeconds(31));
+        var unchanged=await provider.FetchSnapshotAsync(feeds,5,reuseWithin:TimeSpan.FromSeconds(30));
+        Assert.Equal(1,unchanged.ObservedCount);Assert.Equal(2,unchanged.ObservedReports.Count);
+        Assert.Equal(2,handler.Seen.Count);
+    }
+
+    [Fact]
     public async Task AllFailedSnapshotCannotContributeNewEvidenceAndRecoveryRevalidates()
     {
         var clock=new ManualClock(DateTimeOffset.UtcNow);
@@ -273,6 +301,31 @@ public sealed class ReadStoreLimitTests
         finally { Directory.Delete(dir, true); }
     }
 
+
+    [Fact]
+    public void AcknowledgementsKeepCaseSensitiveArticlePathsAndSeparateAlertNamespaces()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path=Path.Combine(dir,"read.json");
+            var store=new ReadStore(path);
+            store.MarkReadMany(new[]{"https://example.org/A?q=X","breaking:https://example.org/a","topic-alert:ABC"});
+            Assert.True(store.IsRead("https://EXAMPLE.org/A?q=X#section"));
+            Assert.False(store.IsRead("https://example.org/a?q=X"));
+            Assert.False(store.IsRead("https://example.org/A?q=x"));
+            Assert.False(store.IsRead("https://example.org/a"));
+            Assert.True(store.IsRead("breaking:https://EXAMPLE.org/a#section"));
+            Assert.False(store.IsRead("breaking:https://example.org/A"));
+            Assert.True(store.IsRead("topic-alert:abc"));
+            var reloaded=new ReadStore(path);
+            Assert.Equal(3,reloaded.Count);
+            Assert.True(reloaded.IsRead("https://example.org/A?q=X"));
+            Assert.False(reloaded.IsRead("https://example.org/a?q=X"));
+        }
+        finally{Directory.Delete(dir,true);}
+    }
 
     [Fact]
     public void ReadListNeverGrowsPastItsLimit_N38()
