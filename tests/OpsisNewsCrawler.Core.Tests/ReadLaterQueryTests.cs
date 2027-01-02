@@ -28,6 +28,26 @@ public class ReadLaterQueryTests
         Assert.Contains("https://example.org/",text);Assert.DoesNotContain("file:",text);Assert.DoesNotContain("bad",text);
     }
 
+    [Fact] public void SavedIdentityPreservesCaseSensitivePathAndQueryAcrossReloadAndRemoval()
+    {
+        var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try {
+            var path=Path.Combine(dir,"saved.json");
+            var store=new ReadLaterStore(path);
+            var upper=A("Upper","Wire",1,"https://example.org/A?q=X");
+            var lower=A("Lower","Wire",2,"https://example.org/a?q=X");
+            var query=A("Query","Wire",3,"https://example.org/A?q=x");
+            var alias=upper with{Url="https://EXAMPLE.org/A?q=X#section"};
+            Assert.Equal(new ReadLaterStore.ImportResult(3,1,0),store.MergeBackup(new[]{upper,lower,query,alias}));
+            Assert.True(store.Contains(alias.Url));
+            Assert.Equal(3,new ReadLaterStore(path).Items.Count);
+            Assert.True(store.TryRemove(new[]{alias.Url}));
+            Assert.False(store.Contains(upper.Url));Assert.True(store.Contains(lower.Url));Assert.True(store.Contains(query.Url));
+            Assert.Equal(2,new ReadLaterStore(path).Items.Count);
+        } finally {Directory.Delete(dir,true);}
+    }
+
     [Fact] public void BackupRoundTripMergesWithoutOverwritingExistingAndPersists()
     {
         var dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));

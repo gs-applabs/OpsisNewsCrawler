@@ -25,8 +25,8 @@ public static class NewsDigest
         var candidates=live.Take(NewsSearch.MaxScannedNews)
             .Concat(archived.Take(NewsArchive.MaxItems))
             .Where(n=>n.Kind==NewsItemKind.News&&!string.IsNullOrWhiteSpace(n.Title))
-            .GroupBy(StoryGrouping.ReportId,StringComparer.Ordinal).Select(g=>g.First())
             .Where(n=>InPeriod(n,first,last))
+            .DistinctBy(StoryGrouping.ReportId,StringComparer.Ordinal)
             .OrderByDescending(n=>n.PublishedAt).Take(NewsSearch.MaxScannedNews).ToArray();
         if(topics is not null)
         {
@@ -42,6 +42,8 @@ public static class NewsDigest
     internal static string Render(IEnumerable<NewsItem> items,DateOnly first,DateOnly last,string title,int limit,string? scope)
     {
         var rows=Select(items,Array.Empty<NewsItem>(),first,last,limit:limit);
+        var publisherCount=rows.Select(BreakingEngine.Publisher).Select(PublisherIdentity.Canonical)
+            .Where(p=>p.Length>0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         static string H(string? text)=>WebUtility.HtmlEncode(text??"");
         var h=new StringBuilder("<!doctype html><html lang=\"").Append(H(Loc.Language))
             .Append("\" dir=\"").Append(Loc.IsRtl?"rtl":"ltr").Append("\"><head><meta charset=\"utf-8\">")
@@ -51,7 +53,7 @@ public static class NewsDigest
             .Append("<style>:root{color-scheme:light dark}body{font:16px system-ui,sans-serif;max-width:850px;margin:2rem auto;padding:0 1rem;line-height:1.55}h1{border-bottom:2px solid #1472a6;padding-bottom:.4em}article{border-bottom:1px solid #8885;padding:1em 0;overflow-wrap:anywhere}h2{font-size:1.15rem}.meta,footer{font-size:.86em;opacity:.8}a{color:inherit;text-decoration:underline}a:focus-visible{outline:2px solid currentColor}@media print{body{margin:0;max-width:none;color:#000;background:#fff}article{break-inside:avoid}}</style></head><body><main><h1>")
             .Append(H(title)).Append("</h1><p>").Append(first.ToString("dd/MM/yyyy",CultureInfo.InvariantCulture));
         if(last!=first)h.Append(" – ").Append(last.ToString("dd/MM/yyyy",CultureInfo.InvariantCulture));
-        h.Append(" · ").Append(rows.Count.ToString(CultureInfo.InvariantCulture)).Append("</p>");
+        h.Append(" · ").Append(H(Loc.T("intelDetail.reports",rows.Count,publisherCount,"").TrimEnd(' ','·'))).Append("</p>");
         if(!string.IsNullOrWhiteSpace(scope))h.Append("<p>").Append(H(scope)).Append("</p>");
         if(rows.Count==0)h.Append("<p>").Append(H(Loc.T("analyticsR5.notEnough"))).Append("</p>");
         foreach(var item in rows)

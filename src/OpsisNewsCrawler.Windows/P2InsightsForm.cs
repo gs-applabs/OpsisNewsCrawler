@@ -250,8 +250,13 @@ public sealed class P2InsightsForm : Form
         topicChoice.Visible=views.SelectedIndex==2;
         if(topicChoice.Visible) FillTopicChoice();
         var digestOptions=new List<string>{Loc.T("intelR5.allNews"),Loc.T("intelR5.watchedNews")};
-        if(topicChoice.Visible&&SelectedTopicFilter() is not null)digestOptions.Add(Loc.T("intelR5.topicFilter")+" · "+host.Config.TopicWatches.First(t=>SelectedTopicFilter()!.TopicIds!.Contains(t.Id)).Name);
-        digestScope.SetItems(digestOptions,Math.Clamp(digestScope.SelectedIndex,0,digestOptions.Count-1));
+        var selectedTopic=topicChoice.Visible&&SelectedTopicFilter() is {} filter
+            ?host.Config.TopicWatches.FirstOrDefault(t=>t.Enabled&&filter.TopicIds!.Contains(t.Id)):null;
+        if(selectedTopic is not null)digestOptions.Add(Loc.T("intelR5.topicFilter")+" · "+selectedTopic.Name);
+        // Losing the selected topic must not silently broaden its scope.
+        // Fall back to an explicit all-news choice in the visible selector.
+        int nextScope=digestScope.SelectedIndex==2&&selectedTopic is null?0:Math.Clamp(digestScope.SelectedIndex,0,digestOptions.Count-1);
+        digestScope.SetItems(digestOptions,nextScope);
         newTransaction.Visible=openPortfolio.Visible=openAnalysis.Visible=views.SelectedIndex==3;
         var news=searchBox.Visible && !string.IsNullOrWhiteSpace(searchBox.Value)
             ? NewsSearch.Find(host.RecentNews,new NewsQuery(searchBox.Value))
@@ -573,6 +578,8 @@ public sealed class P2InsightsForm : Form
         var first=weekly?ending.AddDays(-6):ending;
         var archived=host.Config.ArchiveNews?host.Archive.BetweenDates(first,ending):Array.Empty<NewsItem>();
         var filter=digestScope.SelectedIndex==2?SelectedTopicFilter():null;
+        if(digestScope.SelectedIndex==2&&(filter is null||!host.Config.TopicWatches.Any(t=>t.Enabled&&filter.TopicIds!.Contains(t.Id))))
+            return Array.Empty<NewsItem>();
         return NewsDigest.Select(host.AvailableNewsForDigest(),archived,first,ending,
             digestScope.SelectedIndex>0?host.Config.TopicWatches:null,filter,weekly?200:120).ToArray();
     }
@@ -607,6 +614,8 @@ public sealed class P2InsightsForm : Form
     {
         var ending=DateOnly.FromDateTime(digestDate.Value);
         var data=DigestItems(ending,false);
+        var title=DigestTitle(false);
+        var scope=host.Config.ArchiveNews?Loc.T("analyticsR5.archiveToggle"):Loc.T("analyticsDetail.archiveOff");
         using var save=new SaveFileDialog
         {
             Title=Loc.T("intelDetail.exportDaily"),
@@ -616,8 +625,7 @@ public sealed class P2InsightsForm : Form
         if(save.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            NewsDigest.SaveHtml(save.FileName,data,ending,DigestTitle(false),
-                host.Config.ArchiveNews?Loc.T("analyticsR5.archiveToggle"):Loc.T("analyticsDetail.archiveOff"));
+            NewsDigest.SaveHtml(save.FileName,data,ending,title,scope);
             summary.Text=save.FileName;
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException)
@@ -718,6 +726,8 @@ public sealed class P2InsightsForm : Form
     {
         var ending=DateOnly.FromDateTime(digestDate.Value);
         var data=DigestItems(ending,true);
+        var title=DigestTitle(true);
+        var scope=host.Config.ArchiveNews?Loc.T("analyticsR5.archiveToggle"):Loc.T("analyticsDetail.archiveOff");
         using var save=new SaveFileDialog
         {
             Title=Loc.T("intelDetail.weekly"),
@@ -727,8 +737,7 @@ public sealed class P2InsightsForm : Form
         if(save.ShowDialog(this)!=DialogResult.OK)return;
         try
         {
-            var html=WeeklyDigest.Html(data,ending,DigestTitle(true),
-                scope:host.Config.ArchiveNews?Loc.T("analyticsR5.archiveToggle"):Loc.T("analyticsDetail.archiveOff"));
+            var html=WeeklyDigest.Html(data,ending,title,scope:scope);
             SafeFile.WriteAllText(save.FileName,html);
             summary.Text=save.FileName;
         }

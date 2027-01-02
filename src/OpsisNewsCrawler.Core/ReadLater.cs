@@ -10,6 +10,10 @@ public sealed class ReadLaterStore
 {
     private const int MaxItems = 300;
 
+    // Share the report URL identity with grouping and the archive: host
+    // case and fragments are immaterial, but paths and queries are not.
+    public static string ArticleKey(string? url) => StoryGrouping.CanonicalReportUrl(url) ?? (url??"");
+
     /// <summary>Read-only projection of saved articles; no network or disk work.</summary>
     public static IReadOnlyList<SavedArticle> Query(IEnumerable<SavedArticle> source, string search, int sort,
         string? sourceFilter = null, DateTimeOffset? savedSince = null)
@@ -106,11 +110,11 @@ public sealed class ReadLaterStore
     {
         ValidateBackup(rows);
         var next = items.ToList();
-        var seen = items.Select(a => a.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var seen = items.Select(a => ArticleKey(a.Url)).ToHashSet(StringComparer.Ordinal);
         int added = 0, duplicates = 0, skipped = 0;
         foreach (var row in rows.OrderByDescending(a => a.SavedAt))
         {
-            if (!seen.Add(row.Url)) { duplicates++; continue; }
+            if (!seen.Add(ArticleKey(row.Url))) { duplicates++; continue; }
             if (next.Count >= MaxItems) { skipped++; continue; }
             next.Add(row); added++;
         }
@@ -140,7 +144,7 @@ public sealed class ReadLaterStore
 
     public IReadOnlyList<SavedArticle> Items { get { lock (mutationGate) return items.ToArray(); } }
 
-    public bool Contains(string? url) { lock (mutationGate) return !string.IsNullOrEmpty(url) && items.Any(i => string.Equals(i.Url, url, StringComparison.OrdinalIgnoreCase)); }
+    public bool Contains(string? url) { lock (mutationGate) return !string.IsNullOrEmpty(url) && items.Any(i => string.Equals(ArticleKey(i.Url), ArticleKey(url), StringComparison.Ordinal)); }
 
     /// <summary>False when the article (same address) is already in the list.</summary>
     public enum AddResult { Added, Duplicate, Invalid, WriteFailed }
@@ -174,8 +178,8 @@ public sealed class ReadLaterStore
 
     private bool TryRemoveCore(IEnumerable<string> urls)
     {
-        var set = new HashSet<string>(urls, StringComparer.OrdinalIgnoreCase);
-        var next = items.Where(i => !set.Contains(i.Url)).ToList();
+        var set = urls.Select(ArticleKey).ToHashSet(StringComparer.Ordinal);
+        var next = items.Where(i => !set.Contains(ArticleKey(i.Url))).ToList();
         return next.Count == items.Count || TryCommit(next);
     }
 
@@ -203,7 +207,7 @@ public sealed class ReadLaterStore
             }
             items = items.Where(i => i is not null && !string.IsNullOrWhiteSpace(i.Url))
                 .Select(i => i with { Title = i.Title ?? "", Source = i.Source ?? "" })
-                .GroupBy(i => i.Url, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(i => i.SavedAt).First())
+                .GroupBy(i => ArticleKey(i.Url), StringComparer.Ordinal).Select(g => g.OrderByDescending(i => i.SavedAt).First())
                 .OrderByDescending(i => i.SavedAt).Take(MaxItems).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
@@ -231,7 +235,7 @@ public sealed class ReadLaterStore
                 var rows = JsonSerializer.Deserialize<List<SavedArticle>>(reader.ReadToEnd());
                 if (rows is null) return false;
                 ValidateBackup(rows);
-                var next = rows.GroupBy(a => a.Url, StringComparer.OrdinalIgnoreCase)
+                var next = rows.GroupBy(a => ArticleKey(a.Url), StringComparer.Ordinal)
                     .Select(g => g.OrderByDescending(a => a.SavedAt).First())
                     .OrderByDescending(a => a.SavedAt).ToList();
                 changed = !items.SequenceEqual(next);

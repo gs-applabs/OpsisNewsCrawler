@@ -42,6 +42,7 @@ public sealed class AnalyticsForm : Form
     // Near-move tiles have a header followed by evidence rows. Other tile
     // views retain their existing one-to-one mapping.
     private readonly List<int> nearMoveRows=new();
+    private readonly List<string> nearMoveKeys=new();
 
     // the data of the drawn views (N11-N14)
     private IReadOnlyList<NewsEntity> entities = Array.Empty<NewsEntity>();
@@ -158,7 +159,7 @@ public sealed class AnalyticsForm : Form
             }
             if(drawing==View.Trend)
             {
-                var index=TrendIndexAt(TrendPlot(),e.Location,trend.Count);
+                var index=TrendIndexAt(TrendPlot(),e.Location,trend.Count,Loc.IsRtl);
                 if(index>=0&&index<lines.Items.Count)
                 {
                     lines.SelectedIndices.Clear();
@@ -288,6 +289,11 @@ public sealed class AnalyticsForm : Form
         var picture = drawn || view is View.Entities or View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
         var previousRiskKey=drawing==View.Risk&&lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var oldRisk)?oldRisk.Key:null;
         int previousIndex=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
+        int previousTile=drawing==View.NearMoves&&view==View.NearMoves
+            ?NearMoveTileForRow(nearMoveRows,previousIndex,lines.Items.Count):-1;
+        string? previousMoveKey=previousTile>=0&&previousTile<nearMoveKeys.Count?nearMoveKeys[previousTile]:null;
+        string? previousMoveUrl=previousMoveKey is not null&&previousIndex>=0&&previousIndex<links.Count
+            ?links[previousIndex]:null;
         string? previousEntity=drawing==View.Entities&&view==View.Entities&&IsEntityRow(previousIndex,entities.Count)
             ?entities[previousIndex].Name:null;
         EntityLink? previousRelation=drawing==View.Relations&&view==View.Relations&&IsEntityRow(previousIndex,relations.Count)
@@ -312,7 +318,7 @@ public sealed class AnalyticsForm : Form
         indicatorChart = Array.Empty<EconomicObservation>();
         rebuildingRisk=true;
         lines.BeginUpdate();
-        riskRows.Clear(); placeRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear(); nearMoveRows.Clear();
+        riskRows.Clear(); placeRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear(); nearMoveRows.Clear(); nearMoveKeys.Clear();
         var news = host.RecentNews;
         note.Text = Loc.T("analyticsDetail.disclaimer");
         try
@@ -459,6 +465,7 @@ public sealed class AnalyticsForm : Form
         {
             View.Entities=>EntityEvidenceRow(entities,previousEntity),
             View.Relations=>RelationEvidenceRow(relations,previousRelation),
+            View.NearMoves=>RestoreNearMoveRow(nearMoveKeys,nearMoveRows,links,previousMoveKey,previousMoveUrl),
             _=>-1
         };
         if(restored>=0&&restored<lines.Items.Count)
@@ -571,6 +578,7 @@ public sealed class AnalyticsForm : Form
             var price=$"{quote.Price:0.####} {inst.Unit}";
             var count=Loc.T("analyticsDetail.near",near.Count);
             nearMoveRows.Add(lines.Items.Count);
+            nearMoveKeys.Add($"{inst.Source}|{(inst.Market??"").ToUpperInvariant()}|{(inst.Code??"").ToUpperInvariant()}");
             tiles.Add(new VisualTile(title,price,count+" · "+foot,(double?)quote.ChangePercent));
             Add("▸ "+title,price+" · "+count+" · "+foot);
             foreach(var n in near)Add("     "+n.Title,$"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}",n.Url);
@@ -583,6 +591,22 @@ public sealed class AnalyticsForm : Form
         if(row<0||row>=totalRows)return -1;
         for(int i=headers.Count-1;i>=0;i--)
             if(headers[i]<=row)return i;
+        return -1;
+    }
+
+    internal static int RestoreNearMoveRow(IReadOnlyList<string> keys,IReadOnlyList<int> headers,
+        IReadOnlyList<string?> evidenceLinks,string? key,string? url)
+    {
+        if(key is null||keys.Count!=headers.Count)return -1;
+        int tile=-1;
+        for(int i=0;i<keys.Count;i++)if(string.Equals(keys[i],key,StringComparison.Ordinal)){tile=i;break;}
+        if(tile<0)return -1;
+        int first=headers[tile],end=tile+1<headers.Count?headers[tile+1]:evidenceLinks.Count;
+        if(first<0||first>=end||end>evidenceLinks.Count)return -1;
+        if(url is null)return first;
+        var wanted=ReadLaterStore.ArticleKey(url);
+        for(int row=first+1;row<end;row++)
+            if(evidenceLinks[row] is {} candidate&&ReadLaterStore.ArticleKey(candidate)==wanted)return row;
         return -1;
     }
 
@@ -915,14 +939,18 @@ public sealed class AnalyticsForm : Form
         var area=canvas.ClientRectangle;
         int top=Font.Height+12,bottom=Font.Height*2+10;
         int left=Math.Max(45,Font.Height*3);
-        return new Rectangle(left,top,Math.Max(0,area.Width-left-15),Math.Max(0,area.Height-top-bottom));
+        return new Rectangle(Loc.IsRtl?15:left,top,Math.Max(0,area.Width-left-15),Math.Max(0,area.Height-top-bottom));
     }
 
-    internal static int TrendIndexAt(Rectangle plot,Point location,int count)
+    internal static int TrendIndexAt(Rectangle plot,Point location,int count,bool rtl=false)
     {
         if(count<=0||plot.Width<40||plot.Height<25||!plot.Contains(location))return -1;
-        return Math.Min(count-1,(int)((long)(location.X-plot.Left)*count/plot.Width));
+        int offset=rtl?plot.Right-1-location.X:location.X-plot.Left;
+        return Math.Min(count-1,(int)((long)offset*count/plot.Width));
     }
+
+    internal static float TrendBucketLeft(Rectangle plot,int index,int count,bool rtl)
+        =>plot.Left+(rtl?count-1-index:index)*(plot.Width/(float)count);
 
     /// <summary>N14: headlines and distinct publishers per actual time bucket; synchronized evidence selection.</summary>
     private void PaintTrend(Graphics g)
@@ -943,14 +971,16 @@ public sealed class AnalyticsForm : Form
             int value=(int)Math.Round(most*i/4d);
             float y=plot.Bottom-(float)value/most*plot.Height;
             g.DrawLine(grid,plot.Left,y,plot.Right,y);
-            TextRenderer.DrawText(g,value.ToString(),Font,new Rectangle(0,(int)y-Font.Height/2,plot.Left-4,Font.Height),Ink,
-                TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
+            var axis=Loc.IsRtl?new Rectangle(plot.Right+4,(int)y-Font.Height/2,Math.Max(1,area.Width-plot.Right-4),Font.Height):
+                new Rectangle(0,(int)y-Font.Height/2,plot.Left-4,Font.Height);
+            TextRenderer.DrawText(g,value.ToString(),Font,axis,Ink,
+                (Loc.IsRtl?TextFormatFlags.Left:TextFormatFlags.Right)|TextFormatFlags.VerticalCenter);
         }
         float step=plot.Width/(float)trend.Count;
         var selected=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
         if(selected>=0&&selected<trend.Count)
         {
-            var band=new RectangleF(plot.Left+selected*step,plot.Top,step,plot.Height);
+            var band=new RectangleF(TrendBucketLeft(plot,selected,trend.Count,Loc.IsRtl),plot.Top,step,plot.Height);
             using var shade=new SolidBrush(hc?SystemColors.Window:Blend(Theme.Surface,Theme.Accent,0.12));
             using var outline=new Pen(hc?SystemColors.Highlight:GalleryColorContrast.Readable(Theme.Accent,Theme.Surface),1.5f);
             g.FillRectangle(shade,band);
@@ -960,7 +990,7 @@ public sealed class AnalyticsForm : Form
         int labelEvery=Math.Max(1,(int)Math.Ceiling((Font.Height*5)/step));
         for(int i=0;i<trend.Count;i++)
         {
-            float x=plot.Left+(i+0.5f)*step;
+            float x=TrendBucketLeft(plot,i,trend.Count,Loc.IsRtl)+step/2;
             float height=plot.Height*trend[i].Reports/(float)most;
             float width=Math.Max(2,step*0.62f);
             if(height>0)g.FillRectangle(reports,x-width/2,plot.Bottom-height,width,height);

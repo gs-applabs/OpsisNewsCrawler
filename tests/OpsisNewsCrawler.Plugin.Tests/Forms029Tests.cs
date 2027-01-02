@@ -490,6 +490,31 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void NearMoveRefreshRestoresExactInstrumentAndEvidenceOnly()
+    {
+        string[] keys={"silver","gold"};
+        int[] headers={0,2};
+        string?[] links={null,"https://example.org/A",null,"https://example.org/a","https://example.org/A"};
+        Assert.Equal(4,AnalyticsForm.RestoreNearMoveRow(keys,headers,links,"gold","https://EXAMPLE.org/A#copy"));
+        Assert.Equal(3,AnalyticsForm.RestoreNearMoveRow(keys,headers,links,"gold","https://example.org/a"));
+        Assert.Equal(2,AnalyticsForm.RestoreNearMoveRow(keys,headers,links,"gold",null));
+        Assert.Equal(-1,AnalyticsForm.RestoreNearMoveRow(keys,headers,links,"gold","https://example.org/missing"));
+        Assert.Equal(-1,AnalyticsForm.RestoreNearMoveRow(keys,headers,links,"missing",null));
+    }
+
+    [Fact]
+    public void TrendMirrorsDrawingAndPointerAdmissionTogether()
+    {
+        var plot=new System.Drawing.Rectangle(50,20,100,80);
+        Assert.Equal(125f,AnalyticsForm.TrendBucketLeft(plot,0,4,true));
+        Assert.Equal(50f,AnalyticsForm.TrendBucketLeft(plot,3,4,true));
+        Assert.Equal(0,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(149,50),4,true));
+        Assert.Equal(1,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(124,50),4,true));
+        Assert.Equal(3,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(50,50),4,true));
+        Assert.Equal(-1,AnalyticsForm.TrendIndexAt(plot,new System.Drawing.Point(150,50),4,true));
+    }
+
+    [Fact]
     public void NearMoveTilesMapEvidenceRowsWithoutAssumingOneRowPerTile()
     {
         int[] headers={0,4,7};

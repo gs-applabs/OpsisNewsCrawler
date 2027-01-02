@@ -73,7 +73,9 @@ public sealed record TopicAlertMatch(string Key,NewsItem Item,IReadOnlyList<stri
 public static class TopicMatcher
 {
     public static IReadOnlyList<TopicMatch> Find(IEnumerable<NewsItem> news, IEnumerable<TopicWatch> topics, TopicFilter? filter = null) =>
-        Match(news,topics,filter).OrderByDescending(x=>x.Score).ThenByDescending(x=>x.Item.PublishedAt).Take(300).ToArray();
+        Match(news,topics,filter).OrderByDescending(x=>x.Score).ThenByDescending(x=>x.Item.PublishedAt)
+            .DistinctBy(x=>(!string.IsNullOrEmpty(x.Topic.Id)?x.Topic.Id:x.Topic.Name,StoryGrouping.ReportId(x.Item)))
+            .Take(300).ToArray();
 
     /// <summary>Filter every bounded archive row, not just the highest-scoring
     /// 300 matches displayed by the research dashboard.</summary>

@@ -214,11 +214,11 @@ public sealed partial class SettingsPanel
         DateTimeOffset? since=laterAge?.SelectedIndex switch {1=>now.AddDays(-7),2=>now.AddDays(-30),_=>null};
         var next = ReadLaterStore.Query(items,laterSearch?.Text??"",laterSort?.SelectedIndex??0,selectedSource,since).ToList();
         if (laterShown.SequenceEqual(next) && !string.IsNullOrEmpty(laterStatus.Text)) return;
-        var checkedUrls = CheckedLater().Select(a => a.Url).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var checkedUrls = CheckedLater().Select(a => ReadLaterStore.ArticleKey(a.Url)).ToHashSet(StringComparer.Ordinal);
         laterShown = next;
         laterList.ClearRows();
         foreach (var a in laterShown)
-            laterList.AddRow($"{a.Source}  —  {a.Title}", checkedUrls.Contains(a.Url));
+            laterList.AddRow($"{a.Source}  —  {a.Title}", checkedUrls.Contains(ReadLaterStore.ArticleKey(a.Url)));
         laterStatus.Text = host.ReadLater.Items.Count == 0 ? L("msg.readLaterEmpty") :
             Loc.T("saved.count", laterShown.Count, host.ReadLater.Items.Count);
     }
