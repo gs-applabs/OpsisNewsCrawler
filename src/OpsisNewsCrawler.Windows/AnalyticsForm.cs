@@ -39,6 +39,9 @@ public sealed class AnalyticsForm : Form
     private readonly List<string?> links = new();
     private sealed record VisualTile(string Title, string Detail, string Foot, double? Value);
     private readonly List<VisualTile> tiles = new();
+    // Near-move tiles have a header followed by evidence rows. Other tile
+    // views retain their existing one-to-one mapping.
+    private readonly List<int> nearMoveRows=new();
 
     // the data of the drawn views (N11-N14)
     private IReadOnlyList<NewsEntity> entities = Array.Empty<NewsEntity>();
@@ -197,15 +200,17 @@ public sealed class AnalyticsForm : Form
                 }
                 return;
             }
-            if (drawing is not (View.Heatmap or View.Mosaic)) return;
-            for (int i = 0; i < tiles.Count && i < lines.Items.Count; i++)
+            if (drawing is not (View.Heatmap or View.Mosaic or View.NearMoves)) return;
+            for (int i = 0; i < tiles.Count; i++)
             {
                 var bounds = TileBounds(i);
                 bounds.Offset(0, canvas.AutoScrollPosition.Y);
                 if (!bounds.Contains(e.Location)) continue;
+                int row=TileEvidenceRow(i);
+                if(row<0||row>=lines.Items.Count)break;
                 lines.SelectedIndices.Clear();
-                lines.Items[i].Selected = true;
-                lines.Items[i].EnsureVisible();
+                lines.Items[row].Selected = true;
+                lines.Items[row].EnsureVisible();
                 canvas.Invalidate();
                 break;
             }
@@ -272,13 +277,14 @@ public sealed class AnalyticsForm : Form
         if (IsDisposed) return;
         var view = (View)Math.Max(0, views.SelectedIndex);
         box.Visible = view is View.Trend or View.Search or View.NearMoves;
+        box.AccessibleName=Loc.T(view==View.NearMoves?"analyticsR5.item":"analyticsR5.search");
         addEntityTopic.Visible=view==View.Entities;
         addEntityTopic.Enabled=false;
         benchmark.Visible = view == View.Risk;
         category.Visible = calendarPeriod.Visible = view == View.Calendar;
         archive.Visible = view is View.Search or View.Changes;
         loadIndicators.Visible = loadEurostatIndicators.Visible = indicatorSeries.Visible = view == View.Indicators;
-        var drawn = view is View.Heatmap or View.Mosaic;                       // tiles only
+        var drawn = view is View.Heatmap or View.Mosaic or View.NearMoves;                       // tiles only
         var picture = drawn || view is View.Entities or View.Places or View.Relations or View.Trend or View.Indicators or View.Risk;
         var previousRiskKey=drawing==View.Risk&&lines.SelectedIndices.Count==1&&riskRows.TryGetValue(lines.SelectedIndices[0],out var oldRisk)?oldRisk.Key:null;
         int previousIndex=lines.SelectedIndices.Count==1?lines.SelectedIndices[0]:-1;
@@ -306,7 +312,7 @@ public sealed class AnalyticsForm : Form
         indicatorChart = Array.Empty<EconomicObservation>();
         rebuildingRisk=true;
         lines.BeginUpdate();
-        riskRows.Clear(); placeRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear();
+        riskRows.Clear(); placeRows.Clear(); lines.Items.Clear(); links.Clear(); tiles.Clear(); nearMoveRows.Clear();
         var news = host.RecentNews;
         note.Text = Loc.T("analyticsDetail.disclaimer");
         try
@@ -553,19 +559,35 @@ public sealed class AnalyticsForm : Form
     private void FillNearMoves(IReadOnlyList<NewsItem> news)
     {
         var now=DateTimeOffset.UtcNow;
-        foreach (var (inst, quote) in host.QuoteService.LastQuotes.Where(q => NewsAnalytics.IsNearMoveObservation(q.Instrument,q.Quote,now)).Take(20))
+        foreach(var (inst,quote) in host.QuoteService.LastQuotes
+            .Where(q=>NewsAnalytics.IsNearMoveObservation(q.Instrument,q.Quote,now)&&
+                NewsAnalytics.MatchesMoveInstrument(q.Instrument,box.Value)).Take(20))
         {
-            var name = string.IsNullOrWhiteSpace(box.Value) ? inst.DisplayName(Loc.IsGreek) : box.Value;
-            var near = NewsAnalytics.NearMove(news, name, quote.AsOf);
+            var near=NewsAnalytics.NearMoveForInstrument(news,inst,quote.AsOf);
             var observation=new MarketDisplayQuote(inst,quote,false);
             var time=quote.AsOf.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'");
-            var detail=Loc.T("analyticsDetail.near", near.Count)+" · "+time+" · "+observation.Provider+
-                (quote.Delayed?" · "+Loc.T("intelDetail.delayed"):"");
-            Add($"▸ {inst.DisplayName(Loc.IsGreek)}  {quote.ChangePercent:+0.00;-0.00}%", detail);
-            foreach (var n in near.Take(5)) Add("     " + n.Title, $"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}", n.Url);
+            var foot=time+" · "+observation.Provider+(quote.Delayed?" · "+Loc.T("intelDetail.delayed"):"");
+            var title=$"{inst.DisplayName(Loc.IsGreek)}  {quote.ChangePercent:+0.00;-0.00}%";
+            var price=$"{quote.Price:0.####} {inst.Unit}";
+            var count=Loc.T("analyticsDetail.near",near.Count);
+            nearMoveRows.Add(lines.Items.Count);
+            tiles.Add(new VisualTile(title,price,count+" · "+foot,(double?)quote.ChangePercent));
+            Add("▸ "+title,price+" · "+count+" · "+foot);
+            foreach(var n in near)Add("     "+n.Title,$"{n.Source} · {n.PublishedAt.ToLocalTime():dd/MM HH:mm}",n.Url);
         }
         note.Text = Loc.T("analyticsDetail.movesNote");
     }
+
+    internal static int NearMoveTileForRow(IReadOnlyList<int> headers,int row,int totalRows)
+    {
+        if(row<0||row>=totalRows)return -1;
+        for(int i=headers.Count-1;i>=0;i--)
+            if(headers[i]<=row)return i;
+        return -1;
+    }
+
+    private int TileEvidenceRow(int tile)=>drawing==View.NearMoves
+        ?(tile>=0&&tile<nearMoveRows.Count?nearMoveRows[tile]:-1):tile;
 
     private int TileHeight => Math.Max(126 * DeviceDpi / 96, Font.Height * 7);
     private int TileColumns() => Math.Max(1, (canvas.ClientSize.Width - 16) / Math.Max(215 * DeviceDpi / 96, 1));
@@ -604,6 +626,7 @@ public sealed class AnalyticsForm : Form
         using var bold = new Font(Font, FontStyle.Bold);
         var hc = SystemInformation.HighContrast;
         var selected = lines.SelectedIndices.Count == 1 ? lines.SelectedIndices[0] : -1;
+        if(drawing==View.NearMoves)selected=NearMoveTileForRow(nearMoveRows,selected,lines.Items.Count);
         for (var i = 0; i < tiles.Count; i++)
         {
             var r = TileBounds(i);
@@ -1082,7 +1105,7 @@ public sealed class AnalyticsForm : Form
     {
         base.OnResize(e);
         if (!IsHandleCreated) return;
-        if (drawing is View.Heatmap or View.Mosaic) canvas.AutoScrollMinSize = new Size(0, TileRows() * TileHeight + 12);
+        if (drawing is View.Heatmap or View.Mosaic or View.NearMoves) canvas.AutoScrollMinSize = new Size(0, TileRows() * TileHeight + 12);
         else if (canvas.Visible)
         {
             lines.Height = Math.Max(140, ClientSize.Height * 2 / 5);

@@ -490,6 +490,18 @@ public sealed class Forms029Tests
     }
 
     [Fact]
+    public void NearMoveTilesMapEvidenceRowsWithoutAssumingOneRowPerTile()
+    {
+        int[] headers={0,4,7};
+        Assert.Equal(0,AnalyticsForm.NearMoveTileForRow(headers,3,9));
+        Assert.Equal(1,AnalyticsForm.NearMoveTileForRow(headers,4,9));
+        Assert.Equal(2,AnalyticsForm.NearMoveTileForRow(headers,8,9));
+        Assert.Equal(-1,AnalyticsForm.NearMoveTileForRow(headers,9,9));
+        Assert.Equal(-1,AnalyticsForm.NearMoveTileForRow(headers,-1,9));
+        Assert.Equal(-1,AnalyticsForm.NearMoveTileForRow(Array.Empty<int>(),0,1));
+    }
+
+    [Fact]
     public void StoryTimelineUsesRealTimeSpacingAndCyclesCoincidentReports()
     {
         var first=new DateTimeOffset(2026,12,1,0,0,0,TimeSpan.Zero);

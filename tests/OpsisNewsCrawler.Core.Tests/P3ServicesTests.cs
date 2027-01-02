@@ -43,6 +43,21 @@ public sealed class P3ServicesTests
         Assert.Equal(new[]{0,1},review.Publishers.Single(p=>p.Publisher=="bbc").ReportIndices);
         Assert.Equal(new[]{0,1,2},Assert.Single(review.OriginHints).ReportIndices);
     }
+    [Fact]
+    public void CommonOriginUsesOrderedTextAndCanonicalAgencyAliases()
+    {
+        var a=new NewsItem("Alpha Corporation buys Beta Corporation after lengthy negotiations","https://example.org/a","A",Now);
+        var b=new NewsItem("Beta Corporation buys Alpha Corporation after lengthy negotiations","https://example.net/b","B",Now);
+        StoryCluster Cluster(params NewsItem[] rows)=>new("id","Example",Now,rows,2);
+        Assert.Empty(StoryAnalysis.CommonOrigins(Cluster(a,b)));
+        Assert.Single(StoryAnalysis.CommonOrigins(Cluster(a,b with{Title=a.Title})));
+        var ap=a with{Title="Associated Press: report A"};
+        var alias=b with{Title="AP: report B"};
+        Assert.Equal("Associated Press",Assert.Single(StoryAnalysis.CommonOrigins(Cluster(ap,alias))).Agency);
+        Assert.Empty(StoryAnalysis.CommonOrigins(Cluster(ap,alias with{Title="ap: different text"})));
+        Assert.Empty(StoryAnalysis.CommonOrigins(Cluster(ap,ap with{Url=ap.Url+"#duplicate"})));
+    }
+
     [Theory]
     [InlineData("Correction: earlier figures",true)]
     [InlineData("New corrections published",true)]

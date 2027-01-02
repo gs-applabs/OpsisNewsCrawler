@@ -215,6 +215,23 @@ public sealed class Analytics030Tests
     }
 
     [Fact]
+    public void NearMoveInstrumentFilterCannotAttachUnrelatedHeadlinesToEveryQuote()
+    {
+        var gold=new QuoteInstrument(QuoteSource.Metals,"XAU","XAU","Χρυσός","Gold","$/oz");
+        var silver=new QuoteInstrument(QuoteSource.Metals,"XAG","XAG","Άργυρος","Silver","$/oz");
+        var a=Item("Gold prices rise","a.example",Now);
+        var b=Item("Χρυσός σε άνοδο","b.example",Now.AddHours(-1));
+        var c=Item("Silver prices rise","c.example",Now);
+        var d=Item("Goldsmith exhibition","d.example",Now);
+        var e=Item("XAU reference","e.example",Now.AddHours(25));
+        var rows=new[]{a,b,c,d,e,a with{Url=a.Url+"#copy"}};
+        Assert.True(NewsAnalytics.MatchesMoveInstrument(gold,"χρυσος"));
+        Assert.False(NewsAnalytics.MatchesMoveInstrument(silver,"gold"));
+        Assert.Equal(new[]{a,b},NewsAnalytics.NearMoveForInstrument(rows,gold,Now));
+        Assert.Equal(c,Assert.Single(NewsAnalytics.NearMoveForInstrument(rows,silver,Now)));
+    }
+
+    [Fact]
     public void NearMoveRejectsStaleFutureAndFuturesReferenceObservations()
     {
         var instrument=new QuoteInstrument(QuoteSource.Metals,"TEST","T","Test","Test","USD");

@@ -11,19 +11,25 @@ public static class StockNewsFilter
     {
         var terms = (watchlist ?? Enumerable.Empty<QuoteInstrument>())
             .Where(i => i is not null && i.Enabled && i.Source is QuoteSource.Athens or QuoteSource.Euronext)
-            .SelectMany(i => new[] { i.Symbol, i.NameEl, i.NameEn })
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(Normalize)
-            .Where(s => s.Length >= 3)
+            .SelectMany(InstrumentTerms)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         if (terms.Length == 0) return Array.Empty<NewsItem>();
 
         return items.Where(item =>
         {
-            var text = " " + Normalize(item.Title + " " + item.Summary) + " ";
-            return terms.Any(term => text.Contains(" " + term + " ", StringComparison.Ordinal));
+            return MatchesTerms(item,terms);
         }).ToList();
+    }
+
+    internal static string[] InstrumentTerms(QuoteInstrument instrument) =>
+        new[]{instrument.Symbol,instrument.NameEl,instrument.NameEn}.Select(Normalize)
+            .Where(s=>s.Length>=3).Distinct(StringComparer.Ordinal).ToArray();
+
+    internal static bool MatchesTerms(NewsItem item,IReadOnlyList<string> terms)
+    {
+        var text=" "+Normalize(item.Title+" "+item.Summary)+" ";
+        return terms.Any(term=>text.Contains(" "+term+" ",StringComparison.Ordinal));
     }
 
     internal static string Normalize(string? value)

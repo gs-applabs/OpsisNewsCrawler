@@ -124,6 +124,28 @@ public static class NewsAnalytics
           quote.Basis!=MarketPriceBasis.FuturesReference&&quote.AsOf<=now&&
           !new MarketDisplayQuote(instrument,quote,false).IsStale(now);
 
+    /// <summary>Filter the instrument list by its own name or symbol; never substitute
+    /// an unrelated user query as evidence for every market movement.</summary>
+    public static bool MatchesMoveInstrument(QuoteInstrument instrument,string? search)
+    {
+        if(string.IsNullOrWhiteSpace(search))return true;
+        var query=StockNewsFilter.Normalize(search);
+        if(query.Length==0)return false;
+        return new[]{instrument.Symbol,instrument.NameEl,instrument.NameEn,instrument.Code}
+            .Select(StockNewsFilter.Normalize).Any(name=>name.Contains(query,StringComparison.Ordinal));
+    }
+
+    /// <summary>Use the actual instrument's bilingual names and symbol through
+    /// the existing stock-news matching owner, never an arbitrary search term.</summary>
+    public static IReadOnlyList<NewsItem> NearMoveForInstrument(IEnumerable<NewsItem> news,QuoteInstrument instrument,DateTimeOffset moveTime)
+    {
+        var terms=StockNewsFilter.InstrumentTerms(instrument);
+        if(terms.Length==0)return Array.Empty<NewsItem>();
+        return NewsSearch.FindBounded(news,new NewsQuery(From:moveTime.AddHours(-24),To:moveTime.AddHours(24)),NewsSearch.MaxScannedNews)
+            .Where(n=>NetGuard.IsPublicHttpUrl(n.Url)&&StockNewsFilter.MatchesTerms(n,terms))
+            .DistinctBy(StoryGrouping.ReportId,StringComparer.Ordinal).Take(20).ToArray();
+    }
+
     /// <summary>N30: headlines that name an instrument within a few hours of a price move. A coincidence in time, never a cause.</summary>
     public static IReadOnlyList<NewsItem> NearMove(IEnumerable<NewsItem> news, string instrumentName, DateTimeOffset moveTime, TimeSpan? window = null)
     {
